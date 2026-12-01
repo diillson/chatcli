@@ -17,20 +17,19 @@ import (
 	"go.uber.org/zap"
 )
 
-// as_of moves "3 months ago" for one call: anchored three months ahead, the
-// window lands on yesterday's episode instead of the old one.
+// The fixed anchor selects the November episode even when the test runs at month end.
 func TestMemoryAdapter_TimelineAt_AnchorsRelativeExpressions(t *testing.T) {
 	cli := newTestCLIWithMemory(t)
-	seedEpisodes(t, cli)
+	seedEpisodesOn(t, cli, time.Now().AddDate(0, -3, 0), time.Date(2020, 11, 15, 12, 0, 0, 0, time.UTC))
 	a := &memoryPluginAdapter{cli: cli}
-	asOf := time.Now().AddDate(0, 3, 0).Format("2006-01-02")
+	asOf := "2021-02-15"
 
 	out, err := a.TimelineAt("", "", "", "o que fizemos há 3 meses", 0, asOf)
 	if err != nil {
 		t.Fatalf("timeline: %v", err)
 	}
 	if !strings.Contains(out, "tool tag alias") || strings.Contains(out, "OAuth refresh loop") {
-		t.Errorf("anchored window must hold yesterday's episode only, got: %s", out)
+		t.Errorf("anchored window must hold the November episode only, got: %s", out)
 	}
 	// The anchor is per call: the next call without it is back on today.
 	if out, _ := a.Timeline("", "", "", "o que fizemos há 3 meses", 0); !strings.Contains(out, "OAuth refresh loop") {
@@ -43,9 +42,9 @@ func TestMemoryAdapter_TimelineAt_AnchorsRelativeExpressions(t *testing.T) {
 
 func TestMemoryAdapter_RecallAt_AnchorsTheTimelineSlice(t *testing.T) {
 	cli := newTestCLIWithMemory(t)
-	seedEpisodes(t, cli)
+	seedEpisodesOn(t, cli, time.Now().AddDate(0, -3, 0), time.Date(2020, 11, 15, 12, 0, 0, 0, time.UTC))
 	a := &memoryPluginAdapter{cli: cli}
-	out, err := a.RecallAt("o que fizemos há 3 meses", time.Now().AddDate(0, 3, 0).Format("2006-01-02"))
+	out, err := a.RecallAt("o que fizemos há 3 meses", "2021-02-15")
 	if err != nil {
 		t.Fatalf("recall: %v", err)
 	}
