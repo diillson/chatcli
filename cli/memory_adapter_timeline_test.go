@@ -14,17 +14,22 @@ import (
 
 func seedEpisodes(t *testing.T, cli *ChatCLI) {
 	t.Helper()
+	now := time.Now()
+	seedEpisodesOn(t, cli, now.AddDate(0, -3, 0), now.AddDate(0, 0, -1))
+}
+
+func seedEpisodesOn(t *testing.T, cli *ChatCLI, oauthDate, aliasDate time.Time) {
+	t.Helper()
 	mgr := cli.memoryStore.Manager()
-	threeMonthsAgo := time.Now().AddDate(0, -3, 0)
 	if !mgr.Episodes.Add(memory.Episode{
-		Date: threeMonthsAgo, Project: "/home/u/chatcli",
+		Date: oauthDate, Project: "/home/u/chatcli",
 		Summary: "Fixed the OAuth refresh loop", Outcome: "merged as PR 1047",
 		Refs: []string{"llm/anthropic/auth.go"},
 	}) {
 		t.Fatal("seed episode 1 failed")
 	}
 	if !mgr.Episodes.Add(memory.Episode{
-		Date: time.Now().AddDate(0, 0, -1), Project: "/home/u/chatcli",
+		Date: aliasDate, Project: "/home/u/chatcli",
 		Summary: "Added the tool tag alias to the parser", Outcome: "PR 1200",
 	}) {
 		t.Fatal("seed episode 2 failed")
