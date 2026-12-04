@@ -7,6 +7,8 @@ package server
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"sort"
 	"sync"
@@ -237,8 +239,54 @@ func TestPrincipalKey_SeparatesSourcesAndTenants(t *testing.T) {
 	if principalKey("ab", &UserInfo{Subject: "c"}) == principalKey("a", &UserInfo{Subject: "bc"}) {
 		t.Fatal("field boundaries are ambiguous")
 	}
-	if len(principalKey(authSourceJWT, u)) != 64 {
-		t.Fatal("principal key is not a hex SHA-256 digest")
+	if len(principalKey(authSourceJWT, u)) != 128 {
+		t.Fatal("principal key is not a hex SHA-512 digest")
+	}
+}
+
+// A store an earlier version created under the SHA-256 key keeps being
+// used; every other principal gets a store under the SHA-512 key.
+func TestPrincipalStores_KeepTheStoreAnEarlierVersionCreated(t *testing.T) {
+	u := &UserInfo{Subject: "alice", TenantID: "acme"}
+	// The earlier key, computed here from the documented construction and
+	// not through the code under test.
+	sum := sha256.Sum256([]byte("25:chatcli-session-principal3:jwt4:acme5:alice"))
+	earlier := hex.EncodeToString(sum[:])
+	if got := sha256PrincipalKey(authSourceJWT, u); got != earlier {
+		t.Fatalf("the SHA-256 key changed, stores of earlier versions would be orphaned:\n got %s\nwant %s", got, earlier)
+	}
+	current := principalKey(authSourceJWT, u)
+
+	existing := map[string]bool{}
+	p := &principalSessionStores{exists: func(key string) bool { return existing[key] }}
+	if got := p.keyFor(authSourceJWT, u); got != current {
+		t.Fatalf("a new principal must get the SHA-512 key, got %s", got)
+	}
+	existing[earlier] = true
+	if got := p.keyFor(authSourceJWT, u); got != earlier {
+		t.Fatalf("the existing store must keep being used, got %s", got)
+	}
+	// Another principal is unaffected by alice's earlier store.
+	bob := &UserInfo{Subject: "bob", TenantID: "acme"}
+	if got := p.keyFor(authSourceJWT, bob); got != principalKey(authSourceJWT, bob) {
+		t.Fatalf("bob: %s", got)
+	}
+	// Once a SHA-512 store exists it wins, whatever else is on disk.
+	existing[current] = true
+	if got := p.keyFor(authSourceJWT, u); got != current {
+		t.Fatalf("the SHA-512 store must win, got %s", got)
+	}
+	// Without a probe there is nothing to look for.
+	if got := (&principalSessionStores{}).keyFor(authSourceJWT, u); got != current {
+		t.Fatalf("no probe: %s", got)
+	}
+
+	h := &Handler{}
+	h.SetPrincipalSessionStoreProbe(func(string) bool { return true }) // no stores configured: a no-op
+	h.SetPrincipalSessionStores(func(string) (SessionStore, error) { return nil, nil })
+	h.SetPrincipalSessionStoreProbe(func(key string) bool { return key == earlier })
+	if got := h.principalSessions.keyFor(authSourceJWT, u); got != earlier {
+		t.Fatalf("probe set through the handler: %s", got)
 	}
 }
 

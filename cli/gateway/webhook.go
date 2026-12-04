@@ -191,8 +191,8 @@ func (w *WebhookAdapter) inboundHandler(ctx context.Context, inbound chan<- Inbo
 		}
 		// Cheap checks first, so an unsigned or stale request is refused
 		// before its body is read.
-		ts, sig := r.Header.Get(webhookTimestampHeader), r.Header.Get(webhookSignatureHeader)
-		if w.secret == "" || ts == "" || sig == "" {
+		ts, sig, sig512 := r.Header.Get(webhookTimestampHeader), r.Header.Get(webhookSignatureHeader), r.Header.Get(webhookSignature512Header)
+		if w.secret == "" || ts == "" || (sig == "" && sig512 == "") {
 			writeWebhookError(rw, http.StatusUnauthorized, whErrUnauthorized)
 			return
 		}
@@ -214,11 +214,12 @@ func (w *WebhookAdapter) inboundHandler(ctx context.Context, inbound chan<- Inbo
 		}
 		// The signature is verified over the raw bytes before any of them
 		// is parsed.
-		if !webhookSignatureValid(w.secret, ts, body, sig) {
+		replayKey, valid := verifyWebhookSignatures(w.secret, ts, body, sig, sig512)
+		if !valid {
 			writeWebhookError(rw, http.StatusUnauthorized, whErrUnauthorized)
 			return
 		}
-		switch w.state.replay.record(strings.TrimSpace(sig), at, now) {
+		switch w.state.replay.record(replayKey, at, now) {
 		case webhookReplayed:
 			writeWebhookError(rw, http.StatusConflict, whErrReplayed)
 			return
@@ -408,6 +409,7 @@ func (w *WebhookAdapter) postCallback(ctx context.Context, payload []byte, deliv
 	ts := strconv.FormatInt(w.state.now().Unix(), 10)
 	req.Header.Set(webhookTimestampHeader, ts)
 	req.Header.Set(webhookSignatureHeader, signWebhook(w.secret, ts, payload))
+	req.Header.Set(webhookSignature512Header, signWebhook512(w.secret, ts, payload))
 	req.Header.Set("X-ChatCLI-Delivery-ID", deliveryID)
 	req.Header.Set("X-ChatCLI-Delivery-Attempt", strconv.Itoa(attempt))
 	resp, err := doHTTP(w.http, req)

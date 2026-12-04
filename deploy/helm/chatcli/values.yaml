@@ -459,7 +459,7 @@ security:
   # may run without a credential).
   bindAddress: ""
 
-  # Audit logging: absolute path for the hash-chained JSON-lines audit log.
+  # Audit logging: absolute path for the hash-chained (SHA-512) JSON-lines audit log.
   # Put it on a writable mount (the root filesystem is read-only), e.g.
   # under /home/chatcli/.chatcli or an extraVolumes entry.
   auditLogPath: ""

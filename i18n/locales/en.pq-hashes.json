@@ -1,0 +1,5 @@
+{
+  "sec.cmd.verify_audit_downgraded": "%d SHA-256 entries follow a SHA-512 one: an older ChatCLI is still writing to this trail. The chain is intact; upgrade that writer so every new entry uses SHA-512.",
+  "sec.cmd.verify_audit_sha512_all": "Every chained entry is hashed with SHA-512.",
+  "sec.cmd.verify_audit_sha512_mixed": "%d entries are hashed with SHA-512; %d were written with SHA-256 by an earlier version and verified with it. New entries use SHA-512."
+}

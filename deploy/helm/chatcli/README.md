@@ -472,7 +472,7 @@ Upgrading an install that ran with `memory.enabled` and persistence migrates aut
 | `security.maxSendMsgSize` | Max gRPC send message size (bytes) | `""` (50MB) |
 | `security.maxConcurrentStreams` | Max concurrent gRPC streams | `""` (100) |
 | `security.bindAddress` | Bind address | `""` (0.0.0.0 in Kubernetes) |
-| `security.auditLogPath` | Absolute path of the hash-chained JSON-lines audit log; must be writable (the root filesystem is read-only) | `""` |
+| `security.auditLogPath` | Absolute path of the hash-chained (SHA-512) JSON-lines audit log; must be writable (the root filesystem is read-only) | `""` |
 | `security.debug` | Stack traces in error logs | `false` |
 | `security.agentSecurityMode` | Agent command validation: `strict` or `permissive` | `""` (strict) |
 | `security.sessionTTL` | Session expiry in days | `""` (90) |

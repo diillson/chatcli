@@ -7,6 +7,9 @@ package gateway
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha512"
+	"encoding/hex"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -177,6 +180,11 @@ func TestWebhookCallbackIsSignedNotSecretBearing(t *testing.T) {
 	if !webhookSignatureValid("callback-key", ts, rec.raw[0], h.Get(webhookSignatureHeader)) {
 		t.Errorf("callback signature %q does not verify", h.Get(webhookSignatureHeader))
 	}
+	// Both signatures travel: the SHA-256 header unchanged for existing
+	// receivers, and the SHA-512 one beside it.
+	if got := h.Get(webhookSignature512Header); got == "" || got != signWebhook512("callback-key", ts, rec.raw[0]) {
+		t.Errorf("callback SHA-512 signature %q does not verify", got)
+	}
 }
 
 func TestWebhookRefusesToStartWithoutSecret(t *testing.T) {
@@ -296,4 +304,112 @@ func TestWebhookMediaClientRefusesLoopbackAtDialTime(t *testing.T) {
 	if !errors.Is(err, netguard.ErrBlocked) {
 		t.Errorf("refusal should come from the guard, got %v", err)
 	}
+}
+
+// The wire format of the SHA-512 signature, checked against the standard
+// library alone, and the rules for which header decides.
+func TestWebhookSHA512Signature(t *testing.T) {
+	body := []byte(`{"chat_id":"c","text":"hi"}`)
+	const secret, ts = "demo-secret", "1760000000"
+	mac := hmac.New(sha512.New, []byte(secret))
+	mac.Write([]byte(ts + "."))
+	mac.Write(body)
+	want512 := "sha512=" + hex.EncodeToString(mac.Sum(nil))
+	sig512, sig256 := signWebhook512(secret, ts, body), signWebhook(secret, ts, body)
+	if sig512 != want512 {
+		t.Fatalf("signWebhook512 = %s, want %s", sig512, want512)
+	}
+
+	accepted := map[string][2]string{
+		"SHA-256 header alone, as before":     {sig256, ""},
+		"both headers":                        {sig256, sig512},
+		"SHA-512 header alone":                {"", sig512},
+		"SHA-512 in the signature header":     {sig512, ""},
+		"both headers, surrounded by spaces":  {" " + sig256 + " ", " " + sig512 + " "},
+		"SHA-512 header with a stale SHA-256": {"sha256=00", sig512},
+	}
+	var key string
+	for name, h := range accepted {
+		got, ok := verifyWebhookSignatures(secret, ts, body, h[0], h[1])
+		if !ok {
+			t.Errorf("%s: refused", name)
+		}
+		// One replay key per request, whichever header carried it.
+		if key == "" {
+			key = got
+		}
+		if got != key {
+			t.Errorf("%s: replay key differs between algorithms", name)
+		}
+	}
+	refused := map[string][2]string{
+		"no signature":                             {"", ""},
+		"wrong SHA-512 next to a valid SHA-256":    {sig256, "sha512=" + strings.Repeat("0", 128)},
+		"SHA-256 value in the SHA-512 header":      {"", sig256},
+		"SHA-256 hex under the sha512 prefix":      {"sha512=" + strings.TrimPrefix(sig256, "sha256="), ""},
+		"SHA-512 hex under the sha256 prefix":      {"sha256=" + strings.TrimPrefix(sig512, "sha512="), ""},
+		"signature of another body":                {signWebhook(secret, ts, []byte("{}")), ""},
+		"SHA-512 signature under another secret":   {"", signWebhook512("other", ts, body)},
+		"SHA-512 signature of another timestamp":   {"", signWebhook512(secret, "1760000001", body)},
+		"unprefixed SHA-512 hex in the 512 header": {"", strings.TrimPrefix(sig512, "sha512=")},
+	}
+	for name, h := range refused {
+		if _, ok := verifyWebhookSignatures(secret, ts, body, h[0], h[1]); ok {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	if _, ok := verifyWebhookSignatures("", ts, body, signWebhook("", ts, body), signWebhook512("", ts, body)); ok {
+		t.Error("an unset secret verified a request")
+	}
+	if _, ok := verifyWebhookSignatures(secret, "", body, sig256, sig512); ok {
+		t.Error("a request without a timestamp verified")
+	}
+}
+
+// A request accepted under one algorithm is not accepted again under the
+// other: the replay guard knows it is the same request.
+func TestWebhookReplayAcrossAlgorithmsIsRefused(t *testing.T) {
+	_, srv, ch := newSignedWebhookServer(t, "s")
+	body := `{"chat_id":"c","text":"once"}`
+	ts := strconv.FormatInt(time.Now().Unix(), 10)
+	send := func(sig, sig512 string) (int, string) {
+		req, _ := http.NewRequest(http.MethodPost, srv.URL, strings.NewReader(body))
+		req.Header.Set(webhookTimestampHeader, ts)
+		if sig != "" {
+			req.Header.Set(webhookSignatureHeader, sig)
+		}
+		if sig512 != "" {
+			req.Header.Set(webhookSignature512Header, sig512)
+		}
+		status, resp, _ := doWebhookRequest(t, req)
+		return status, resp
+	}
+	sig256, sig512 := signWebhook("s", ts, []byte(body)), signWebhook512("s", ts, []byte(body))
+	if status, resp := send(sig256, sig512); status != http.StatusAccepted {
+		t.Fatalf("signed with both: %d %s", status, resp)
+	}
+	recvWithin(t, ch, 2*time.Second)
+	for name, h := range map[string][2]string{"SHA-512 header removed": {sig256, ""}, "SHA-256 header removed": {"", sig512}, "verbatim": {sig256, sig512}} {
+		if status, resp := send(h[0], h[1]); status != http.StatusConflict || !strings.Contains(resp, whErrReplayed) {
+			t.Errorf("replay with %s: got %d %s, want 409 %s", name, status, resp, whErrReplayed)
+		}
+	}
+	// A sender that signs with SHA-512 only is accepted; with a wrong
+	// SHA-512 signature it is refused even beside a valid SHA-256 one.
+	body2 := `{"chat_id":"c","text":"twice"}`
+	req, _ := http.NewRequest(http.MethodPost, srv.URL, strings.NewReader(body2))
+	req.Header.Set(webhookTimestampHeader, ts)
+	req.Header.Set(webhookSignatureHeader, signWebhook("s", ts, []byte(body2)))
+	req.Header.Set(webhookSignature512Header, "sha512="+strings.Repeat("0", 128))
+	if status, resp, _ := doWebhookRequest(t, req); status != http.StatusUnauthorized {
+		t.Errorf("wrong SHA-512 beside a valid SHA-256: got %d %s, want 401", status, resp)
+	}
+	req, _ = http.NewRequest(http.MethodPost, srv.URL, strings.NewReader(body2))
+	req.Header.Set(webhookTimestampHeader, ts)
+	req.Header.Set(webhookSignature512Header, signWebhook512("s", ts, []byte(body2)))
+	if status, resp, _ := doWebhookRequest(t, req); status != http.StatusAccepted {
+		t.Errorf("SHA-512 only: got %d %s, want 202", status, resp)
+	}
+	recvWithin(t, ch, 2*time.Second)
+	assertNothingQueued(t, ch)
 }

@@ -22,6 +22,7 @@ package cli
 import (
 	"context"
 	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"os"
 	"path/filepath"
@@ -132,13 +133,19 @@ func tenantRootFor(base, principal string) string {
 	if len(safe) > 48 {
 		safe = safe[:48]
 	}
-	sum := sha256.Sum256([]byte(principal))
+	sum := sha512.Sum512([]byte(principal))
 	root := filepath.Join(base, "tenants", safe+"-"+hex.EncodeToString(sum[:16]))
-	// Roots created by earlier builds carried a 32-bit digest; keep using
-	// them so a gateway upgrade never orphans a tenant's state.
-	legacy := filepath.Join(base, "tenants", safe+"-"+hex.EncodeToString(sum[:4]))
-	if _, err := os.Stat(root); err != nil {
-		if _, lerr := os.Stat(legacy); lerr == nil {
+	if _, err := os.Stat(root); err == nil {
+		return root
+	}
+	// Roots created by earlier builds carried a SHA-256 digest, of 128 and
+	// before that of 32 bits. Keep using them so a gateway upgrade never
+	// orphans a tenant's state: the sealed files inside are bound to the
+	// directory name, so a root is never renamed either.
+	earlier := sha256.Sum256([]byte(principal))
+	for _, n := range []int{16, 4} {
+		legacy := filepath.Join(base, "tenants", safe+"-"+hex.EncodeToString(earlier[:n]))
+		if _, err := os.Stat(legacy); err == nil {
 			return legacy
 		}
 	}

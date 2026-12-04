@@ -7,6 +7,9 @@ package cli
 
 import (
 	"context"
+	"crypto/sha256"
+	"crypto/sha512"
+	"encoding/hex"
 	"os"
 	"path/filepath"
 	"strings"
@@ -129,13 +132,37 @@ func TestTenantRootFor_KeepsLegacyDigestRoots(t *testing.T) {
 	if len(filepath.Base(fresh)) != len("slack_u1-")+32 {
 		t.Fatalf("new roots carry the 16-byte digest: %s", filepath.Base(fresh))
 	}
-	// A root created by an earlier build (32-bit digest) keeps being used
-	// so an upgrade never orphans a tenant's state.
-	legacy := filepath.Join(base, "tenants", "slack_u1-"+filepath.Base(fresh)[len("slack_u1-"):len("slack_u1-")+8])
-	if err := os.MkdirAll(legacy, 0o700); err != nil {
+	// New roots are named from SHA-512.
+	current := sha512.Sum512([]byte("slack:u1"))
+	if want := "slack_u1-" + hex.EncodeToString(current[:16]); filepath.Base(fresh) != want {
+		t.Fatalf("new root = %s, want %s", filepath.Base(fresh), want)
+	}
+	// A root created by an earlier build (SHA-256, 32-bit and later
+	// 128-bit digest) keeps being used so an upgrade never orphans a
+	// tenant's state. The newer of the two wins when both exist.
+	earlier := sha256.Sum256([]byte("slack:u1"))
+	short := filepath.Join(base, "tenants", "slack_u1-"+hex.EncodeToString(earlier[:4]))
+	long := filepath.Join(base, "tenants", "slack_u1-"+hex.EncodeToString(earlier[:16]))
+	if err := os.MkdirAll(short, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if got := tenantRootFor(base, "slack:u1"); got != legacy {
-		t.Fatalf("legacy root must win while it exists: %s", got)
+	if got := tenantRootFor(base, "slack:u1"); got != short {
+		t.Fatalf("the 32-bit root must win while it exists: %s", got)
+	}
+	if err := os.MkdirAll(long, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if got := tenantRootFor(base, "slack:u1"); got != long {
+		t.Fatalf("the 128-bit SHA-256 root must win over the 32-bit one: %s", got)
+	}
+	// Another tenant is not affected, and a SHA-512 root wins once it exists.
+	if got := tenantRootFor(base, "slack:u2"); strings.Contains(got, "slack_u1-") {
+		t.Fatalf("slack:u2 resolved to %s", got)
+	}
+	if err := os.MkdirAll(fresh, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if got := tenantRootFor(base, "slack:u1"); got != fresh {
+		t.Fatalf("the SHA-512 root must win once it exists: %s", got)
 	}
 }

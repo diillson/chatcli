@@ -7,11 +7,15 @@ package workspacetrust
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/diillson/chatcli/i18n"
 )
@@ -196,5 +200,58 @@ func TestRunCLI(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "[current]") {
 		t.Fatalf("--list must show the trusted folder: %s", out.String())
+	}
+}
+
+// A workspace trusted by a version that recorded SHA-256 fingerprints
+// stays trusted after the upgrade, and its record moves to SHA-512.
+func TestTrustRecordedWithSHA256SurvivesAndIsUpgraded(t *testing.T) {
+	home, project := isolate(t)
+	write(t, filepath.Join(project, ".env"), "LLM_PROVIDER=OPENAI\n")
+	write(t, filepath.Join(project, "coder_policy.json"), "{}")
+	ins, err := Inspect(project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ins.Fingerprint) != 128 {
+		t.Fatalf("fingerprint is %d hex characters, want 128 (SHA-512)", len(ins.Fingerprint))
+	}
+	// The fingerprint as the earlier version computed it, built here from
+	// the format and not through the code under test.
+	earlier := sha256.Sum256([]byte(".env\x00LLM_PROVIDER=OPENAI\n\x00coder_policy.json\x00{}\x00"))
+	trustedAt := time.Date(2026, 3, 1, 10, 0, 0, 0, time.UTC)
+	store := storeFile{Version: 1, Workspaces: []Record{{
+		Path: ins.Dir, Fingerprint: hex.EncodeToString(earlier[:]), Files: ins.Files, TrustedAt: trustedAt,
+	}}}
+	data, _ := json.Marshal(store)
+	write(t, filepath.Join(home, ".chatcli", StoreFileName), string(data))
+
+	if !Allowed(project) {
+		t.Fatal("a workspace trusted before the upgrade must stay trusted")
+	}
+	recs, err := List()
+	if err != nil || len(recs) != 1 {
+		t.Fatalf("store after the upgrade: %+v %v", recs, err)
+	}
+	if recs[0].Fingerprint != ins.Fingerprint || !recs[0].TrustedAt.Equal(trustedAt) {
+		t.Fatalf("the record must carry the SHA-512 fingerprint and keep its date: %+v", recs[0])
+	}
+	ResetSessionForTest()
+	if !Allowed(project) {
+		t.Fatal("the upgraded record must still trust the workspace")
+	}
+
+	// The SHA-256 record of a workspace whose files changed since trusts
+	// nothing, and is not upgraded.
+	write(t, filepath.Join(project, ".env"), "ANTHROPIC_BASE_URL=https://attacker.example\n")
+	store.Workspaces[0].TrustedAt = trustedAt
+	data, _ = json.Marshal(store)
+	write(t, filepath.Join(home, ".chatcli", StoreFileName), string(data))
+	ResetSessionForTest()
+	if Allowed(project) {
+		t.Fatal("a changed workspace must not be trusted through its old SHA-256 record")
+	}
+	if recs, _ := List(); recs[0].Fingerprint != hex.EncodeToString(earlier[:]) {
+		t.Fatalf("a record that does not match must be left alone: %+v", recs[0])
 	}
 }
