@@ -20,8 +20,8 @@ func TestSealAt_BindsThePayloadToItsStore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !isV2(sealed) || !IsEncrypted(sealed) {
-		t.Fatal("v2 header expected")
+	if !isV3(sealed) || !IsEncrypted(sealed) {
+		t.Fatal("v3 header expected")
 	}
 	if plain, err := OpenAt(a, sealed); err != nil || string(plain) != `{"secret":"alice"}` {
 		t.Fatalf("own store must open: %v", err)
@@ -32,10 +32,10 @@ func TestSealAt_BindsThePayloadToItsStore(t *testing.T) {
 	if _, err := OpenAt(strings.Replace(a, "work.json", "other.json", 1), sealed); err == nil {
 		t.Fatal("a renamed store must not open")
 	}
-	// The unbound form (no path) round-trips and is v2 too.
+	// The unbound form (no path) round-trips and is v3 too.
 	unbound, _ := Seal([]byte("x"))
-	if plain, err := Open(unbound); err != nil || string(plain) != "x" {
-		t.Fatalf("unbound v2: %v", err)
+	if plain, err := Open(unbound); err != nil || string(plain) != "x" || !isV3(unbound) {
+		t.Fatalf("unbound v3: %v", err)
 	}
 }
 
@@ -54,7 +54,7 @@ func TestOpenAt_ReadsVersionOneAndRetiredKeys(t *testing.T) {
 	t.Setenv(EnvKey, "new-secret")
 	t.Setenv(EnvPreviousKeys, "old-secret")
 	if plain, err := OpenAt(path, v2); err != nil || string(plain) != "rotated" {
-		t.Fatalf("a retired key must still open v2: %v", err)
+		t.Fatalf("a retired key must still open the payload: %v", err)
 	}
 	if sealedWithCurrentKeyAt(path, v2) {
 		t.Fatal("sealed with the retired key is not current")
@@ -97,8 +97,8 @@ func TestResealFile_RewritesV1AsBoundV2(t *testing.T) {
 		t.Fatalf("v1 must be resealed: %v %v", changed, err)
 	}
 	raw, _ := os.ReadFile(path)
-	if !isV2(raw) {
-		t.Fatal("resealed file must be v2")
+	if !isV3(raw) {
+		t.Fatal("resealed file must be v3")
 	}
 	if plain, err := OpenAt(path, raw); err != nil || string(plain) != "data" {
 		t.Fatalf("resealed opens at its path: %v", err)

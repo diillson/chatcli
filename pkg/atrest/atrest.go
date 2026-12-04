@@ -9,10 +9,11 @@
 // snapshots). It is a leaf package on purpose: stores that cannot import cli
 // (cli/agent/park) and cli itself share one format and one key derivation.
 //
-// Format: Magic + 12-byte GCM nonce + AES-256-GCM ciphertext (tag included).
-// Key: HKDF-SHA256(master = SHA-256(CHATCLI_ENCRYPTION_KEY), info) → 32 bytes,
-// the exact derivation the original cli.SessionEncryptor documented, so a file
-// written by either path opens with the other.
+// Format written today (version 3, see v3.go): MagicV3 + 32-byte salt +
+// AES-256-GCM ciphertext, with a key per payload derived by HKDF-SHA512 —
+// the symmetric suite of CNSA 2.0. Versions 1 and 2 (HKDF-SHA256, one key
+// per secret) are read-only: they keep opening and are rewritten as version
+// 3 on their next save, reseal or migration.
 //
 // Policy: Seal encrypts whenever a secret is available — CHATCLI_ENCRYPTION_KEY,
 // or the key provider the CLI installs at startup (a data key derived from
@@ -143,7 +144,7 @@ func (e *Encryptor) gcm() (cipher.AEAD, error) {
 
 // IsEncrypted reports whether data carries the encrypted-payload header.
 func IsEncrypted(data []byte) bool {
-	return (len(data) >= len(Magic) && string(data[:len(Magic)]) == Magic) || isV2(data)
+	return (len(data) >= len(Magic) && string(data[:len(Magic)]) == Magic) || isV2(data) || isV3(data)
 }
 
 // Enabled reports whether the process opted into encryption at rest.
@@ -200,11 +201,14 @@ var (
 	stretched = map[string][]byte{}
 )
 
+// v2Label is the binding label of version-2 payloads.
+const v2Label = "v2"
+
 // aadFor derives the additional authenticated data that binds a payload
-// to its store: the tenant slug and the last path components under the
-// state root. "" (no path) binds nothing — the v2 format without a
-// location, still stretched and authenticated.
-func aadFor(path string) []byte {
+// to its store: the format label (v2Label, v3Label), the tenant slug and
+// the last path components under the state root. "" (no path) binds
+// nothing — a payload without a location, still authenticated.
+func aadFor(label, path string) []byte {
 	if path == "" {
 		return nil
 	}
@@ -226,7 +230,7 @@ func aadFor(path string) []byte {
 		// Custom roots: bind to the store's own directory and name.
 		rel = filepath.ToSlash(filepath.Join(filepath.Base(filepath.Dir(clean)), filepath.Base(clean)))
 	}
-	return []byte("v2\x00" + rel + "\x00" + tenant)
+	return []byte(label + "\x00" + rel + "\x00" + tenant)
 }
 
 // underCustomRoot returns clean relative to CHATCLI_STATE_DIR when that is
@@ -242,24 +246,22 @@ func underCustomRoot(clean string) (string, bool) {
 	return clean[len(root):], true
 }
 
-// SealAt encrypts plaintext bound to the store at path (version 2). A
+// SealAt encrypts plaintext bound to the store at path (version 3). A
 // no-op when encryption at rest is off.
 func SealAt(path string, plaintext []byte) ([]byte, error) {
-	if !Enabled() {
+	secret := currentSecret()
+	if secret == "" {
 		return plaintext, nil
 	}
-	enc, err := v2Encryptor(currentSecret())
-	if err != nil {
-		return nil, err
-	}
-	return enc.encryptV2(plaintext, aadFor(path))
+	return sealV3(secret, plaintext, aadFor(v3Label, path))
 }
 
-// OpenAt decrypts a payload sealed for the store at path: version 2 with
-// the current or a retired key, version 1 through Open. Plaintext passes
-// through.
+// OpenAt decrypts a payload sealed for the store at path: version 3 or 2
+// with the current or a retired key, version 1 through Open. Plaintext
+// passes through.
 func OpenAt(path string, data []byte) ([]byte, error) {
-	if !isV2(data) {
+	open, label, bound := boundFormat(data)
+	if !bound {
 		return Open(data)
 	}
 	secret := readSecret()
@@ -269,17 +271,13 @@ func OpenAt(path string, data []byte) ([]byte, error) {
 	// Bound to this path first; a payload sealed without a location (Seal,
 	// or a store that has not been resealed at its path yet) carries no
 	// binding and opens with the empty AAD.
-	aads := [][]byte{aadFor(path)}
+	aads := [][]byte{aadFor(label, path)}
 	if path != "" {
 		aads = append(aads, nil)
 	}
-	enc, err := v2Encryptor(secret)
-	if err != nil {
-		return nil, err
-	}
 	var firstErr error
 	for _, aad := range aads {
-		plain, derr := enc.decryptV2(data, aad)
+		plain, derr := open(secret, data, aad)
 		if derr == nil {
 			return plain, nil
 		}
@@ -288,12 +286,8 @@ func OpenAt(path string, data []byte) ([]byte, error) {
 		}
 	}
 	for _, old := range previousSecrets() {
-		oe, derr := v2Encryptor(old)
-		if derr != nil {
-			continue
-		}
 		for _, aad := range aads {
-			if plain, perr := oe.decryptV2(data, aad); perr == nil {
+			if plain, perr := open(old, data, aad); perr == nil {
 				return plain, nil
 			}
 		}
@@ -348,11 +342,7 @@ func Seal(plaintext []byte) ([]byte, error) {
 	if !Enabled() {
 		return plaintext, nil
 	}
-	enc, err := v2Encryptor(currentSecret())
-	if err != nil {
-		return nil, err
-	}
-	return enc.encryptV2(plaintext, nil)
+	return sealV3(currentSecret(), plaintext, nil)
 }
 
 // Open decrypts an encrypted payload and passes plaintext through untouched.
@@ -364,7 +354,7 @@ func Open(data []byte) ([]byte, error) {
 	if !IsEncrypted(data) {
 		return data, nil
 	}
-	if isV2(data) {
+	if _, _, bound := boundFormat(data); bound {
 		return OpenAt("", data)
 	}
 	enc, err := fromEnv()
@@ -414,16 +404,14 @@ func SealedWithCurrentKey(data []byte) bool {
 }
 
 // sealedWithCurrentKeyAt is SealedWithCurrentKey for a payload bound to
-// path; a version-1 payload is never "current" (it lacks the binding).
+// path. Only the current format counts: a payload of an earlier version is
+// never "current", even under the current key, so a reseal rewrites it.
 func sealedWithCurrentKeyAt(path string, data []byte) bool {
-	if !isV2(data) {
+	secret := currentSecret()
+	if secret == "" || !isV3(data) {
 		return false
 	}
-	enc, err := v2Encryptor(currentSecret())
-	if err != nil {
-		return false
-	}
-	_, err = enc.decryptV2(data, aadFor(path))
+	_, err := openV3(secret, data, aadFor(v3Label, path))
 	return err == nil
 }
 
