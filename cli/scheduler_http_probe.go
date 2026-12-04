@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/diillson/chatcli/pkg/pqtls"
 	"github.com/diillson/chatcli/pkg/textfold"
 	"github.com/diillson/chatcli/utils"
 )
@@ -58,7 +59,7 @@ func (c *httpProbeClient) Do(ctx context.Context, method, url string, headers ma
 		// Metered so the hosts a scheduled probe reaches show on the live
 		// dashboard; the transport underneath is unchanged.
 		Transport: utils.MeterTransport(&http.Transport{
-			TLSClientConfig:       &tls.Config{MinVersion: tls.VersionTLS12},
+			TLSClientConfig:       pqtls.Apply(&tls.Config{MinVersion: tls.VersionTLS12}, pqtls.External),
 			ResponseHeaderTimeout: c.Timeout,
 			DisableKeepAlives:     true,
 			MaxIdleConns:          1,

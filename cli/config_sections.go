@@ -1562,6 +1562,7 @@ func (cli *ChatCLI) showConfigSecurity() {
 	kv(p, "CHATCLI_ALLOW_INSECURE", envBool("CHATCLI_ALLOW_INSECURE"))
 	kv(p, "CHATCLI_TLS_CLIENT_CERT", envOr("CHATCLI_TLS_CLIENT_CERT"))
 	kv(p, "CHATCLI_TLS_CLIENT_KEY", presence(os.Getenv("CHATCLI_TLS_CLIENT_KEY")))
+	kv(p, i18n.T("cfg.kv.sec.tls_pq"), tlsPostQuantumLabel())
 
 	fmt.Println(p)
 	subheader(p, "cfg.sub.sec.redaction")

@@ -31,6 +31,7 @@ import (
 	"github.com/diillson/chatcli/llm/client"
 	"github.com/diillson/chatcli/llm/internal/visionwire"
 	"github.com/diillson/chatcli/models"
+	"github.com/diillson/chatcli/pkg/pqtls"
 	"github.com/diillson/chatcli/utils"
 	"go.uber.org/zap"
 )
@@ -875,10 +876,19 @@ func buildCorporateHTTPClient(logger *zap.Logger) (aws.HTTPClient, string) {
 	}
 
 	if !insecure && bundlePath == "" {
-		return nil, ""
+		// No trust override. The SDK's own client stays, unless the
+		// post-quantum policy (CHATCLI_TLS_PQ) constrains outbound
+		// connections: then the same client is built with the policy set
+		// on the transport the SDK would have used.
+		if !pqtls.Enforced(pqtls.CurrentMode(), pqtls.External) {
+			return nil, ""
+		}
+		return awshttp.NewBuildableClient().WithTransportOptions(func(t *http.Transport) {
+			t.TLSClientConfig = pqtls.Apply(t.TLSClientConfig, pqtls.External)
+		}), ""
 	}
 
-	tlsCfg := &tls.Config{MinVersion: tls.VersionTLS12}
+	tlsCfg := pqtls.Apply(&tls.Config{MinVersion: tls.VersionTLS12}, pqtls.External)
 	var note string
 
 	if insecure {

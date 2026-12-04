@@ -154,7 +154,7 @@ ChatCLI applies defense in depth across its components. The [security overview](
 
 **Server**
 - Bearer tokens or JWT (HS256/RS256) with roles, compared in constant time.
-- TLS 1.3 minimum.
+- TLS 1.3 minimum, with a hybrid post-quantum key exchange (ML-KEM, FIPS 203) whenever the client offers one. `CHATCLI_TLS_PQ` makes it mandatory: see [Post-quantum TLS](#post-quantum-tls).
 - Per-client rate limiting, request validation and audit logging.
 - SSRF protection on outbound fetches.
 
@@ -168,10 +168,29 @@ ChatCLI applies defense in depth across its components. The [security overview](
 **Credentials and data**
 - OAuth with PKCE.
 - Encryption at rest on by default, with the key in the OS keychain or, in Kubernetes, in a Secret. A recovery key can be saved to a passphrase-protected file. See [Your data](#your-data).
-- Outbound TLS 1.2 or later.
+- Outbound TLS 1.2 or later, with a hybrid post-quantum key exchange whenever the other side supports one.
 
 **Plugins**
 - Hybrid signature verification (Ed25519 + ML-DSA-87, both required), publisher trust and quarantine.
+
+## Post-quantum TLS
+
+A recorded TLS session can be decrypted later if the key exchange that protected it is broken, which is what a quantum computer does to today's elliptic curves. ChatCLI therefore negotiates a hybrid key exchange, a classical curve combined with ML-KEM (FIPS 203), on every connection where the other side supports one. `CHATCLI_TLS_PQ` decides what happens when it does not:
+
+| Value | Between ChatCLI components (client, server, operator, health probe) | To other services (LLM providers, webhooks, SMTP) |
+|---|---|---|
+| `prefer` (default) | hybrid when available, classical otherwise | hybrid when available, classical otherwise |
+| `require` | classical key exchange refused | as `prefer` |
+| `cnsa` | only `SecP384r1MLKEM1024`: ML-KEM-1024, the CNSA 2.0 parameter set, with P-384 | as `prefer` |
+| `require-all` | as `require` | classical key exchange refused |
+| `cnsa-all` | as `cnsa` | classical key exchange refused |
+
+- The variable is read by the CLI, the server and the operator. In Kubernetes it is `security.tlsPostQuantum` in both charts and `spec.server.security.tlsPostQuantum` on an Instance.
+- One end is enough: a `cnsa` server and a client on the default negotiate ML-KEM-1024, and the reverse. Rolling a strict mode out does not need both ends changed at once.
+- A strict mode applies to whatever terminates TLS. An ingress, mesh sidecar or load balancer in front of the server must support the groups the mode demands, or connections through it are refused.
+- A value that does not parse is an error at server and operator startup. In the CLI it is reported on screen and the strictest mode applies.
+- `/config security` shows the mode in effect.
+- What this does not change: certificates are still signed with classical algorithms, since the public CAs and the TLS ecosystem do not issue post-quantum certificates yet. That protects against impersonation today; the hybrid key exchange is what protects recorded traffic against decryption later. The TLS 1.3 record cipher is chosen by the Go TLS stack and cannot be pinned.
 
 ## Automated scanning
 

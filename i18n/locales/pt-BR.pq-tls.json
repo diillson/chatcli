@@ -1,0 +1,12 @@
+{
+  "cfg.kv.sec.tls_pq": "TLS pós-quântico",
+  "cfg.sec.tls_pq.cnsa": "cnsa (links do ChatCLI usam somente ML-KEM-1024)",
+  "cfg.sec.tls_pq.cnsa-all": "cnsa-all (ML-KEM-1024 nos links do ChatCLI, pós-quântico em todas as outras conexões)",
+  "cfg.sec.tls_pq.invalid": "valor inválido %q: %s está em vigor",
+  "cfg.sec.tls_pq.prefer": "prefer (ML-KEM híbrido quando o outro lado suporta)",
+  "cfg.sec.tls_pq.require": "require (links do ChatCLI recusam troca de chaves clássica)",
+  "cfg.sec.tls_pq.require-all": "require-all (toda conexão recusa troca de chaves clássica)",
+  "pqtls.invalid_mode": "AVISO: CHATCLI_TLS_PQ=%q não é válido (use prefer, require, require-all, cnsa ou cnsa-all). O modo mais estrito, %s, está em vigor: conexões sem troca de chaves pós-quântica são recusadas.",
+  "server.tls.pq_invalid": "Modo de TLS pós-quântico inválido (CHATCLI_TLS_PQ)",
+  "server.tls.pq_mode": "Política de TLS pós-quântico"
+}

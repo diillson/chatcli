@@ -426,6 +426,18 @@ security:
   # (no bearer token): viewer/readonly, user/operator or admin. Default:
   # user; an unknown value means readonly.
   mtlsRole: ""
+  # Post-quantum key exchange policy for TLS (CHATCLI_TLS_PQ):
+  #   prefer      (default) hybrid ML-KEM with every peer that supports it,
+  #               classical otherwise
+  #   require     connections between ChatCLI components (clients, the
+  #               operator) refuse a classical key exchange
+  #   cnsa        those connections use ML-KEM-1024 only (SecP384r1MLKEM1024)
+  #   require-all / cnsa-all
+  #               as above, and outbound connections (LLM providers,
+  #               webhooks) refuse a classical key exchange too
+  # With a strict mode, anything that terminates TLS in front of the server
+  # (ingress, mesh sidecar, load balancer) must support those groups.
+  tlsPostQuantum: ""
 
   # Per-client rate limiting
   rateLimitRps: ""      # requests/second (default: 10)

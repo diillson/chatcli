@@ -180,6 +180,7 @@ var envDefaults = map[string]envDefault{
 	// ─── Resilience: global TLS trust ────────────────────────────
 	"CHATCLI_CA_BUNDLE":                {Value: "(system trust store)", Source: "utils.ApplyGlobalTLSTrust"},
 	"CHATCLI_TLS_INSECURE_SKIP_VERIFY": {Value: "false", IsBool: true, Source: "utils.ApplyGlobalTLSTrust"},
+	"CHATCLI_TLS_PQ":                   {Value: "prefer", Source: "pkg/pqtls (post-quantum key exchange: prefer | require | require-all | cnsa | cnsa-all)"},
 
 	// ─── Resilience: bedrock proxy ───────────────────────────────
 	"CHATCLI_BEDROCK_INSECURE_SKIP_VERIFY": {Value: "false", IsBool: true, Source: "bedrock client"},

@@ -19,7 +19,7 @@ Deploy **ChatCLI** as a security-hardened gRPC server on Kubernetes -- a multi-p
 - **Kubernetes Watcher**: Multi-target workload monitoring (status, pods, events, logs, metrics, HPA, Prometheus scraping) injected into LLM context
 - **Persistent Memory & Sessions**: Sessions and long-term memory on a PVC
 - **Plugins, Skills & Bootstrap files**: Provisioned from ConfigMaps, an init image or a PVC
-- **gRPC Server**: TLS 1.3, mutual TLS, shared token or per-user JWT (HS256/RS256), per-client rate limiting, a per-host limit on failed authentications, message-size limits, the standard `grpc.health.v1` health service, Prometheus metrics
+- **gRPC Server**: TLS 1.3 with a hybrid post-quantum key exchange (ML-KEM), mutual TLS, shared token or per-user JWT (HS256/RS256), per-client rate limiting, a per-host limit on failed authentications, message-size limits, the standard `grpc.health.v1` health service, Prometheus metrics
 - **Encryption at rest by default**: AES-256-GCM stores under HKDF-SHA512 keys (CNSA 2.0 symmetric suite, quantum-resistant), with the key in a Kubernetes Secret -- your own, or one the server creates on its first start
 - **Hardened pod**: non-root, read-only root filesystem, all capabilities dropped, RuntimeDefault seccomp -- the `restricted` Pod Security Standard
 
@@ -200,6 +200,23 @@ tls:
   enabled: true
   existingSecret: chatcli-tls
 ```
+
+**Post-quantum key exchange.** The server negotiates a hybrid ML-KEM group (FIPS 203) with every client that offers one, so recorded traffic stays protected against a future quantum computer. `security.tlsPostQuantum` decides what happens with a client that offers none:
+
+| Value | Clients and the operator | Outbound (LLM providers, webhooks) |
+|-------|--------------------------|------------------------------------|
+| `prefer` (default) | hybrid when offered, classical otherwise | hybrid when available |
+| `require` | classical key exchange refused | as `prefer` |
+| `cnsa` | ML-KEM-1024 only (`SecP384r1MLKEM1024`, the CNSA 2.0 parameter set) | as `prefer` |
+| `require-all` | as `require` | classical key exchange refused |
+| `cnsa-all` | as `cnsa` | classical key exchange refused |
+
+```yaml
+security:
+  tlsPostQuantum: require
+```
+
+A strict mode applies to whatever terminates TLS: an ingress, mesh sidecar or load balancer in front of the server must support the groups the mode demands. Clients need no change, since ChatCLI clients and the operator already offer every group; set `CHATCLI_TLS_PQ` on them too if they should refuse a server that does not.
 
 `tls.enabled: true` with neither `tls.existingSecret` nor both `tls.certFile` and `tls.keyFile` fails the render, instead of starting a listener that would silently serve plaintext.
 
@@ -445,6 +462,7 @@ Upgrading an install that ran with `memory.enabled` and persistence migrates aut
 | `security.jwtIssuer` | Expected `iss` claim (empty skips the check) | `""` |
 | `security.jwtAudience` | Expected `aud` claim (empty skips the check) | `""` |
 | `security.tlsClientCA` | Path of the CA bundle client certificates are verified against (mTLS). Requires `tls.enabled` (with `tls.existingSecret` or both paths); then every connection needs a client certificate. Use `/etc/chatcli/tls/ca.crt` from `tls.existingSecret`, or mount one with `extraVolumes` | `""` |
+| `security.tlsPostQuantum` | Post-quantum TLS key exchange policy (`CHATCLI_TLS_PQ`): `prefer` (hybrid ML-KEM when the peer supports it), `require` (ChatCLI links refuse a classical exchange), `cnsa` (ChatCLI links use ML-KEM-1024 only), `require-all` / `cnsa-all` (outbound connections refuse a classical exchange too) | `""` (prefer) |
 | `security.mtlsRole` | Role for callers identified by a client certificate alone: `viewer`/`readonly`, `user`/`operator`, `admin` (an unknown value means `readonly`) | `""` (user) |
 | `security.rateLimitRps` | Per-client requests/second | `""` (10) |
 | `security.rateLimitBurst` | Per-client burst | `""` (20) |

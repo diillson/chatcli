@@ -189,6 +189,7 @@ spec:
       #   name: chatcli-operator-jwt
       #   key: token
       # mtlsRole: user              # role for callers identified by client certificate alone
+      # tlsPostQuantum: require     # post-quantum TLS key exchange: prefer (default) | require | cnsa | require-all | cnsa-all
       # operatorClientCertSecretName: chatcli-operator-cert   # tls.crt/tls.key the operator presents
   # pipeline:                        # host the full ChatCLI turn engine behind the
   #   enabled: true                  # ChatTurn/RunCoder/RunAgent/tool RPCs (serialized turns)

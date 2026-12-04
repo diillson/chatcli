@@ -2080,6 +2080,24 @@ spec:
                           Maps to CHATCLI_RATE_LIMIT_RPS env var. Default: 10.
                         format: int32
                         type: integer
+                      tlsPostQuantum:
+                        description: |-
+                          TLSPostQuantum is the post-quantum key exchange policy of the
+                          server's TLS connections. Maps to CHATCLI_TLS_PQ. prefer (the server
+                          default) negotiates a hybrid ML-KEM group with every peer that has
+                          one; require refuses a classical key exchange on connections between
+                          ChatCLI components (clients, this operator); cnsa accepts only
+                          ML-KEM-1024 (SecP384r1MLKEM1024) on them; require-all and cnsa-all
+                          also refuse a classical key exchange on the server's outbound
+                          connections, such as to LLM providers. A TLS-terminating proxy in
+                          front of the server must support the groups a strict mode demands.
+                        enum:
+                        - prefer
+                        - require
+                        - require-all
+                        - cnsa
+                        - cnsa-all
+                        type: string
                     type: object
                   tls:
                     description: TLS configures TLS for the gRPC server.

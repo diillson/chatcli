@@ -266,6 +266,19 @@ type ServerSecuritySpec struct {
 	// +optional
 	MTLSRole string `json:"mtlsRole,omitempty"`
 
+	// TLSPostQuantum is the post-quantum key exchange policy of the
+	// server's TLS connections. Maps to CHATCLI_TLS_PQ. prefer (the server
+	// default) negotiates a hybrid ML-KEM group with every peer that has
+	// one; require refuses a classical key exchange on connections between
+	// ChatCLI components (clients, this operator); cnsa accepts only
+	// ML-KEM-1024 (SecP384r1MLKEM1024) on them; require-all and cnsa-all
+	// also refuse a classical key exchange on the server's outbound
+	// connections, such as to LLM providers. A TLS-terminating proxy in
+	// front of the server must support the groups a strict mode demands.
+	// +kubebuilder:validation:Enum=prefer;require;require-all;cnsa;cnsa-all
+	// +optional
+	TLSPostQuantum string `json:"tlsPostQuantum,omitempty"`
+
 	// OperatorClientCertSecretName names a TLS Secret (tls.crt, tls.key)
 	// the operator presents as its client certificate when dialing this
 	// Instance. With tls.clientCASecretName on the server side this is the

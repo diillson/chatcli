@@ -338,6 +338,7 @@ The default pod and container security contexts satisfy the `restricted` Pod Sec
 - **CORS deny-all default** -- cross-origin requests are rejected unless an origin is configured
 - **TLS 1.3 to every server** -- the operator always dials Instances over TLS 1.3, verifying against the Instance's `ca.crt` (or system CAs), and can present a client certificate for mTLS
 - **REST API over TLS 1.3** -- optional, with `security.apiTLS.*`
+- **Post-quantum key exchange** -- every TLS connection of the operator negotiates a hybrid ML-KEM group (FIPS 203) when the other side supports one. `security.tlsPostQuantum` makes it mandatory: `require` refuses a classical key exchange with Instances and on the REST API, `cnsa` accepts only ML-KEM-1024 there, and `require-all` / `cnsa-all` extend the refusal to notification channels and Prometheus. Each server's own policy is `spec.server.security.tlsPostQuantum` on its Instance
 - **Optional NetworkPolicy** -- `networkPolicy.enabled` restricts ingress to the API, metrics and health ports and egress to DNS, HTTPS, the Kubernetes API and the Instances' gRPC port
 - **Audit trail** -- operator actions are recorded as `AuditEvent` resources
 
@@ -349,6 +350,7 @@ The default pod and container security contexts satisfy the `restricted` Pod Sec
 | `security.grpcTLS.certFile` | Operator-wide client certificate for dialing servers (used when an Instance sets no `operatorClientCertSecretName`) | `""` |
 | `security.grpcTLS.keyFile` | Key for `security.grpcTLS.certFile` | `""` |
 | `security.grpcTLS.caFile` | Operator-wide CA (absolute path), used when an Instance's TLS Secret has no `ca.crt` | `""` |
+| `security.tlsPostQuantum` | Post-quantum TLS key exchange policy of the operator (`CHATCLI_TLS_PQ`): `prefer`, `require`, `cnsa`, `require-all`, `cnsa-all`. Covers its connections to ChatCLI servers, the REST API and outbound calls. Per-server policy: `spec.security.tlsPostQuantum` on the Instance | `""` (prefer) |
 | `security.allowedResourceTypes` | Extra comma-separated resource kinds remediation may touch, added to the 16 defaults. The operator's ClusterRole must also allow the kind: the chart grants none beyond the defaults, so bind an extra ClusterRole to the operator ServiceAccount for it | `""` |
 | `security.logScrubPatterns` | Extra comma-separated regex patterns scrubbed from logs before analysis | `""` |
 | `security.allowedDiagnosticCommands` | Extra read-only diagnostic commands the remediation engine may run (comma-separated, appended to the 100 built-ins). Read by the operator, not by Instances | `""` |
@@ -833,6 +835,7 @@ spec:
 - [ ] The TLS Secret is in the Instance's namespace and contains `tls.crt`, `tls.key` and (private CA) `ca.crt`
 - [ ] `tls.crt` has SANs for `<instance>.<ns>.svc.cluster.local`, `<instance>.<ns>.svc` and `<instance>` (check with `openssl x509 -in tls.crt -noout -ext subjectAltName`)
 - [ ] The Instance reports `ServerReachable=True`, and the operator logs `Connected to Instance` without `x509:` errors
+- [ ] For a mandatory post-quantum key exchange: `spec.server.security.tlsPostQuantum` on the Instance and `security.tlsPostQuantum` on the operator are `require` or `cnsa`, and nothing between them terminates TLS without those groups
 
 ## Exposing the web dashboard via Ingress
 

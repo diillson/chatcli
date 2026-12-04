@@ -24,6 +24,7 @@ import (
 	platformv1alpha1 "github.com/diillson/chatcli/operator/api/v1alpha1"
 	"github.com/diillson/chatcli/operator/controllers"
 	"github.com/diillson/chatcli/operator/internal/setup"
+	"github.com/diillson/chatcli/pkg/pqtls"
 )
 
 var (
@@ -52,6 +53,18 @@ func main() {
 	flag.Parse()
 
 	ctrl.SetLogger(zap.New(zap.UseFlagOptions(&opts)))
+
+	// Post-quantum TLS policy (CHATCLI_TLS_PQ, see pkg/pqtls). A value that
+	// does not parse stops the operator rather than run on a guess. The
+	// gRPC client and the REST API read the mode themselves; this covers
+	// the HTTP clients built without a transport (channels, Prometheus).
+	pqMode, err := pqtls.ModeFromEnv()
+	if err != nil {
+		setupLog.Error(err, "invalid post-quantum TLS mode")
+		os.Exit(1)
+	}
+	pqtls.ConfigureDefaultTransport(pqMode)
+	setupLog.Info("Post-quantum TLS policy", "mode", pqMode.String())
 
 	// GAP-05 fix (chaos test report 2026-05-23): log the effective ExecDiagnostic
 	// allowlist at startup so operators can audit what their pipeline is allowed

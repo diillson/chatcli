@@ -321,6 +321,16 @@ func TestBuildPodSpec_RendersClientCAAndMTLSRole(t *testing.T) {
 	inst.Spec.Server.TLS = &platformv1alpha1.TLSSpec{Enabled: true, SecretName: "srv-tls", ClientCASecretName: "clients-ca"}
 	inst.Spec.Server.Security = &platformv1alpha1.ServerSecuritySpec{MTLSRole: "admin"}
 
+	// The post-quantum TLS policy is left to the server's default unless
+	// the Instance names one.
+	if _, set := envByName(r.buildPodSpec(inst).Containers[0].Env)["CHATCLI_TLS_PQ"]; set {
+		t.Error("CHATCLI_TLS_PQ rendered without spec.security.tlsPostQuantum")
+	}
+	inst.Spec.Server.Security.TLSPostQuantum = "cnsa"
+	if got := envByName(r.buildPodSpec(inst).Containers[0].Env)["CHATCLI_TLS_PQ"].Value; got != "cnsa" {
+		t.Errorf("CHATCLI_TLS_PQ = %q, want cnsa", got)
+	}
+
 	spec := r.buildPodSpec(inst)
 	args := strings.Join(spec.Containers[0].Args, " ")
 	if !strings.Contains(args, "--tls-client-ca /etc/chatcli/client-ca/ca.crt") {

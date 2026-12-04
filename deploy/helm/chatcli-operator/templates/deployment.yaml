@@ -108,6 +108,10 @@ spec:
             - name: CHATCLI_GRPC_TLS_CA
               value: {{ .Values.security.grpcTLS.caFile | quote }}
           {{- end }}
+          {{- if .Values.security.tlsPostQuantum }}
+            - name: CHATCLI_TLS_PQ
+              value: {{ .Values.security.tlsPostQuantum | quote }}
+          {{- end }}
           {{- if .Values.security.allowedResourceTypes }}
             - name: CHATCLI_ALLOWED_RESOURCE_TYPES
               value: {{ .Values.security.allowedResourceTypes | quote }}

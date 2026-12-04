@@ -28,6 +28,7 @@ import (
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 
 	"github.com/diillson/chatcli/i18n"
+	"github.com/diillson/chatcli/pkg/pqtls"
 )
 
 // Exit codes of `chatcli healthcheck`, the contract a container runtime or
@@ -218,11 +219,11 @@ func healthcheckCredentials(opts healthcheckOptions) (credentials.TransportCrede
 			return nil, fmt.Errorf("%s: %w", opts.serverCert, err)
 		}
 	}
-	cfg := &tls.Config{
+	cfg := pqtls.Apply(&tls.Config{
 		RootCAs:    roots,
 		ServerName: name,
 		MinVersion: tls.VersionTLS13,
-	}
+	}, pqtls.Internal)
 	switch {
 	case opts.clientCert != "" || opts.clientKey != "":
 		pair, err := tls.LoadX509KeyPair(opts.clientCert, opts.clientKey)

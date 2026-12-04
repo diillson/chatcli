@@ -24,6 +24,7 @@ import (
 	"github.com/diillson/chatcli/llm/manager"
 	"github.com/diillson/chatcli/metrics"
 	"github.com/diillson/chatcli/pkg/persona"
+	"github.com/diillson/chatcli/pkg/pqtls"
 	pb "github.com/diillson/chatcli/proto/chatcli/v1"
 	"github.com/diillson/chatcli/server/hub"
 	"github.com/diillson/chatcli/version"
@@ -169,6 +170,15 @@ func New(cfg Config, llmMgr manager.LLMManager, sessionStore SessionStore, logge
 		}),
 	}
 
+	// A CHATCLI_TLS_PQ value that does not parse stops the server: the
+	// operator asked for a post-quantum policy and must not get a guess.
+	pqMode, err := pqtls.ModeFromEnv()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "FATAL: %v\n", err)
+		logger.Fatal(i18n.T("server.tls.pq_invalid"), zap.Error(err))
+	}
+	logger.Info(i18n.T("server.tls.pq_mode"), zap.String("mode", pqMode.String()))
+
 	// TLS configuration
 	if cfg.TLSCertFile != "" && cfg.TLSKeyFile != "" {
 		cert, err := tls.LoadX509KeyPair(cfg.TLSCertFile, cfg.TLSKeyFile)
@@ -183,10 +193,13 @@ func New(cfg Config, llmMgr manager.LLMManager, sessionStore SessionStore, logge
 				zap.String("key", cfg.TLSKeyFile),
 			)
 		}
-		tlsConfig := &tls.Config{
+		// Post-quantum key exchange policy (CHATCLI_TLS_PQ): by default
+		// a hybrid ML-KEM group with every client that offers one; the
+		// strict modes refuse the classical fallback, see pkg/pqtls.
+		tlsConfig := pqtls.Apply(&tls.Config{
 			Certificates: []tls.Certificate{cert},
 			MinVersion:   tls.VersionTLS13, // Security: Upgrade to TLS 1.3 (M7)
-		}
+		}, pqtls.Internal)
 		// Mutual TLS: when a client CA bundle is configured, the server
 		// requires and verifies a client certificate. Failing to load the
 		// bundle is fatal — see applyClientCAs.
