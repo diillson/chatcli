@@ -1,0 +1,12 @@
+{
+  "plugin.install.publisher_upgraded": "O publicador migrou para chave híbrida (Ed25519 + ML-DSA-87); agora fixado em %s",
+  "plugincli.keygen.upgrade.already": "%s já é uma chave híbrida (Ed25519 + ML-DSA-87); nada a fazer",
+  "plugincli.keygen.upgrade.done": "par de chaves atualizado para híbrido (Ed25519 + ML-DSA-87)\n  privada: %s (mantenha em segredo)\n  pública: %s",
+  "plugincli.keygen.upgrade.failed": "não foi possível atualizar o par de chaves em %s: %v",
+  "plugincli.keygen.upgrade.fingerprints": "fingerprint antes: %s\nfingerprint agora: %s",
+  "plugincli.keygen.upgrade.next": "A chave Ed25519 é a mesma, então as assinaturas já publicadas continuam válidas.\n  Publique o novo .pub ao lado de cada binário e assine os binários de novo: instalações que fixaram o fingerprint antigo aceitam o novo sem perguntar e, a partir daí, recusam assinatura sem a metade pós-quântica.",
+  "plugincli.sign.classical_key": "nota: esta chave é só Ed25519, então a assinatura não resiste a computador quântico. Adicione a metade ML-DSA-87 com 'chatcli plugin keygen --upgrade --output <dir>' e assine de novo.",
+  "plugincli.trust.list.key_row_scheme": "  %-32s %s  (%s, %s)",
+  "plugincli.verify.ok_classical": "%s confere com uma chave Ed25519 confiável (assinatura clássica; o publicador ainda não migrou para chave híbrida)",
+  "plugincli.verify.ok_hybrid": "%s confere com uma chave híbrida confiável (Ed25519 + ML-DSA-87, as duas assinaturas válidas)"
+}

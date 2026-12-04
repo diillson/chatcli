@@ -76,6 +76,13 @@ func TestPrintInstallResult(t *testing.T) {
 	if !strings.Contains(b.String(), "SHA256:abc") || !strings.Contains(b.String(), "/x/raw") {
 		t.Fatalf("output = %q", b.String())
 	}
+	// A publisher that moved to a hybrid key: the new fingerprint is shown,
+	// since it is what the plugin is pinned to from now on.
+	b.Reset()
+	PrintInstallResult(&b, plugins.InstallResult{Path: "/x/tool", Publisher: plugins.Publisher{Fingerprint: "SHA512:new", Trusted: true, Upgraded: true, Scheme: plugins.SchemeHybrid}})
+	if !strings.Contains(b.String(), "SHA512:new") || !strings.Contains(b.String(), "ML-DSA-87") || !strings.Contains(b.String(), "/x/tool") {
+		t.Fatalf("upgrade output = %q", b.String())
+	}
 	if PublisherConfirm() != nil {
 		t.Fatal("go test has no terminal: no interactive confirmation")
 	}

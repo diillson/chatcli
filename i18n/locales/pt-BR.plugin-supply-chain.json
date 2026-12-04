@@ -25,6 +25,5 @@
   "plugincli.verify.binary_required": "--binary é obrigatório: informe o binário do plugin a verificar",
   "plugincli.verify.failed": "verificação de assinatura falhou: %v",
   "plugincli.verify.no_signature": "%s não tem arquivo de assinatura ao lado; assine com 'chatcli plugin sign'",
-  "plugincli.verify.no_trusted_keys": "nenhuma chave pública confiável registrada; adicione uma com 'chatcli plugin trust --key <caminho>'",
-  "plugincli.verify.ok": "%s verifica contra uma chave confiável"
+  "plugincli.verify.no_trusted_keys": "nenhuma chave pública confiável registrada; adicione uma com 'chatcli plugin trust --key <caminho>'"
 }

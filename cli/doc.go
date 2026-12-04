@@ -18,7 +18,7 @@
 //   - Sensitive read path blocking (SSH keys, cloud credentials, kubeconfig)
 //   - Environment variable redaction before LLM submission
 //   - Command output sanitization with prompt injection detection
-//   - Ed25519 plugin signature verification
+//   - Hybrid plugin signature verification (Ed25519 + ML-DSA-87)
 //   - Session encryption at rest (AES-256-GCM)
 //   - History file sensitive content redaction
 //

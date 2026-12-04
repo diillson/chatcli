@@ -50,6 +50,9 @@ func PrintInstallResult(w io.Writer, res plugins.InstallResult) {
 	case res.NewlyTrusted:
 		fmt.Fprintln(w, colorize("  "+i18n.T("plugin.install.publisher_trusted", res.Publisher.Fingerprint), ColorGreen))
 		fmt.Fprintln(w, "  "+i18n.T("plugin.install.done", res.Path))
+	case res.Publisher.Upgraded:
+		fmt.Fprintln(w, colorize("  "+i18n.T("plugin.install.publisher_upgraded", res.Publisher.Fingerprint), ColorGreen))
+		fmt.Fprintln(w, "  "+i18n.T("plugin.install.done", res.Path))
 	default:
 		fmt.Fprintln(w, "  "+i18n.T("plugin.install.done_trusted", res.Path, res.Publisher.Fingerprint))
 	}

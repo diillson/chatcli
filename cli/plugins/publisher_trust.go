@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/diillson/chatcli/config"
+	"github.com/diillson/chatcli/pkg/pqsign"
 	"github.com/diillson/chatcli/pkg/stateroot"
 	"github.com/diillson/chatcli/utils"
 	"go.uber.org/zap"
@@ -119,12 +120,16 @@ func KeyFingerprint(key ed25519.PublicKey) string {
 
 // PublicKeyFingerprint reads a public key file and returns its fingerprint
 // — what a publisher announces so users can compare it before trusting.
+//
+// A classical key is SHA256:<digest of the Ed25519 key>; a hybrid key is
+// SHA512:<digest of both keys>, so the two generations of one publisher
+// are told apart at a glance.
 func PublicKeyFingerprint(pubPath string) (string, error) {
-	key, err := loadEd25519PublicKey(pubPath)
+	key, err := loadPublicKey(pubPath)
 	if err != nil {
 		return "", err
 	}
-	return KeyFingerprint(key), nil
+	return key.Fingerprint(), nil
 }
 
 // ManagedTrustedKeysDir is the administrator-controlled key directory next
@@ -144,7 +149,9 @@ type TrustedKey struct {
 	// Source is "user" (~/.chatcli/trusted-keys) or "managed".
 	Source string
 	Path   string
-	key    ed25519.PublicKey
+	// Scheme is SchemeHybrid or SchemeClassical.
+	Scheme string
+	key    pqsign.PublicKey
 }
 
 // ListTrustedKeys returns the user and managed trusted keys.
@@ -168,13 +175,13 @@ func readKeyDir(dir, source string) []TrustedKey {
 			continue
 		}
 		path := filepath.Join(dir, e.Name())
-		key, err := loadEd25519PublicKey(path)
+		key, err := loadPublicKey(path)
 		if err != nil {
 			continue
 		}
 		out = append(out, TrustedKey{
-			Name: strings.TrimSuffix(e.Name(), ".pub"), Fingerprint: KeyFingerprint(key),
-			Source: source, Path: path, key: key,
+			Name: strings.TrimSuffix(e.Name(), ".pub"), Fingerprint: key.Fingerprint(),
+			Source: source, Path: path, Scheme: keyScheme(key), key: key,
 		})
 	}
 	return out
@@ -205,7 +212,28 @@ func localKeyDir() (string, error) {
 // EnsureLocalSigningKey returns this machine's signing key, creating it and
 // trusting its public half on first use. It signs only binaries built here
 // after a person confirmed the install.
+//
+// A key created before hybrid signatures is upgraded in place, and what it
+// already signed is signed again in the hybrid format (see
+// localSigningKeyFor).
 func EnsureLocalSigningKey() (string, error) {
+	return localSigningKeyFor()
+}
+
+// localSigningKeyFor is EnsureLocalSigningKey with extra directories
+// whose signatures follow the key when it becomes hybrid.
+//
+// The upgrade is ordered so that stopping at any point leaves every
+// plugin loadable, and running again finishes it:
+//
+//  1. the key pair gains its ML-DSA-87 half. The Ed25519 half is the same,
+//     and the trusted copy is still classical, so nothing changes for the
+//     verifier;
+//  2. every signature this key made is rewritten with both formats. They
+//     still verify under the classical trusted copy;
+//  3. the trusted copy becomes hybrid. From here on a signature of this
+//     machine without its post-quantum half is refused.
+func localSigningKeyFor(signedDirs ...string) (string, error) {
 	localKeyMu.Lock()
 	defer localKeyMu.Unlock()
 	dir, err := localKeyDir()
@@ -213,7 +241,6 @@ func EnsureLocalSigningKey() (string, error) {
 		return "", err
 	}
 	keyPath := filepath.Join(dir, SigningKeyFileName)
-	pubPath := filepath.Join(dir, SigningPubFileName)
 	if _, err := os.Stat(keyPath); errors.Is(err, os.ErrNotExist) {
 		if _, _, err := GenerateSigningKeyPair(dir); err != nil {
 			return "", err
@@ -221,15 +248,46 @@ func EnsureLocalSigningKey() (string, error) {
 	} else if err != nil {
 		return "", err
 	}
+	keyPath, pubPath, _, err := UpgradeSigningKeyPair(dir)
+	if err != nil {
+		return "", err
+	}
+	key, err := loadSigningKey(keyPath)
+	if err != nil {
+		return "", err
+	}
+	trustedDir, err := TrustedKeysDir()
+	if err != nil {
+		return "", err
+	}
+	if samePublicKeyFile(filepath.Join(trustedDir, localKeyTrustName+".pub"), key.Public()) {
+		return keyPath, nil
+	}
+	for _, d := range append(localSignedDirs(), signedDirs...) {
+		if err := resignSiblings(d, key); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return "", err
+		}
+	}
 	if _, err := TrustPublicKey(pubPath, localKeyTrustName); err != nil {
 		return "", err
 	}
 	return keyPath, nil
 }
 
+// localSignedDirs lists where this machine's key signs by default: the
+// tool-plugin and provider-plugin directories.
+func localSignedDirs() []string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil
+	}
+	root := stateroot.Under(home)
+	return []string{filepath.Join(root, "plugins"), filepath.Join(root, "providers")}
+}
+
 // SignWithLocalKey signs a binary built on this machine (writes <bin>.sig).
 func SignWithLocalKey(binaryPath string) error {
-	keyPath, err := EnsureLocalSigningKey()
+	keyPath, err := localSigningKeyFor(filepath.Dir(binaryPath))
 	if err != nil {
 		return err
 	}
@@ -351,6 +409,14 @@ type Publisher struct {
 	Pinned string
 	// Unsigned is true when the bundle carries no signature.
 	Unsigned bool
+	// Scheme is how the signature verified: SchemeHybrid or
+	// SchemeClassical ("" when unsigned).
+	Scheme string
+	// Upgraded is true when the signer is the hybrid successor of a
+	// classical key this machine already knows (pinned or trusted): the
+	// same Ed25519 key, now paired with ML-DSA-87. The hybrid signature
+	// verified, so the holder of the known key vouched for the pair.
+	Upgraded bool
 }
 
 // EvaluateBundle checks a bundle without trusting anything: the signature
@@ -366,49 +432,70 @@ func EvaluateBundle(kind, name string, b Bundle) (Publisher, error) {
 	if err != nil {
 		return pub, err
 	}
-	digest, err := PluginDigest(b.Binary)
+	pluginData, err := os.ReadFile(filepath.Clean(b.Binary)) // #nosec G304 -- staged bundle file chosen by the installer
 	if err != nil {
-		return pub, err
+		return pub, fmt.Errorf("reading plugin binary: %w", err)
 	}
-	sig, err := decodeSignature(sigData)
+	sig, err := parseSignatureFile(sigData)
 	if err != nil {
-		return pub, err
+		return pub, fmt.Errorf("malformed signature file")
 	}
 
-	var candidates []ed25519.PublicKey
+	trusted := ListTrustedKeys()
+	var candidates []pqsign.PublicKey
 	if b.Pub != "" {
-		if k, err := loadEd25519PublicKey(b.Pub); err == nil {
+		if k, err := loadPublicKey(b.Pub); err == nil {
 			candidates = append(candidates, k)
 		}
 	}
-	for _, k := range ListTrustedKeys() {
-		candidates = append(candidates, k.key)
+	// Hybrid keys first: a bundle that verifies both ways is attributed to
+	// the stronger key.
+	for _, k := range trusted {
+		if k.key.Hybrid() {
+			candidates = append(candidates, k.key)
+		}
 	}
+	for _, k := range trusted {
+		if !k.key.Hybrid() {
+			candidates = append(candidates, k.key)
+		}
+	}
+	var signer pqsign.PublicKey
 	for _, k := range candidates {
-		if ed25519.Verify(k, digest, sig) {
-			pub.Fingerprint = KeyFingerprint(k)
+		if scheme := verifyWithKey(k, pluginData, sig); scheme != "" {
+			signer, pub.Scheme, pub.Fingerprint = k, scheme, k.Fingerprint()
 			break
 		}
 	}
 	if pub.Fingerprint == "" {
 		return pub, &PublisherError{Err: ErrPluginNotTrusted, Reason: ReasonBadSignature, Plugin: name}
 	}
+	// The one change of fingerprint a pin tolerates is a classical key
+	// gaining its post-quantum half. The reverse, a hybrid pin presented
+	// with the classical key, is a changed publisher like any other.
+	predecessor := ""
+	if signer.Hybrid() {
+		predecessor = signer.Classical().Fingerprint()
+	}
 	if pub.Pinned != "" && pub.Pinned != pub.Fingerprint {
-		return pub, &PublisherError{Err: ErrPublisherChanged, Reason: ReasonKeyChanged, Plugin: name, Fingerprint: pub.Fingerprint, Pinned: pub.Pinned}
+		if pub.Pinned != predecessor {
+			return pub, &PublisherError{Err: ErrPublisherChanged, Reason: ReasonKeyChanged, Plugin: name, Fingerprint: pub.Fingerprint, Pinned: pub.Pinned}
+		}
+		pub.Upgraded = true
 	}
 	pub.Trusted = isTrustedFingerprint(pub.Fingerprint)
+	if !pub.Trusted && predecessor != "" && isTrustedFingerprint(predecessor) {
+		pub.Trusted, pub.Upgraded = true, true
+	}
 	return pub, nil
 }
 
-// decodeSignature reads the .sig format SignPlugin writes: base64 of the
-// signature on the first line.
-func decodeSignature(data []byte) ([]byte, error) {
-	line := strings.TrimSpace(strings.SplitN(strings.TrimSpace(string(data)), "\n", 2)[0])
-	sig, err := base64.StdEncoding.DecodeString(line)
-	if err != nil || len(sig) != ed25519.SignatureSize {
-		return nil, fmt.Errorf("malformed signature file")
+// keyScheme names the generation of a public key.
+func keyScheme(key pqsign.PublicKey) string {
+	if key.Hybrid() {
+		return SchemeHybrid
 	}
-	return sig, nil
+	return SchemeClassical
 }
 
 // InstallOptions configures InstallBundle.
@@ -486,7 +573,10 @@ func InstallBundle(ctx context.Context, src string, opts InstallOptions) (Instal
 		return res, &PublisherError{Err: ErrPublisherNotTrusted, Reason: ReasonNotTrusted, Plugin: name, Fingerprint: pub.Fingerprint}
 	}
 
-	if res.NewlyTrusted {
+	// A publisher admitted now, and one whose known classical key came
+	// back as a hybrid pair, both need the bundled key filed as trusted:
+	// it is what verifies the plugin every time it loads.
+	if res.NewlyTrusted || (pub.Upgraded && !isTrustedFingerprint(pub.Fingerprint)) {
 		if _, err := os.Stat(b.Pub); err != nil {
 			return res, &PublisherError{Err: ErrPublisherNotTrusted, Reason: ReasonNoBundledKey, Plugin: name, Fingerprint: pub.Fingerprint}
 		}

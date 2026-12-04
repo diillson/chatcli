@@ -13,7 +13,6 @@
   "plugincli.install.usage": "uso: install <caminho|url-https> [--trust <fingerprint>]",
   "plugincli.trust.list.empty": "Nenhuma chave confiável. Instale um plugin assinado ou peça ao administrador as chaves gerenciadas.",
   "plugincli.trust.list.keys_header": "Chaves confiáveis:",
-  "plugincli.trust.list.key_row": "  %-32s %s  (%s)",
   "plugincli.trust.list.pins_header": "Publicadores fixados:",
   "plugincli.trust.list.pin_row": "  %-32s %s",
   "plugin.install.refused_unsigned": "%s não é assinado. Instale uma versão assinada, ou permita plugins não assinados com CHATCLI_ALLOW_UNSIGNED_PLUGINS=true (só em desenvolvimento).",

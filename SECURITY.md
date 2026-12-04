@@ -86,6 +86,10 @@ If you are unsure whether something is in scope, ask us first through a private 
   - `checksums.txt` (SHA-256) and `checksums.txt.sig` (Ed25519 alone) are still published for binaries released before the hybrid signature, which know only those files. Current binaries do not use them.
   - The release pipeline runs the updater's own verification on what it signed and refuses to publish unsigned.
   - To verify a download by hand, run `go run ./tools/releasesign verify-embedded checksums-sha512.txt checksums-sha512.txt.sig` from a checkout of the release tag, then `sha512sum -c checksums-sha512.txt`.
+- **Plugins**:
+  - `chatcli plugin keygen` creates a hybrid key (Ed25519 + ML-DSA-87) and `chatcli plugin sign` writes both signatures. A plugin verified under a hybrid key needs both to be valid; a signature with the post-quantum half removed is refused.
+  - A key created before hybrid signatures (Ed25519 alone) keeps verifying what it signed. `chatcli plugin keygen --upgrade` adds the ML-DSA-87 half and keeps the Ed25519 key, so installs that pinned the publisher accept the hybrid key on the next update and, from then on, refuse to go back.
+  - `chatcli plugin verify` and `chatcli plugin trust list` say which of the two a plugin or key is.
 - **Container images** (`ghcr.io/diillson/chatcli`, `ghcr.io/diillson/chatcli-operator`):
   - They are signed with Cosign (keyless, GitHub OIDC), shipped with an SBOM and scanned with Trivy before publishing.
   - To verify an image:
@@ -167,7 +171,7 @@ ChatCLI applies defense in depth across its components. The [security overview](
 - Outbound TLS 1.2 or later.
 
 **Plugins**
-- Ed25519 signature verification, publisher trust and quarantine.
+- Hybrid signature verification (Ed25519 + ML-DSA-87, both required), publisher trust and quarantine.
 
 ## Automated scanning
 
