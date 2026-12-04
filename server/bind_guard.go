@@ -30,7 +30,7 @@ import (
 // bindCredentials is every credential the guard recognizes. It mirrors what
 // the auth interceptor and the TLS listener actually enforce: a shared
 // token, JWT material of either algorithm, or a client CA (mTLS), so a
-// deployment secured by RS256 or by client certificates alone is not refused
+// deployment secured by JWT public keys or by client certificates alone is not refused
 // at startup.
 type bindCredentials struct {
 	token        string
@@ -59,8 +59,8 @@ func requireAuthOnReachableBind(bindAddr string, creds bindCredentials) error {
 	}
 	return fmt.Errorf(
 		"refusing to serve an unauthenticated API on %s: every caller that can reach it would be admitted as an administrator. "+
-			"Set CHATCLI_SERVER_TOKEN (or --token) for a shared token, CHATCLI_JWT_SECRET for HS256 JWTs, "+
-			"CHATCLI_JWT_PUBLIC_KEY for RS256 JWTs, or CHATCLI_SERVER_TLS_CLIENT_CA (--tls-client-ca) for mTLS. "+
+			"Set CHATCLI_SERVER_TOKEN (or --token) for a shared token, CHATCLI_JWT_SECRET for HS512 or HS256 JWTs, "+
+			"CHATCLI_JWT_PUBLIC_KEY for ML-DSA-87 or RS256 JWTs, or CHATCLI_SERVER_TLS_CLIENT_CA (--tls-client-ca) for mTLS. "+
 			"To run without authentication, bind loopback instead (CHATCLI_BIND_ADDRESS=127.0.0.1)",
 		bindAddr)
 }
