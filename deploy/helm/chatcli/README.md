@@ -20,7 +20,7 @@ Deploy **ChatCLI** as a security-hardened gRPC server on Kubernetes -- a multi-p
 - **Persistent Memory & Sessions**: Sessions and long-term memory on a PVC
 - **Plugins, Skills & Bootstrap files**: Provisioned from ConfigMaps, an init image or a PVC
 - **gRPC Server**: TLS 1.3, mutual TLS, shared token or per-user JWT (HS256/RS256), per-client rate limiting, a per-host limit on failed authentications, message-size limits, the standard `grpc.health.v1` health service, Prometheus metrics
-- **Encryption at rest by default**: AES-256-GCM stores with the key in a Kubernetes Secret -- your own, or one the server creates on its first start
+- **Encryption at rest by default**: AES-256-GCM stores under HKDF-SHA512 keys (CNSA 2.0 symmetric suite, quantum-resistant), with the key in a Kubernetes Secret -- your own, or one the server creates on its first start
 - **Hardened pod**: non-root, read-only root filesystem, all capabilities dropped, RuntimeDefault seccomp -- the `restricted` Pod Security Standard
 
 ## Prerequisites
@@ -137,7 +137,9 @@ JWT material fails closed: when `security.jwtPublicKey*` (or a `jwtSecret` that 
 
 ### Encryption at rest
 
-The server's stores under `/home/chatcli/.chatcli` (sessions, memory, transcripts and the rest) are encrypted with AES-256-GCM, **on by default**. The key never lives in the image or the pod: it comes from a Kubernetes Secret, through the first of these sources that supplies one:
+The server's stores under `/home/chatcli/.chatcli` (sessions, memory, transcripts and the rest) are encrypted with AES-256-GCM, **on by default**. The key never lives in the image or the pod: it comes from a Kubernetes Secret, through the first of these sources that supplies one (see the table below).
+
+Keys are derived with HKDF-SHA512 and each file and journal line is sealed under a key of its own (format version 3: the CNSA 2.0 symmetric suite, quantum-resistant). Stores written by an earlier server version (format versions 1 and 2) keep opening and move to the current format as they are saved; nothing is rewritten behind your back, and `/config security reseal` rewrites the rest on request. A server rolled back to a version that predates format 3 cannot open what the newer one wrote: before a downgrade, set `CHATCLI_ENCRYPTION_KEY=off` and run the reseal, which writes the stores back in plaintext.
 
 | Mode | Values | What the chart renders |
 |---|---|---|

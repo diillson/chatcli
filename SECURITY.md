@@ -101,15 +101,17 @@ ChatCLI has no backend of its own. Your prompts, the files it reads and the answ
 - **No telemetry by default.**
   - Metrics leave the machine only when you set `OTEL_EXPORTER_OTLP_ENDPOINT` to your own collector.
   - ChatCLI checks the GitHub API for a newer release; `CHATCLI_DISABLE_VERSION_CHECK=true` turns that check off.
-- **Local data is encrypted at rest by default** (AES-256-GCM). This covers:
+- **Local data is encrypted at rest by default** (AES-256-GCM, with every key derived by HKDF-SHA512: the symmetric suite of CNSA 2.0, which is what protects stored data against a quantum computer). This covers:
   - sessions, transcripts and prompt history;
   - long-term memory, knowledge contexts and their vectors;
   - attachments, archives, park snapshots and cost snapshots;
   - stored OAuth credentials.
 
-  A sealed file is bound to its store and tenant, so a file copied into another tenant's directory does not open there.
+  A sealed file is bound to its store and tenant, so a file copied into another tenant's directory does not open there. Each file and each journal line is sealed under a key of its own, so no single key ever approaches the AES-GCM usage limit.
+
+  Stores written by earlier releases (format versions 1 and 2, HKDF-SHA256) keep opening and are rewritten in the current format in the background, with nothing to do; `/config security reseal` does it on request where a key from `CHATCLI_ENCRYPTION_KEY` is in use.
 - **The key lives in the OS keychain**: macOS Keychain, Linux secret-service or Windows Credential Manager.
-  - One root secret protects both credentials and data, with a separate key derived for each use (HKDF-SHA256).
+  - One root secret protects both credentials and data. The data secret is derived from it once (HKDF-SHA256, unchanged so that recovery keys already saved keep working), and every key that seals data is derived from that secret with HKDF-SHA512.
   - The key stays in a `0600` file only where no keychain is available.
 - **It fails closed.**
   - Once the key is in the keychain, no process creates a new one for that installation.
@@ -118,7 +120,7 @@ ChatCLI has no backend of its own. Your prompts, the files it reads and the answ
   - A memory store this process cannot open becomes read-only, so a process without the key cannot overwrite it.
 - **Keep a recovery key.** If you lose the keychain, sealed data cannot be recovered, by you or by us.
   - `/config security recovery-key` prints the key.
-  - `--save <file>` writes the key sealed with a passphrase of at least 12 characters (Argon2id + AES-256-GCM).
+  - `--save <file>` writes the key sealed with a passphrase of at least 12 characters (Argon2id and PBKDF2-HMAC-SHA512 combined with HKDF-SHA512, then AES-256-GCM). Recovery files written by earlier releases keep opening.
   - `--restore <file>` brings the key back on a new machine.
 - **Server and Kubernetes.**
   - `chatcli server` never creates a key on its own.

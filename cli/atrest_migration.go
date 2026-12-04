@@ -72,20 +72,20 @@ func (cli *ChatCLI) atRestMarkerPath() string {
 }
 
 // atRestSealedWithCurrentKey reports whether the stores were already fully
-// sealed with the current key.
+// sealed with the current key in the current format.
 func (cli *ChatCLI) atRestSealedWithCurrentKey() bool {
-	fp := atrest.KeyFingerprint()
-	if fp == "" {
+	want := atrest.SealedMarker()
+	if want == "" {
 		return false
 	}
 	data, err := os.ReadFile(cli.atRestMarkerPath()) // #nosec G304 -- fixed marker name under the state root
-	return err == nil && strings.TrimSpace(string(data)) == fp
+	return err == nil && strings.TrimSpace(string(data)) == want
 }
 
 // startAtRestMigration seals, in the background, every store still in
-// plaintext (or under a retired key). It runs when encryption at rest is on
-// and the marker does not name the current key, so an upgraded installation
-// is migrated once and a rotated key is picked up. Each file is replaced
+// plaintext or sealed in an earlier format. It runs when encryption at rest
+// is on and the marker does not name the current key and format, so an
+// upgraded installation is migrated once and a rotated key is picked up. Each file is replaced
 // atomically, so an interrupted run loses nothing and the next start
 // resumes; the marker is written only after a pass with nothing deferred
 // and no error.
@@ -119,7 +119,7 @@ func (cli *ChatCLI) startAtRestMigration() {
 		// The marker goes first: once the state reads done, a status check
 		// must already see it.
 		if rep.Deferred == 0 && len(rep.Errors) == 0 {
-			_ = utils.AtomicWriteFile(marker, []byte(atrest.KeyFingerprint()+"\n"), 0o600)
+			_ = utils.AtomicWriteFile(marker, []byte(atrest.SealedMarker()+"\n"), 0o600)
 		}
 		m.mu.Lock()
 		m.running, m.done, m.report, m.at = false, true, rep, time.Now()

@@ -172,7 +172,9 @@ What the operator manages on the server pod:
 
 #### Encryption at rest
 
-The server's stores (sessions, memory, transcripts and the rest) are encrypted with AES-256-GCM, **on by default**. The key comes from the first source that supplies one:
+The server's stores (sessions, memory, transcripts and the rest) are encrypted with AES-256-GCM, **on by default**. The key comes from the first source that supplies one (see the table below).
+
+Keys are derived with HKDF-SHA512 and each file and journal line is sealed under a key of its own (format version 3: the CNSA 2.0 symmetric suite, quantum-resistant). Stores written by an earlier server version (format versions 1 and 2) keep opening and move to the current format as they are saved; nothing is rewritten behind your back, and `/config security reseal` rewrites the rest on request. A server rolled back to a version that predates format 3 cannot open what the newer one wrote: before a downgrade, set `CHATCLI_ENCRYPTION_KEY=off` and run the reseal, which writes the stores back in plaintext.
 
 | Mode | Instance spec | What the operator does |
 |---|---|---|

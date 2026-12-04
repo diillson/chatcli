@@ -467,8 +467,8 @@ security:
   allowInsecure: false
 
   # Encryption at rest (sessions, memory, transcripts and the other stores
-  # under /home/chatcli/.chatcli, AES-256-GCM). The key comes from the
-  # first source that supplies one:
+  # under /home/chatcli/.chatcli, AES-256-GCM under HKDF-SHA512 keys). The
+  # key comes from the first source that supplies one:
   #   1. encryptionKeySecret.name: an existing Secret, injected as
   #      CHATCLI_ENCRYPTION_KEY through a secretKeyRef.
   #   2. encryptionKey: the key in plaintext in the values (deprecated).

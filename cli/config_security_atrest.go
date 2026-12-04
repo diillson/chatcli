@@ -190,9 +190,10 @@ func (cli *ChatCLI) historyPath() string {
 // the ChatCLI fields the gateway swaps per tenant.
 //
 // plaintextOnly is the migration pass: a file that already carries the
-// sealed header (or a journal whose every line is sealed) is skipped
-// without being decrypted, so a pass over an already sealed installation
-// costs a header read per file. The full pass (/config security reseal)
+// header of the current format (or a journal whose every line does) is
+// skipped without being decrypted, so a pass over an already migrated
+// installation costs a header read per file. Plaintext and stores sealed
+// in an earlier format are rewritten. The full pass (/config security reseal)
 // opens everything, to move files off a retired key.
 func resealStores(stores []atRestStore, history string, skipRecent time.Duration, plaintextOnly bool) resealReport {
 	var rep resealReport
@@ -211,7 +212,7 @@ func resealStores(stores []atRestStore, history string, skipRecent time.Duration
 			}
 			// Already sealed first: a file its writer sealed a minute ago
 			// is done, not deferred.
-			if plaintextOnly && alreadySealed(path, d.Name()) {
+			if plaintextOnly && sealedInCurrentFormat(path, d.Name()) {
 				rep.Files++
 				return
 			}
@@ -232,7 +233,7 @@ func resealStores(stores []atRestStore, history string, skipRecent time.Duration
 	if history != "" {
 		if info, err := os.Lstat(history); err == nil && info.Mode().IsRegular() {
 			switch {
-			case plaintextOnly && allLinesSealed(history, historySealedPrefix):
+			case plaintextOnly && allLinesCurrent(history, historySealedPrefix):
 				rep.Files++
 			case recent(info):
 				rep.Deferred++
@@ -291,30 +292,49 @@ func unsealStores(stores []atRestStore, history string) resealReport {
 	return rep
 }
 
-// alreadySealed reports, without decrypting, whether a store file is
-// sealed: the header for a whole-file store, every line for a journal.
-func alreadySealed(path, name string) bool {
+// sealedInCurrentFormat reports, without decrypting, whether a store file
+// is sealed in the current format: the header for a whole-file store,
+// every line for a journal.
+func sealedInCurrentFormat(path, name string) bool {
 	if strings.HasSuffix(name, ".jsonl") {
-		return allLinesSealed(path, sealedLinePrefix)
+		return allLinesCurrent(path, sealedLinePrefix)
 	}
+	return atrest.IsCurrentFormat(storeHead(path))
+}
+
+// holdsSealedData reports, without decrypting, whether a store file holds
+// a sealed payload of any format version: the header for a whole-file
+// store, at least one sealed line for a journal.
+func holdsSealedData(path, name string) bool {
+	if !strings.HasSuffix(name, ".jsonl") {
+		return atrest.IsEncrypted(storeHead(path))
+	}
+	payload, _ := sealedPayload(path, name)
+	return payload != nil
+}
+
+// storeHead returns the first bytes of a store file, enough for the
+// sealed-payload header; nil when it cannot be read.
+func storeHead(path string) []byte {
 	f, err := os.Open(path) // #nosec G304 -- store path enumerated from the state root
 	if err != nil {
-		return false
+		return nil
 	}
 	defer func() { _ = f.Close() }()
 	head := make([]byte, 32)
 	n, _ := io.ReadFull(f, head)
-	return atrest.IsEncrypted(head[:n])
+	return head[:n]
 }
 
-// allLinesSealed reports whether every non-blank line carries prefix.
-func allLinesSealed(path, prefix string) bool {
+// allLinesCurrent reports whether every non-blank line is a record sealed
+// in the current format.
+func allLinesCurrent(path, prefix string) bool {
 	data, err := os.ReadFile(path) // #nosec G304 -- store path enumerated from the state root
 	if err != nil {
 		return false
 	}
 	for _, line := range strings.Split(string(data), "\n") {
-		if strings.TrimSpace(line) != "" && !strings.HasPrefix(line, prefix) {
+		if strings.TrimSpace(line) != "" && !atrest.LineIsCurrentFormat(line, prefix) {
 			return false
 		}
 	}
@@ -361,7 +381,7 @@ func (cli *ChatCLI) configSecurityReseal() {
 	}
 	rep := cli.resealAtRestStores(0)
 	if len(rep.Errors) == 0 && rep.Deferred == 0 {
-		_ = utils.AtomicWriteFile(cli.atRestMarkerPath(), []byte(atrest.KeyFingerprint()+"\n"), 0o600)
+		_ = utils.AtomicWriteFile(cli.atRestMarkerPath(), []byte(atrest.SealedMarker()+"\n"), 0o600)
 	}
 	fmt.Println(colorize("  "+i18n.T("sec.cmd.reseal_done", rep.Rewritten, rep.Files, rep.Lines, atrest.KeyFingerprint()), ColorGreen))
 	for _, e := range rep.Errors {
@@ -412,6 +432,7 @@ func (cli *ChatCLI) renderAtRestStatus(p string) {
 	kv(p, atrest.EnvKey, presence(os.Getenv(atrest.EnvKey)))
 	if atrest.Enabled() {
 		kv(p, i18n.T("cfg.kv.sec.atrest_key"), atrest.KeyFingerprint())
+		kv(p, i18n.T("cfg.kv.sec.atrest_suite"), atrest.Suite)
 		kv(p, i18n.T("cfg.kv.sec.atrest_migration"), cli.atRestMigrationLabel())
 		if src, _, _ := atrest.KeyStatus(); src == atrest.KeySourceProvider {
 			kv(p, i18n.T("cfg.kv.sec.atrest_recovery"), colorize(i18n.T("cfg.val.sec.atrest_recovery"), ColorCyan))
@@ -540,7 +561,7 @@ func (cli *ChatCLI) configSecurityUseKeychain() {
 		fmt.Println(colorize("    "+i18n.T("sec.cmd.reseal_error", e), ColorYellow))
 	}
 	if len(rep.Errors) == 0 && rep.Deferred == 0 {
-		_ = utils.AtomicWriteFile(cli.atRestMarkerPath(), []byte(atrest.KeyFingerprint()+"\n"), 0o600)
+		_ = utils.AtomicWriteFile(cli.atRestMarkerPath(), []byte(atrest.SealedMarker()+"\n"), 0o600)
 		fmt.Println(colorize("  "+i18n.T("sec.cmd.use_keychain_done", atrest.EnvKey), ColorCyan))
 		return
 	}
@@ -685,15 +706,17 @@ var moveFileKeyToKeychain = auth.MoveFileKeyToKeychain
 // data depends on any key and the answer is true.
 func (cli *ChatCLI) dataOpensWith(secret string) bool {
 	if raw, err := os.ReadFile(cli.atRestMarkerPath()); err == nil { // #nosec G304 -- fixed marker name under the state root
-		if fp := strings.TrimSpace(string(raw)); fp != "" {
-			return fp == atrest.FingerprintFor(secret)
+		// The marker is the key fingerprint, followed by the format label
+		// since version 3; the fingerprint alone names the key.
+		if fields := strings.Fields(string(raw)); len(fields) > 0 {
+			return fields[0] == atrest.FingerprintFor(secret)
 		}
 	}
 	var payload []byte
 	var at string
 	for _, st := range cli.atRestStoreDirs() {
 		walkStore(st, func(path string, d os.DirEntry) {
-			if payload != nil || !sealableIn(st.Kind, d.Name()) || !alreadySealed(path, d.Name()) {
+			if payload != nil || !sealableIn(st.Kind, d.Name()) || !holdsSealedData(path, d.Name()) {
 				return
 			}
 			payload, at = sealedPayload(path, d.Name())

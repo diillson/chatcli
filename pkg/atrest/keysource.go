@@ -350,13 +350,9 @@ func FingerprintFor(secret string) string {
 // with secret, without touching the active key: a way to check which key
 // sealed a store before changing where the key lives.
 func OpensWith(secret, path string, payload []byte) bool {
-	if isV2(payload) {
-		enc, err := v2Encryptor(secret)
-		if err != nil {
-			return false
-		}
-		for _, aad := range [][]byte{aadFor(path), nil} {
-			if _, err := enc.decryptV2(payload, aad); err == nil {
+	if open, label, bound := boundFormat(payload); bound {
+		for _, aad := range [][]byte{aadFor(label, path), nil} {
+			if _, err := open(secret, payload, aad); err == nil {
 				return true
 			}
 		}
