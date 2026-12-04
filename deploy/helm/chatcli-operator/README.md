@@ -350,7 +350,7 @@ The default pod and container security contexts satisfy the `restricted` Pod Sec
 | `security.grpcTLS.certFile` | Operator-wide client certificate for dialing servers (used when an Instance sets no `operatorClientCertSecretName`) | `""` |
 | `security.grpcTLS.keyFile` | Key for `security.grpcTLS.certFile` | `""` |
 | `security.grpcTLS.caFile` | Operator-wide CA (absolute path), used when an Instance's TLS Secret has no `ca.crt` | `""` |
-| `security.tlsPostQuantum` | Post-quantum TLS key exchange policy of the operator (`CHATCLI_TLS_PQ`): `prefer`, `require`, `cnsa`, `require-all`, `cnsa-all`. Covers its connections to ChatCLI servers, the REST API and outbound calls. Per-server policy: `spec.security.tlsPostQuantum` on the Instance | `""` (prefer) |
+| `security.tlsPostQuantum` | Post-quantum TLS key exchange policy of the operator (`CHATCLI_TLS_PQ`): `prefer`, `require`, `cnsa`, `require-all`, `cnsa-all`. Covers its connections to ChatCLI servers, the REST API and outbound calls. Per-server policy: `spec.server.security.tlsPostQuantum` on the Instance | `""` (prefer) |
 | `security.allowedResourceTypes` | Extra comma-separated resource kinds remediation may touch, added to the 16 defaults. The operator's ClusterRole must also allow the kind: the chart grants none beyond the defaults, so bind an extra ClusterRole to the operator ServiceAccount for it | `""` |
 | `security.logScrubPatterns` | Extra comma-separated regex patterns scrubbed from logs before analysis | `""` |
 | `security.allowedDiagnosticCommands` | Extra read-only diagnostic commands the remediation engine may run (comma-separated, appended to the 100 built-ins). Read by the operator, not by Instances | `""` |

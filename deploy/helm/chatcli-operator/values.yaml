@@ -197,7 +197,7 @@ security:
   #               exchange too
   # A strict mode has no plaintext: the operator refuses to start unless
   # the REST API has a certificate (security.apiTLS.*).
-  # The policy of each server is set per Instance: spec.security.tlsPostQuantum.
+  # The policy of each server is set per Instance: spec.server.security.tlsPostQuantum.
   tlsPostQuantum: ""
   # Extra resource kinds remediation may touch (comma-separated), added to
   # the 16 built-in defaults. The operator's ClusterRole must allow the kind
