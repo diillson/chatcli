@@ -17,6 +17,7 @@ import (
 	"sync/atomic"
 
 	"github.com/diillson/chatcli/i18n"
+	"github.com/diillson/chatcli/pkg/pqtls"
 
 	"go.uber.org/zap"
 )
@@ -39,6 +40,11 @@ import (
 //
 // Provider-specific overrides (CHATCLI_BEDROCK_CA_BUNDLE,
 // CHATCLI_BEDROCK_INSECURE_SKIP_VERIFY) take precedence over these.
+//
+// The same configuration carries the post-quantum key exchange policy for
+// outbound connections (CHATCLI_TLS_PQ, see pkg/pqtls): under require-all
+// and cnsa-all every outbound connection refuses a classical key exchange,
+// whether or not a trust override is set.
 const (
 	envCABundle           = "CHATCLI_CA_BUNDLE"
 	envInsecureSkipVerify = "CHATCLI_TLS_INSECURE_SKIP_VERIFY"
@@ -66,7 +72,15 @@ func GlobalTLSConfig() *tls.Config {
 // http.DefaultTransport untouched.
 func ApplyGlobalTLSTrust(logger *zap.Logger) {
 	warnInsecureTLS()
-	cfg := newTLSConfigFromEnv(logger)
+	mode, err := pqtls.ModeFromEnv()
+	if err != nil {
+		warnInvalidPQMode(logger, err)
+	}
+	// nil stays nil unless the mode constrains outbound connections.
+	cfg := pqtls.ApplyMode(newTLSConfigFromEnv(logger), mode, pqtls.External)
+	if cfg != nil && cfg.MinVersion == 0 {
+		cfg.MinVersion = tls.VersionTLS12
+	}
 	globalTLSConfig.Store(cfg)
 	if cfg == nil {
 		return
@@ -74,6 +88,17 @@ func ApplyGlobalTLSTrust(logger *zap.Logger) {
 	if t, ok := http.DefaultTransport.(*http.Transport); ok {
 		t.TLSClientConfig = cfg.Clone()
 	}
+}
+
+// warnInvalidPQMode makes a CHATCLI_TLS_PQ value that does not parse
+// visible, once per process: the strictest mode is in effect instead, and
+// connections that now fail need an explanation on screen, not in a log.
+func warnInvalidPQMode(logger *zap.Logger, err error) {
+	if _, dup := insecureTLSWarned.LoadOrStore(pqtls.EnvMode, true); dup {
+		return
+	}
+	logger.Warn("invalid post-quantum TLS mode; the strictest mode is in effect", zap.Error(err))
+	_, _ = fmt.Fprintln(insecureTLSWarnings, i18n.T("pqtls.invalid_mode", os.Getenv(pqtls.EnvMode), pqtls.CNSAAll.String()))
 }
 
 // insecureTLSWarnings is where the disabled-verification notice goes; a log

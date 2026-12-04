@@ -22,6 +22,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/log"
 
 	platformv1alpha1 "github.com/diillson/chatcli/operator/api/v1alpha1"
+	"github.com/diillson/chatcli/pkg/pqtls"
 )
 
 func labels(instance *platformv1alpha1.Instance) map[string]string {
@@ -314,6 +315,9 @@ func (r *InstanceReconciler) buildPodSpec(instance *platformv1alpha1.Instance) c
 		}
 		if sec.MTLSRole != "" {
 			container.Env = append(container.Env, corev1.EnvVar{Name: "CHATCLI_MTLS_ROLE", Value: sec.MTLSRole})
+		}
+		if sec.TLSPostQuantum != "" {
+			container.Env = append(container.Env, corev1.EnvVar{Name: pqtls.EnvMode, Value: sec.TLSPostQuantum})
 		}
 	}
 

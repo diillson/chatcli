@@ -26,8 +26,10 @@ import (
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
+	"google.golang.org/grpc/peer"
 
 	"github.com/diillson/chatcli/i18n"
+	"github.com/diillson/chatcli/pkg/pqtls"
 )
 
 // Exit codes of `chatcli healthcheck`, the contract a container runtime or
@@ -49,6 +51,7 @@ type healthcheckOptions struct {
 	clientCert string // client certificate, for a server that requires mTLS
 	clientKey  string
 	clientCA   string // set when the server requires client certificates
+	showTLS    bool   // print what the handshake negotiated
 }
 
 // RunHealthcheck executes `chatcli healthcheck`: a single
@@ -74,10 +77,14 @@ func RunHealthcheck(args []string, stdout, stderr io.Writer) int {
 		return healthcheckUsage
 	}
 
-	status, err := probeHealth(opts)
+	var remote peer.Peer
+	status, err := probeHealth(opts, &remote)
 	if err != nil {
 		fmt.Fprintln(stderr, i18n.T("healthcheck.failed", opts.addr, err))
 		return healthcheckNotServing
+	}
+	if opts.showTLS {
+		fmt.Fprintln(stdout, describeProbeTLS(remote))
 	}
 	if status != healthpb.HealthCheckResponse_SERVING {
 		fmt.Fprintln(stderr, i18n.T("healthcheck.not_serving", opts.addr, status.String()))
@@ -100,6 +107,7 @@ func parseHealthcheckFlags(args []string, stderr io.Writer) (healthcheckOptions,
 	// The same client pair `chatcli connect` presents to an mTLS server.
 	fs.StringVar(&opts.clientCert, "tls-client-cert", os.Getenv("CHATCLI_TLS_CLIENT_CERT"), i18n.T("healthcheck.flag.tls_client_cert"))
 	fs.StringVar(&opts.clientKey, "tls-client-key", os.Getenv("CHATCLI_TLS_CLIENT_KEY"), i18n.T("healthcheck.flag.tls_client_key"))
+	fs.BoolVar(&opts.showTLS, "show-tls", false, i18n.T("healthcheck.flag.show_tls"))
 	if err := fs.Parse(args); err != nil {
 		return opts, err
 	}
@@ -176,8 +184,22 @@ func dialHost(bind string) string {
 	return strings.Trim(strings.TrimSpace(bind), "[]")
 }
 
-// probeHealth asks the server once and returns its answer.
-func probeHealth(opts healthcheckOptions) (healthpb.HealthCheckResponse_ServingStatus, error) {
+// describeProbeTLS words what the probe's connection negotiated: the TLS
+// version, the key exchange group and whether it is post-quantum, and the
+// cipher suite. It is how to check, from outside, that a deployment really
+// negotiates the key exchange its CHATCLI_TLS_PQ mode promises.
+func describeProbeTLS(remote peer.Peer) string {
+	info, ok := remote.AuthInfo.(credentials.TLSInfo)
+	if !ok {
+		return i18n.T("healthcheck.tls.plaintext")
+	}
+	return i18n.T("healthcheck.tls.negotiated", tls.VersionName(info.State.Version),
+		pqtls.Describe(info.State), tls.CipherSuiteName(info.State.CipherSuite))
+}
+
+// probeHealth asks the server once and returns its answer; remote
+// receives the peer the answer came from.
+func probeHealth(opts healthcheckOptions, remote *peer.Peer) (healthpb.HealthCheckResponse_ServingStatus, error) {
 	creds, err := healthcheckCredentials(opts)
 	if err != nil {
 		return healthpb.HealthCheckResponse_UNKNOWN, err
@@ -190,7 +212,7 @@ func probeHealth(opts healthcheckOptions) (healthpb.HealthCheckResponse_ServingS
 
 	ctx, cancel := context.WithTimeout(context.Background(), opts.timeout)
 	defer cancel()
-	resp, err := healthpb.NewHealthClient(conn).Check(ctx, &healthpb.HealthCheckRequest{Service: opts.service})
+	resp, err := healthpb.NewHealthClient(conn).Check(ctx, &healthpb.HealthCheckRequest{Service: opts.service}, grpc.Peer(remote))
 	if err != nil {
 		return healthpb.HealthCheckResponse_UNKNOWN, err
 	}
@@ -202,6 +224,11 @@ func probeHealth(opts healthcheckOptions) (healthpb.HealthCheckResponse_ServingS
 // own certificate, presenting a client certificate when one is configured.
 func healthcheckCredentials(opts healthcheckOptions) (credentials.TransportCredentials, error) {
 	if opts.serverCert == "" {
+		// A strict post-quantum mode has no plaintext: the probe would be
+		// reporting healthy a link the policy forbids.
+		if err := pqtls.RefusePlaintext(pqtls.CurrentMode(), pqtls.Internal); err != nil {
+			return nil, fmt.Errorf("%w: %s", err, i18n.T("healthcheck.pq_needs_tls"))
+		}
 		return insecure.NewCredentials(), nil
 	}
 	certPEM, err := os.ReadFile(filepath.Clean(opts.serverCert)) // #nosec G304 -- operator-configured certificate path, as for `chatcli server`
@@ -218,11 +245,11 @@ func healthcheckCredentials(opts healthcheckOptions) (credentials.TransportCrede
 			return nil, fmt.Errorf("%s: %w", opts.serverCert, err)
 		}
 	}
-	cfg := &tls.Config{
+	cfg := pqtls.Apply(&tls.Config{
 		RootCAs:    roots,
 		ServerName: name,
 		MinVersion: tls.VersionTLS13,
-	}
+	}, pqtls.Internal)
 	switch {
 	case opts.clientCert != "" || opts.clientKey != "":
 		pair, err := tls.LoadX509KeyPair(opts.clientCert, opts.clientKey)

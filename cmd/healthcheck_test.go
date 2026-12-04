@@ -29,6 +29,7 @@ import (
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 
 	"github.com/diillson/chatcli/i18n"
+	"github.com/diillson/chatcli/pkg/pqtls"
 )
 
 // testCert is a certificate and key, PEM-encoded, plus what signed it.
@@ -337,5 +338,54 @@ func TestDialHost(t *testing.T) {
 	t.Setenv("CHATCLI_BIND_ADDRESS", "10.1.2.3")
 	if opts, _ := parseHealthcheckFlags(nil, &bytes.Buffer{}); opts.addr != "10.1.2.3:50051" {
 		t.Errorf("specific bind: addr %q", opts.addr)
+	}
+}
+
+// -show-tls reports what the handshake negotiated, so a deployment's
+// key exchange can be checked from outside.
+func TestHealthcheckShowTLS(t *testing.T) {
+	clearServerTLSEnv(t)
+	t.Setenv(pqtls.EnvMode, "")
+	server := validCert(t, nil, false)
+	certPath, _ := server.write(t, "server")
+	addr := startHealthServer(t, healthpb.HealthCheckResponse_SERVING, tlsServer(t, server, nil))
+
+	code, out, errOut := healthcheckCLI(t, "-addr", addr, "-tls-cert", certPath, "-show-tls")
+	if code != healthcheckServing || !strings.Contains(out, "TLS 1.3") || !strings.Contains(out, "post-quantum hybrid") || !strings.Contains(out, "TLS_") {
+		t.Fatalf("default mode: code %d, out %q, err %q", code, out, errOut)
+	}
+	// The probe alone in cnsa mode is enough for ML-KEM-1024.
+	t.Setenv(pqtls.EnvMode, "cnsa")
+	code, out, errOut = healthcheckCLI(t, "-addr", addr, "-tls-cert", certPath, "-show-tls")
+	if code != healthcheckServing || !strings.Contains(out, "SecP384r1MLKEM1024") {
+		t.Fatalf("cnsa probe: code %d, out %q, err %q", code, out, errOut)
+	}
+	// Without the flag the output is what it always was.
+	if _, out, _ := healthcheckCLI(t, "-addr", addr, "-tls-cert", certPath); strings.Contains(out, "TLS") {
+		t.Fatalf("TLS details printed without -show-tls: %q", out)
+	}
+
+	t.Setenv(pqtls.EnvMode, "")
+	plain := startHealthServer(t, healthpb.HealthCheckResponse_SERVING)
+	if code, out, _ := healthcheckCLI(t, "-addr", plain, "-show-tls"); code != healthcheckServing || !strings.Contains(out, "TLS:") || strings.Contains(out, "TLS 1.") {
+		t.Fatalf("plaintext server: code %d, out %q", code, out)
+	}
+}
+
+// A strict post-quantum mode has no plaintext probe: it would report
+// healthy a link the policy forbids.
+func TestHealthcheckStrictModeRefusesPlaintext(t *testing.T) {
+	clearServerTLSEnv(t)
+	plain := startHealthServer(t, healthpb.HealthCheckResponse_SERVING)
+	for _, mode := range []string{"require", "cnsa", "require-all", "cnsa-all"} {
+		t.Setenv(pqtls.EnvMode, mode)
+		code, _, errOut := healthcheckCLI(t, "-addr", plain)
+		if code != healthcheckNotServing || !strings.Contains(errOut, pqtls.EnvMode) || !strings.Contains(errOut, "-tls-cert") {
+			t.Fatalf("%s: code %d, err %q", mode, code, errOut)
+		}
+	}
+	t.Setenv(pqtls.EnvMode, "prefer")
+	if code, _, errOut := healthcheckCLI(t, "-addr", plain); code != healthcheckServing {
+		t.Fatalf("prefer: code %d, err %q", code, errOut)
 	}
 }

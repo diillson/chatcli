@@ -1298,6 +1298,18 @@
           "type": "string",
           "description": "Path inside the container to the CA bundle client certificates are verified against (mutual TLS). Requires tls.enabled (with existingSecret or both paths). Mount it from tls.existingSecret (ca.crt) or extraVolumes."
         },
+        "tlsPostQuantum": {
+          "type": "string",
+          "enum": [
+            "",
+            "prefer",
+            "require",
+            "require-all",
+            "cnsa",
+            "cnsa-all"
+          ],
+          "description": "Post-quantum TLS key exchange policy (CHATCLI_TLS_PQ). Empty means prefer."
+        },
         "mtlsRole": {
           "type": "string",
           "enum": [

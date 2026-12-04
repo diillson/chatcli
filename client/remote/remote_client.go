@@ -19,6 +19,7 @@ import (
 
 	llmclient "github.com/diillson/chatcli/llm/client"
 	"github.com/diillson/chatcli/models"
+	"github.com/diillson/chatcli/pkg/pqtls"
 	pb "github.com/diillson/chatcli/proto/chatcli/v1"
 	"go.uber.org/zap"
 	"google.golang.org/grpc"
@@ -71,9 +72,9 @@ func NewClient(ctx context.Context, cfg Config, logger *zap.Logger) (*Client, er
 	// this, --ca-cert alone was read by nobody and the private CA silently
 	// played no part in the handshake.
 	if cfg.TLS || cfg.CertFile != "" {
-		tlsCfg := &tls.Config{
+		tlsCfg := pqtls.Apply(&tls.Config{
 			MinVersion: tls.VersionTLS13,
-		}
+		}, pqtls.Internal)
 
 		if cfg.CertFile != "" {
 			caCert, err := os.ReadFile(cfg.CertFile)
@@ -104,13 +105,18 @@ func NewClient(ctx context.Context, cfg Config, logger *zap.Logger) (*Client, er
 	} else {
 		// Security: Require explicit opt-in for insecure connections
 		if strings.EqualFold(os.Getenv("CHATCLI_ALLOW_INSECURE"), "true") {
+			// A strict post-quantum mode has no plaintext, whatever the
+			// opt-in says: the stricter of the two settings wins.
+			if err := pqtls.RefusePlaintext(pqtls.CurrentMode(), pqtls.Internal); err != nil {
+				return nil, fmt.Errorf("CHATCLI_ALLOW_INSECURE=true asks for a plaintext connection, but %w: connect with --tls or --ca-cert", err)
+			}
 			logger.Warn("SECURITY WARNING: TLS is disabled. Connection is unencrypted. Set CHATCLI_ALLOW_INSECURE=false for production.")
 			dialOpts = append(dialOpts, grpc.WithTransportCredentials(insecure.NewCredentials()))
 		} else {
 			logger.Warn("TLS disabled but CHATCLI_ALLOW_INSECURE not set — using system TLS")
-			dialOpts = append(dialOpts, grpc.WithTransportCredentials(credentials.NewTLS(&tls.Config{
+			dialOpts = append(dialOpts, grpc.WithTransportCredentials(credentials.NewTLS(pqtls.Apply(&tls.Config{
 				MinVersion: tls.VersionTLS13,
-			})))
+			}, pqtls.Internal))))
 		}
 	}
 

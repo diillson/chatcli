@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/diillson/chatcli/pkg/pqtls"
 	pb "github.com/diillson/chatcli/proto/chatcli/v1"
 	"go.uber.org/zap"
 	"google.golang.org/grpc"
@@ -79,9 +80,9 @@ func (sc *ServerClient) Connect(address string, opts ConnectionOpts) error {
 	// Security (H7): TLS always required. Upgraded to TLS 1.3.
 	// Use CHATCLI_GRPC_TLS_CERT/KEY for mTLS client certificates.
 	// Use CHATCLI_GRPC_TLS_CA for custom CA certificate.
-	tlsCfg := &tls.Config{
+	tlsCfg := pqtls.Apply(&tls.Config{
 		MinVersion: tls.VersionTLS13,
-	}
+	}, pqtls.Internal)
 
 	// Load custom CA certificate if provided
 	if len(opts.CACert) > 0 {

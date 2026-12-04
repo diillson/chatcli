@@ -64,6 +64,8 @@ func NewDefaultTransport() *http.Transport {
 // buys nothing. Corporate TLS trust (CHATCLI_CA_BUNDLE /
 // CHATCLI_TLS_INSECURE_SKIP_VERIFY) is preserved; only ALPN is constrained.
 func NewHTTPClientH1(logger *zap.Logger, timeout time.Duration) *http.Client {
+	// GlobalTLSConfig already carries the post-quantum policy when there is
+	// one to carry, so the fallback below has nothing to add.
 	tlsCfg := &tls.Config{NextProtos: []string{"http/1.1"}, MinVersion: tls.VersionTLS12}
 	if g := GlobalTLSConfig(); g != nil {
 		tlsCfg = g.Clone()

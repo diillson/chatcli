@@ -14,6 +14,8 @@ import (
 	"time"
 
 	utls "github.com/refraction-networking/utls"
+
+	"github.com/diillson/chatcli/pkg/pqtls"
 )
 
 // chromeTLSDialTimeout bounds the TCP connect of the Chrome-fingerprint
@@ -73,8 +75,25 @@ func dialChromeTLS(ctx context.Context, network, addr string) (net.Conn, error) 
 		_ = rawConn.Close()
 		return nil, fmt.Errorf("utls handshake with %s: %w", addr, err)
 	}
+	// The browser hello fixes which groups are offered, so the post-quantum
+	// policy (CHATCLI_TLS_PQ) cannot be set on this handshake. It is
+	// checked on the result instead, before a byte of the request is sent.
+	if err := checkChromeKeyExchange(uConn); err != nil {
+		_ = uConn.Close()
+		return nil, fmt.Errorf("utls handshake with %s: %w", addr, err)
+	}
 
 	return &chromeTLSConn{UConn: uConn}, nil
+}
+
+// checkChromeKeyExchange applies the outbound post-quantum policy to a
+// finished uTLS handshake.
+func checkChromeKeyExchange(uConn *utls.UConn) error {
+	var group tls.CurveID
+	if hello := uConn.HandshakeState.ServerHello; hello != nil {
+		group = tls.CurveID(hello.ServerShare.Group)
+	}
+	return pqtls.Check(pqtls.CurrentMode(), pqtls.External, uConn.ConnectionState().Version, group)
 }
 
 // chromeTLSConn adapts a uTLS connection to the shape http.Transport and

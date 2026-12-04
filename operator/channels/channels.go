@@ -15,6 +15,8 @@ import (
 	"net/smtp"
 	"strings"
 	"time"
+
+	"github.com/diillson/chatcli/pkg/pqtls"
 )
 
 // NotificationMessage is the structured message sent through channels.
@@ -469,9 +471,10 @@ func (e *EmailSender) Send(ctx context.Context, msg *NotificationMessage) error 
 		auth = smtp.PlainAuth("", e.config["smtp_user"], e.config["smtp_password"], e.config["smtp_host"])
 	}
 
-	tlsConfig := &tls.Config{
+	tlsConfig := pqtls.Apply(&tls.Config{
 		ServerName: e.config["smtp_host"],
-	}
+		MinVersion: tls.VersionTLS12,
+	}, pqtls.External)
 	if e.config["tls_skip_verify"] == "true" {
 		tlsConfig.InsecureSkipVerify = true
 	}

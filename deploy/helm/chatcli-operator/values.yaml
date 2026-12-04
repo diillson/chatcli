@@ -185,6 +185,20 @@ security:
     certFile: ""  # CHATCLI_GRPC_TLS_CERT
     keyFile: ""   # CHATCLI_GRPC_TLS_KEY
     caFile: ""    # CHATCLI_GRPC_TLS_CA
+  # Post-quantum key exchange policy for the operator's TLS (CHATCLI_TLS_PQ):
+  # its connections to ChatCLI servers, its REST API, and its outbound calls
+  # (notification channels, Prometheus).
+  #   prefer      (default) hybrid ML-KEM with every peer that supports it
+  #   require     connections to ChatCLI servers and to the REST API refuse
+  #               a classical key exchange
+  #   cnsa        those connections use ML-KEM-1024 only (SecP384r1MLKEM1024)
+  #   require-all / cnsa-all
+  #               as above, and outbound calls refuse a classical key
+  #               exchange too
+  # A strict mode has no plaintext: the operator refuses to start unless
+  # the REST API has a certificate (security.apiTLS.*).
+  # The policy of each server is set per Instance: spec.server.security.tlsPostQuantum.
+  tlsPostQuantum: ""
   # Extra resource kinds remediation may touch (comma-separated), added to
   # the 16 built-in defaults. The operator's ClusterRole must allow the kind
   # too: the chart grants nothing beyond the defaults, so bind an extra

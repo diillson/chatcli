@@ -19,6 +19,7 @@ import (
 	v1alpha1 "github.com/diillson/chatcli/operator/api/v1alpha1"
 	"github.com/diillson/chatcli/operator/controllers"
 	"github.com/diillson/chatcli/operator/web"
+	"github.com/diillson/chatcli/pkg/pqtls"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -240,9 +241,11 @@ func (s *APIServer) Start(ctx context.Context) error {
 	keyFile := os.Getenv("CHATCLI_AIOPS_TLS_KEY")
 
 	if certFile != "" && keyFile != "" {
-		server.TLSConfig = &tls.Config{
+		// The REST API is a ChatCLI endpoint: under the strict modes of
+		// CHATCLI_TLS_PQ its callers must negotiate a post-quantum group.
+		server.TLSConfig = pqtls.Apply(&tls.Config{
 			MinVersion: tls.VersionTLS13,
-		}
+		}, pqtls.Internal)
 		log.Printf("[REST] API server starting with TLS on %s", s.listenAddr)
 		if err := server.ListenAndServeTLS(certFile, keyFile); err != nil && err != http.ErrServerClosed {
 			return fmt.Errorf("REST API server (TLS) failed: %w", err)
@@ -3020,4 +3023,18 @@ func (s *APIServer) handleGetRemediation(w http.ResponseWriter, r *http.Request,
 		Spec:   detail,
 		Status: rp.Status,
 	})
+}
+
+// PlaintextListenerError is the error of serving the REST API without TLS
+// under a post-quantum mode that forbids plaintext between ChatCLI
+// components, and nil when the API has a certificate
+// (CHATCLI_AIOPS_TLS_CERT and CHATCLI_AIOPS_TLS_KEY) or the mode allows it.
+func PlaintextListenerError(mode pqtls.Mode) error {
+	if os.Getenv("CHATCLI_AIOPS_TLS_CERT") != "" && os.Getenv("CHATCLI_AIOPS_TLS_KEY") != "" {
+		return nil
+	}
+	if err := pqtls.RefusePlaintext(mode, pqtls.Internal); err != nil {
+		return fmt.Errorf("REST API: %w; set CHATCLI_AIOPS_TLS_CERT and CHATCLI_AIOPS_TLS_KEY", err)
+	}
+	return nil
 }

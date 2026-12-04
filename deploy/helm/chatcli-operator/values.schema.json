@@ -500,6 +500,18 @@
             }
           }
         },
+        "tlsPostQuantum": {
+          "type": "string",
+          "enum": [
+            "",
+            "prefer",
+            "require",
+            "require-all",
+            "cnsa",
+            "cnsa-all"
+          ],
+          "description": "Post-quantum TLS key exchange policy of the operator (CHATCLI_TLS_PQ). Empty means prefer."
+        },
         "allowedResourceTypes": {
           "type": "string",
           "description": "Extra comma-separated resource kinds remediation may touch, added to the 16 built-in defaults. The operator ClusterRole must also allow the kind."
