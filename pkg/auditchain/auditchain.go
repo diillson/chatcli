@@ -50,11 +50,19 @@ import (
 )
 
 const (
-	// ChainVersion is written on every line as chain_v. Version 3 hashes
-	// with SHA-512; version 2 hashed with SHA-256.
-	ChainVersion = 3
-	// chainVersionSHA256 is the chain_v of lines hashed with SHA-256.
-	chainVersionSHA256 = 2
+	// VersionSHA256 is the chain_v of lines hashed with SHA-256, as
+	// versions before the move to SHA-512 wrote them. They keep verifying.
+	VersionSHA256 = 2
+	// VersionSHA512 is the chain_v of lines hashed with SHA-512.
+	VersionSHA512 = 3
+	// CurrentVersion is the chain_v written on every new line.
+	CurrentVersion = VersionSHA512
+	// ChainVersion is the first version of the shared chain format, the
+	// SHA-256 one. Its value is kept for importers that compare against it.
+	//
+	// Deprecated: use VersionSHA256 for that format and CurrentVersion for
+	// what writers emit.
+	ChainVersion = VersionSHA256
 	// DefaultMaxBytes is the rotation threshold.
 	DefaultMaxBytes int64 = 64 << 20
 	// sealedPrefix marks an encrypted line.
@@ -275,11 +283,11 @@ func mustRaw(s string) json.RawMessage {
 // encodeEntry adds the chain fields and returns the line and its hash.
 func encodeEntry(m map[string]json.RawMessage, seq int64, prev string) ([]byte, string, error) {
 	m[fieldSeq] = mustRaw64(seq)
-	m[fieldVersion] = mustRaw64(ChainVersion)
+	m[fieldVersion] = mustRaw64(CurrentVersion)
 	if prev != "" {
 		m[fieldPrev] = mustRaw(prev)
 	}
-	hash, err := hashOf(m, prev, ChainVersion)
+	hash, err := hashOf(m, prev, CurrentVersion)
 	if err != nil {
 		return nil, "", err
 	}
@@ -322,7 +330,7 @@ func hashOf(m map[string]json.RawMessage, prev string, version int64) (string, e
 	}
 	canonical.WriteByte('}')
 	h := sha512.New()
-	if version == chainVersionSHA256 {
+	if version == VersionSHA256 {
 		h = sha256.New()
 	}
 	h.Write([]byte(prev))
@@ -549,13 +557,13 @@ func verifyReader(r io.Reader, legacy LegacyVerifier) (Report, error) {
 			rep.Torn, tornAt = true, 0
 		}
 		version := chainVersionOf(m)
-		if version != 0 && version != chainVersionSHA256 && version != ChainVersion {
+		if version != 0 && version != VersionSHA256 && version != CurrentVersion {
 			// Never guess a hash: a line of a version this build does not
 			// know is reported as such, not as a mismatch.
 			rep.BrokenAt, rep.Err = line, fmt.Sprintf("unsupported chain version %s (written by another ChatCLI version?)", strings.TrimSpace(string(m[fieldVersion])))
 			return rep, nil
 		}
-		if version != ChainVersion && rep.SHA512 > 0 {
+		if version != CurrentVersion && rep.SHA512 > 0 {
 			rep.Downgraded++
 		}
 		if version == 0 {
@@ -593,7 +601,7 @@ func verifyReader(r io.Reader, legacy LegacyVerifier) (Report, error) {
 			rep.BrokenAt, rep.Err = line, "entry hash mismatch"
 			return rep, nil
 		}
-		if version == ChainVersion {
+		if version == CurrentVersion {
 			rep.SHA512++
 		}
 		prev = hash
