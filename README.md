@@ -33,7 +33,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache-2.0"></a>
   <a href="https://artifacthub.io/packages/search?ts_query_web=chatcli"><img src="https://img.shields.io/endpoint?url=https://artifacthub.io/badge/repository/chatcli" alt="Artifact Hub"></a>
   <br>
-  <a href="SECURITY.md#verifying-what-you-install"><img src="https://img.shields.io/badge/releases-Ed25519%20signed-1f6feb" alt="Signed releases"></a>
+  <a href="SECURITY.md#verifying-what-you-install"><img src="https://img.shields.io/badge/releases-Ed25519%20%2B%20ML--DSA--87%20signed-1f6feb" alt="Signed releases"></a>
   <a href="SECURITY.md#verifying-what-you-install"><img src="https://img.shields.io/badge/images-cosign%20signed-4B32C3?logo=sigstore&logoColor=white" alt="Cosign-signed images"></a>
   <img src="https://img.shields.io/badge/SBOM-included-3fb950" alt="SBOM">
   <img src="https://img.shields.io/badge/scanned-Trivy%20%C2%B7%20CodeQL%20%C2%B7%20gosec-00C9A7" alt="Security scans">
@@ -234,7 +234,7 @@ ChatCLI runs commands and holds credentials, so security is the default, not an 
 - **Fail-closed integrations**: chat channels refuse to start without a sender allowlist; signed webhooks are verified with HMAC.
 - **Encrypted at rest by default**: conversations, memory, contexts, attachments and credentials are sealed with AES-256-GCM under keys derived with HKDF-SHA512 (the CNSA 2.0 symmetric suite, quantum-resistant), with the key in the OS keychain (macOS, Linux, Windows) or, in Kubernetes, in a Secret; OAuth uses PKCE. Save a recovery key with `/config security recovery-key`: without it, a lost keychain means the data cannot be opened. The one plaintext exception is the memory vault (`~/.chatcli/vault`), which exists to be opened in an editor; sensitive profile fields and secrets are masked there and `CHATCLI_MEMORY_VAULT=false` turns it off.
 - **No telemetry**: your data goes only to the providers and tools you configure; metrics leave the machine only if you point OTLP at your own collector.
-- **Signed supply chain**: Ed25519-signed release checksums verified by `chatcli update`, Cosign-signed images, an SBOM, and Trivy, CodeQL, gosec and govulncheck on every change.
+- **Signed supply chain**: release checksums under a hybrid post-quantum signature (Ed25519 + ML-DSA-87, both required) verified by `chatcli update`, Cosign-signed images, an SBOM, and Trivy, CodeQL, gosec and govulncheck on every change.
 
 Report vulnerabilities privately: see [SECURITY.md](SECURITY.md). [What happens to your data →](SECURITY.md#your-data) · [Security overview →](https://chatcli.edilsonfreitas.com/security/overview)
 

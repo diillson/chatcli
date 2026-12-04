@@ -1,8 +1,8 @@
 {
   "update.retry.notice": "%s falhou (tentativa %d de %d): %v — nova tentativa em %s.",
   "update.retry.step.check": "A consulta da versão mais recente",
-  "update.retry.step.checksums": "O download do checksums.txt",
-  "update.retry.step.signature": "O download da assinatura do checksums.txt",
+  "update.retry.step.checksums": "O download do checksums-sha512.txt",
+  "update.retry.step.signature": "O download da assinatura do checksums-sha512.txt",
   "update.retry.step.download": "O download do binário",
   "update.retry.step.brew": "O brew upgrade",
   "update.retry.step.go-install": "O go install",

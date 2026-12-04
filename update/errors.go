@@ -51,18 +51,18 @@ func (e *NotWritableError) Error() string {
 	return fmt.Sprintf("update: binary directory %q is not writable", e.Dir)
 }
 
-// ChecksumsUnavailableError: a release alvo não publica checksums.txt
-// (releases anteriores à introdução do asset). Sem verificação não há
+// ChecksumsUnavailableError: a release alvo não publica
+// checksums-sha512.txt (releases anteriores à introdução do asset). Sem verificação não há
 // instalação: o self-replace aborta.
 type ChecksumsUnavailableError struct {
 	Tag string
 }
 
 func (e *ChecksumsUnavailableError) Error() string {
-	return fmt.Sprintf("update: release %s does not publish checksums.txt; refusing unverified install", e.Tag)
+	return fmt.Sprintf("update: release %s does not publish checksums-sha512.txt; refusing unverified install", e.Tag)
 }
 
-// ChecksumMismatchError: o SHA-256 do asset baixado não bate com o publicado.
+// ChecksumMismatchError: o SHA-512 do asset baixado não bate com o publicado.
 type ChecksumMismatchError struct {
 	Asset    string
 	Expected string
@@ -74,7 +74,7 @@ func (e *ChecksumMismatchError) Error() string {
 }
 
 // ErrNoReleaseKeys: this build embeds no release signing public key, so
-// checksums.txt cannot be authenticated and the self-replace refuses to
+// the checksums manifest cannot be authenticated and the self-replace refuses to
 // run. The Homebrew and go install channels are unaffected.
 var ErrNoReleaseKeys = errors.New("update: this build embeds no release signing key; refusing unverified self-update")
 
@@ -88,22 +88,24 @@ func (e *InvalidTagError) Error() string {
 	return fmt.Sprintf("update: release tag %q is not a valid semantic version", e.Tag)
 }
 
-// SignatureUnavailableError: the release publishes no checksums.txt.sig.
+// SignatureUnavailableError: the release publishes no
+// checksums-sha512.txt.sig.
 // Without a signature the checksums cannot be trusted, so nothing installs.
 type SignatureUnavailableError struct {
 	Tag string
 }
 
 func (e *SignatureUnavailableError) Error() string {
-	return fmt.Sprintf("update: release %s does not publish checksums.txt.sig; refusing unverified install", e.Tag)
+	return fmt.Sprintf("update: release %s does not publish checksums-sha512.txt.sig; refusing unverified install", e.Tag)
 }
 
-// SignatureInvalidError: checksums.txt.sig does not verify against any
-// release key embedded in this build.
+// SignatureInvalidError: checksums-sha512.txt.sig does not verify against
+// any release key embedded in this build (both halves of the hybrid
+// signature, Ed25519 and ML-DSA-87, must verify).
 type SignatureInvalidError struct {
 	Tag string
 }
 
 func (e *SignatureInvalidError) Error() string {
-	return fmt.Sprintf("update: checksums.txt of release %s is not signed by a trusted release key", e.Tag)
+	return fmt.Sprintf("update: checksums-sha512.txt of release %s is not signed by a trusted release key", e.Tag)
 }

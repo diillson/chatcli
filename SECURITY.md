@@ -81,9 +81,11 @@ If you are unsure whether something is in scope, ask us first through a private 
 ## Verifying what you install
 
 - **Release binaries**:
-  - Each release's `checksums.txt` is signed with Ed25519 (`checksums.txt.sig`).
-  - `chatcli update` verifies the signature against the public key embedded in the binary (`update/release_keys.go`) before checking a download's checksum, and refuses a release without a valid signature.
-  - The release pipeline refuses to publish unsigned.
+  - Each release publishes `checksums-sha512.txt` (the SHA-512 of every binary) with a **hybrid signature** in `checksums-sha512.txt.sig`: Ed25519 and ML-DSA-87 (FIPS 204, the post-quantum signature of CNSA 2.0). Both must verify, so forging a release takes breaking both algorithms.
+  - `chatcli update` verifies that signature against the key pair embedded in the binary (`update/release_keys.go`) before checking a download's SHA-512, and refuses a release without a valid signature. A signature with only one valid half is refused.
+  - `checksums.txt` (SHA-256) and `checksums.txt.sig` (Ed25519 alone) are still published for binaries released before the hybrid signature, which know only those files. Current binaries do not use them.
+  - The release pipeline runs the updater's own verification on what it signed and refuses to publish unsigned.
+  - To verify a download by hand, run `go run ./tools/releasesign verify-embedded checksums-sha512.txt checksums-sha512.txt.sig` from a checkout of the release tag, then `sha512sum -c checksums-sha512.txt`.
 - **Container images** (`ghcr.io/diillson/chatcli`, `ghcr.io/diillson/chatcli-operator`):
   - They are signed with Cosign (keyless, GitHub OIDC), shipped with an SBOM and scanned with Trivy before publishing.
   - To verify an image:

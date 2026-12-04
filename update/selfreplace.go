@@ -7,8 +7,7 @@ package update
 
 import (
 	"context"
-	"crypto/ed25519"
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"fmt"
 	"io"
@@ -19,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/diillson/chatcli/pkg/pqsign"
 	"github.com/diillson/chatcli/pkg/pulse"
 	"github.com/diillson/chatcli/version"
 )
@@ -57,20 +57,21 @@ func assetNameFor(goos, goarch string) (string, error) {
 }
 
 // SelfReplace baixa o asset da release tag para a plataforma atual, valida o
-// SHA-256 contra o checksums.txt publicado e troca o binário em execPath de
-// forma atômica. Em Unix o rename por cima é suficiente (o processo em
+// SHA-512 contra o checksums-sha512.txt publicado e troca o binário em
+// execPath de forma atômica. Em Unix o rename por cima é suficiente (o processo em
 // execução segue no inode antigo); em Windows o binário atual é renomeado
 // para .old antes — CleanupStaleArtifacts remove o resto no próximo boot.
-// O checksums.txt só é aceito com checksums.txt.sig válido contra uma das
-// chaves de release embutidas (release_keys.go); sem chave embutida, sem
-// .sig, com assinatura inválida, sem checksums.txt ou com tag fora do semver
+// O manifesto só é aceito com checksums-sha512.txt.sig válido contra uma das
+// chaves de release embutidas (release_keys.go): uma assinatura híbrida, em
+// que Ed25519 e ML-DSA-87 precisam verificar as duas. Sem chave embutida,
+// sem .sig, com assinatura inválida, sem manifesto ou com tag fora do semver
 // estrito a instalação é recusada.
 func SelfReplace(ctx context.Context, execPath, tag string) error {
 	return selfReplaceWithOptions(ctx, execPath, tag, Options{})
 }
 
 // selfReplaceWithOptions is SelfReplace with the caller's Options: each network step
-// (checksums.txt, its signature, the binary) is retried with the update's
+// (the checksums manifest, its signature, the binary) is retried with the update's
 // policy and every retry reaches opts.Notify.
 func selfReplaceWithOptions(ctx context.Context, execPath, tag string, opts Options) error {
 	if execPath == "" {
@@ -85,7 +86,7 @@ func selfReplaceWithOptions(ctx context.Context, execPath, tag string, opts Opti
 		return err
 	}
 	// Fail closed before touching the network: without an embedded release
-	// key there is nothing that could authenticate checksums.txt.
+	// key there is nothing that could authenticate the checksums manifest.
 	keys, err := trustedReleaseKeys()
 	if err != nil {
 		return err
@@ -152,23 +153,23 @@ func selfReplaceWithOptions(ctx context.Context, execPath, tag string, opts Opti
 	return nil
 }
 
-// fetchExpectedChecksum baixa o checksums.txt da release e o
-// checksums.txt.sig, verifica a assinatura Ed25519 contra as chaves de
-// release embutidas ANTES de interpretar o conteúdo, e só então extrai o
-// hash do asset desta plataforma. 404 no checksums.txt vira
+// fetchExpectedChecksum baixa o checksums-sha512.txt da release e a sua
+// assinatura, verifica a assinatura híbrida (Ed25519 e ML-DSA-87) contra as
+// chaves de release embutidas ANTES de interpretar o conteúdo, e só então
+// extrai o hash do asset desta plataforma. 404 no manifesto vira
 // ChecksumsUnavailableError; 404 no .sig vira SignatureUnavailableError —
 // em nenhum dos casos há instalação não verificada.
-func fetchExpectedChecksum(ctx context.Context, client *http.Client, tag, asset string, keys []ed25519.PublicKey, notify Notifier) (string, error) {
+func fetchExpectedChecksum(ctx context.Context, client *http.Client, tag, asset string, keys []pqsign.PublicKey, notify Notifier) (string, error) {
 	var body, sig []byte
 	err := Retry(ctx, notify, "checksums", func() error {
-		b, status, err := httpGet(ctx, client, releaseAssetURL(tag, "checksums.txt"))
+		b, status, err := httpGet(ctx, client, releaseAssetURL(tag, checksumsAsset))
 		switch {
 		case err != nil:
-			return fmt.Errorf("update: fetching checksums.txt: %w", err)
+			return fmt.Errorf("update: fetching %s: %w", checksumsAsset, err)
 		case status == http.StatusNotFound:
 			return &ChecksumsUnavailableError{Tag: tag}
 		case status != http.StatusOK:
-			return statusFailure("checksums.txt", status)
+			return statusFailure(checksumsAsset, status)
 		}
 		body = b
 		return nil
@@ -178,14 +179,14 @@ func fetchExpectedChecksum(ctx context.Context, client *http.Client, tag, asset 
 	}
 
 	err = Retry(ctx, notify, "signature", func() error {
-		b, status, err := httpGet(ctx, client, releaseAssetURL(tag, "checksums.txt.sig"))
+		b, status, err := httpGet(ctx, client, releaseAssetURL(tag, checksumsSigAsset))
 		switch {
 		case err != nil:
-			return fmt.Errorf("update: fetching checksums.txt.sig: %w", err)
+			return fmt.Errorf("update: fetching %s: %w", checksumsSigAsset, err)
 		case status == http.StatusNotFound:
 			return &SignatureUnavailableError{Tag: tag}
 		case status != http.StatusOK:
-			return statusFailure("checksums.txt.sig", status)
+			return statusFailure(checksumsSigAsset, status)
 		}
 		sig = b
 		return nil
@@ -199,7 +200,7 @@ func fetchExpectedChecksum(ctx context.Context, client *http.Client, tag, asset 
 	return parseChecksums(string(body), asset)
 }
 
-// downloadWithChecksum baixa o asset direto para dst calculando o SHA-256 em
+// downloadWithChecksum baixa o asset direto para dst calculando o SHA-512 em
 // streaming, sem segurar o binário inteiro em memória.
 func downloadWithChecksum(ctx context.Context, client *http.Client, tag, asset string, dst io.Writer) (string, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, releaseAssetURL(tag, asset), nil)
@@ -217,7 +218,7 @@ func downloadWithChecksum(ctx context.Context, client *http.Client, tag, asset s
 		return "", statusFailure(asset, resp.StatusCode)
 	}
 
-	hasher := sha256.New()
+	hasher := sha512.New()
 	n, err := io.Copy(io.MultiWriter(dst, hasher), io.LimitReader(resp.Body, maxAssetSize+1))
 	if err != nil {
 		return "", fmt.Errorf("update: downloading %s: %w", asset, err)
@@ -280,8 +281,10 @@ func releaseTag(tag string) (string, error) {
 	return tag, nil
 }
 
-// parseChecksums lê o formato do sha256sum ("<hex>  <arquivo>", um por
-// linha, com "*" opcional antes do nome no modo binário).
+// parseChecksums lê o formato do sha512sum ("<hex>  <arquivo>", um por
+// linha, com "*" opcional antes do nome no modo binário). Um digest que
+// não seja um SHA-512 em hexadecimal é recusado: o manifesto está assinado,
+// mas um hash mais curto nunca deve ser comparado no lugar dele.
 func parseChecksums(content, asset string) (string, error) {
 	for _, line := range strings.Split(content, "\n") {
 		fields := strings.Fields(strings.TrimSpace(line))
@@ -289,11 +292,16 @@ func parseChecksums(content, asset string) (string, error) {
 			continue
 		}
 		name := strings.TrimPrefix(fields[1], "*")
-		if name == asset {
-			return strings.ToLower(fields[0]), nil
+		if name != asset {
+			continue
 		}
+		digest := strings.ToLower(fields[0])
+		if raw, err := hex.DecodeString(digest); err != nil || len(raw) != sha512.Size {
+			return "", fmt.Errorf("update: %s entry for %s is not a SHA-512 digest", checksumsAsset, asset)
+		}
+		return digest, nil
 	}
-	return "", fmt.Errorf("update: checksums.txt has no entry for %s", asset)
+	return "", fmt.Errorf("update: %s has no entry for %s", checksumsAsset, asset)
 }
 
 // replaceBinary efetiva a troca. Unix: rename atômico por cima do alvo — o

@@ -248,7 +248,7 @@
   "update.err.not_writable_cmd": "sudo curl -fsSL -o %s %s && sudo chmod +x %s",
   "update.err.missing_tool": "%s not found in PATH — update manually.",
   "update.err.unsupported": "No prebuilt binary for %s/%s — update through your original install channel.",
-  "update.err.no_checksums": "Release v%s doesn't publish checksums.txt yet; refusing an unverified download. Update manually: %s",
+  "update.err.no_checksums": "Release v%s doesn't publish checksums-sha512.txt yet; refusing an unverified download. Update manually: %s",
   "update.err.mismatch": "Checksum verification failed — the download was discarded. Try again later.",
   "update.err.generic": "Update failed: %s",
   "update.method.homebrew": "Homebrew",
