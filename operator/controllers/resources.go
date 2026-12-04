@@ -293,7 +293,7 @@ func (r *InstanceReconciler) buildPodSpec(instance *platformv1alpha1.Instance) c
 	container.Env = append(container.Env, atrestKeyEnv(instance)...)
 	container.Env = append(container.Env, shutdownDrainEnv(instance)...)
 
-	// RS256 verification key, issuer and audience from spec.server.security
+	// JWT verification keys, issuer and audience from spec.server.security
 	if sec := instance.Spec.Server.Security; sec != nil {
 		if sec.JWTPublicKeyRef != nil {
 			container.Env = append(container.Env, corev1.EnvVar{

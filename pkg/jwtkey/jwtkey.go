@@ -15,6 +15,7 @@
 package jwtkey
 
 import (
+	"crypto/mldsa"
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/pem"
@@ -29,11 +30,16 @@ import (
 const (
 	AlgHS256 = "HS256"
 	AlgRS256 = "RS256"
+	// AlgHS512 is HMAC with SHA-512 over the same shared secret as HS256.
+	AlgHS512 = "HS512"
+	// AlgMLDSA87 is ML-DSA-87 (FIPS 204), the post-quantum signature of
+	// CNSA 2.0, under the JOSE name of draft-ietf-cose-dilithium.
+	AlgMLDSA87 = "ML-DSA-87"
 	// AlgNone reports that no JWT material is configured at all.
 	AlgNone = ""
 )
 
-// ErrNoKeys reports that the material parsed but carried no RSA public key.
+// ErrNoKeys reports that the material parsed but carried no public key.
 var ErrNoKeys = errors.New("no RSA public key found")
 
 // Algorithm reports which algorithm the given configuration selects, from
@@ -159,6 +165,129 @@ func cleanConfiguredPath(path string) string {
 
 func readConfiguredFile(path string) ([]byte, error) {
 	return os.ReadFile(cleanConfiguredPath(path)) // #nosec G304 G703 -- operator-configured key path (deployment setting, not caller input); see cleanConfiguredPath
+}
+
+// PublicKeys is the verification material of a server: RSA keys, which
+// verify RS256, and ML-DSA-87 keys, which verify ML-DSA-87.
+//
+// One file may hold both kinds. That is how a deployment moves from RS256
+// to ML-DSA-87 without a cutover: both issuers are trusted while tokens of
+// the outgoing one are still in use, and removing the RSA keys ends the
+// window. A token is only ever checked against the keys of its own
+// algorithm, so holding both does not let one stand in for the other.
+type PublicKeys struct {
+	RSA   []*rsa.PublicKey
+	MLDSA []*mldsa.PublicKey
+}
+
+// Algorithms lists what the keys verify, strongest first.
+func (k PublicKeys) Algorithms() []string {
+	var algs []string
+	if len(k.MLDSA) > 0 {
+		algs = append(algs, AlgMLDSA87)
+	}
+	if len(k.RSA) > 0 {
+		algs = append(algs, AlgRS256)
+	}
+	return algs
+}
+
+// Len is the number of keys.
+func (k PublicKeys) Len() int { return len(k.RSA) + len(k.MLDSA) }
+
+// LoadPublicKeys reads every public key from a value that is a filesystem
+// path or inline PEM: RSA keys in the shapes LoadRSAPublicKeys accepts, and
+// ML-DSA-87 keys as PKIX ("PUBLIC KEY") or inside a certificate.
+//
+// An ML-DSA key of another parameter set is an error, not a key to skip:
+// the operator configured it expecting it to work, and ML-DSA-87 is the
+// only set this server verifies.
+func LoadPublicKeys(value string) (PublicKeys, error) {
+	var keys PublicKeys
+	data, err := readMaterial(value)
+	if err != nil {
+		return keys, err
+	}
+	for rest := data; ; {
+		var block *pem.Block
+		block, rest = pem.Decode(rest)
+		if block == nil {
+			break
+		}
+		parsed, err := publicKeyFromPEMBlock(block)
+		if err != nil {
+			return PublicKeys{}, err
+		}
+		switch key := parsed.(type) {
+		case *rsa.PublicKey:
+			keys.RSA = append(keys.RSA, key)
+		case *mldsa.PublicKey:
+			if key.Parameters() != mldsa.MLDSA87() {
+				return PublicKeys{}, fmt.Errorf("public key is %s; only ML-DSA-87 is accepted", key.Parameters())
+			}
+			keys.MLDSA = append(keys.MLDSA, key)
+		case nil:
+		default:
+			return PublicKeys{}, fmt.Errorf("public key is %T; JWT verification takes RSA (RS256) or ML-DSA-87 keys", parsed)
+		}
+	}
+	if keys.Len() == 0 {
+		return keys, ErrNoKeys
+	}
+	return keys, nil
+}
+
+// publicKeyFromPEMBlock extracts the public key of one PEM block, or nil
+// for a block type that carries none.
+func publicKeyFromPEMBlock(block *pem.Block) (any, error) {
+	switch block.Type {
+	case "PUBLIC KEY":
+		parsed, err := x509.ParsePKIXPublicKey(block.Bytes)
+		if err != nil {
+			return nil, fmt.Errorf("parsing PKIX public key: %w", err)
+		}
+		return parsed, nil
+	case "RSA PUBLIC KEY":
+		key, err := x509.ParsePKCS1PublicKey(block.Bytes)
+		if err != nil {
+			return nil, fmt.Errorf("parsing PKCS#1 public key: %w", err)
+		}
+		return key, nil
+	case "CERTIFICATE":
+		cert, err := x509.ParseCertificate(block.Bytes)
+		if err != nil {
+			return nil, fmt.Errorf("parsing certificate: %w", err)
+		}
+		return cert.PublicKey, nil
+	}
+	return nil, nil
+}
+
+// VerificationAlgorithms reports every algorithm a server configured with
+// these values of CHATCLI_JWT_PUBLIC_KEY and CHATCLI_JWT_SECRET accepts,
+// strongest first, or nil when no JWT material is configured. Key material
+// that does not load is reported as an error, the way the server itself
+// refuses to start on it.
+//
+// A shared secret is accepted with HS512 and HS256: the two are the same
+// secret under two hash functions, so accepting both gives an attacker
+// nothing, and issuers can move to SHA-512 at their own pace.
+func VerificationAlgorithms(publicKey, secret string) ([]string, error) {
+	material := strings.TrimSpace(publicKey)
+	if material == "" && LooksLikeKeyMaterial(secret) {
+		material = secret
+	}
+	if material != "" {
+		keys, err := LoadPublicKeys(material)
+		if err != nil {
+			return nil, err
+		}
+		return keys.Algorithms(), nil
+	}
+	if secret == "" {
+		return nil, nil
+	}
+	return []string{AlgHS512, AlgHS256}, nil
 }
 
 // rsaKeyFromPEMBlock extracts an RSA public key from one PEM block, or

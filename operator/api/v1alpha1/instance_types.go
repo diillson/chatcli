@@ -235,8 +235,18 @@ type ServerSecuritySpec struct {
 	// +optional
 	JWTSecretRef *SecretKeyRefSpec `json:"jwtSecretRef,omitempty"`
 
-	// JWTPublicKeyRef references a Secret key containing the RSA public key
-	// (PEM) the server verifies RS256 tokens with. Maps to
+	// JWTAlgorithm is the algorithm of the tokens the operator mints from
+	// jwtSecretRef: HS256 (the default) or HS512, HMAC with SHA-512. The
+	// server accepts both under the same secret from the release that
+	// introduced HS512; keep HS256 while the Instance runs an older image.
+	// +kubebuilder:validation:Enum=HS256;HS512
+	// +optional
+	JWTAlgorithm string `json:"jwtAlgorithm,omitempty"`
+
+	// JWTPublicKeyRef references a Secret key containing the public keys
+	// (PEM) the server verifies tokens with: RSA keys for RS256, ML-DSA-87
+	// keys (post-quantum, FIPS 204) for ML-DSA-87, or both in one value
+	// while moving from one issuer to the other. Maps to
 	// CHATCLI_JWT_PUBLIC_KEY. With only this configured the operator cannot
 	// sign its own tokens: set operatorTokenRef so it can authenticate.
 	// +optional

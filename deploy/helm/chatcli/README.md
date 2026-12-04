@@ -19,7 +19,7 @@ Deploy **ChatCLI** as a security-hardened gRPC server on Kubernetes -- a multi-p
 - **Kubernetes Watcher**: Multi-target workload monitoring (status, pods, events, logs, metrics, HPA, Prometheus scraping) injected into LLM context
 - **Persistent Memory & Sessions**: Sessions and long-term memory on a PVC
 - **Plugins, Skills & Bootstrap files**: Provisioned from ConfigMaps, an init image or a PVC
-- **gRPC Server**: TLS 1.3 with a hybrid post-quantum key exchange (ML-KEM), mutual TLS, shared token or per-user JWT (HS256/RS256), per-client rate limiting, a per-host limit on failed authentications, message-size limits, the standard `grpc.health.v1` health service, Prometheus metrics
+- **gRPC Server**: TLS 1.3 with a hybrid post-quantum key exchange (ML-KEM), mutual TLS, shared token or per-user JWT (ML-DSA-87 post-quantum, RS256, HS512, HS256), per-client rate limiting, a per-host limit on failed authentications, message-size limits, the standard `grpc.health.v1` health service, Prometheus metrics
 - **Encryption at rest by default**: AES-256-GCM stores under HKDF-SHA512 keys (CNSA 2.0 symmetric suite, quantum-resistant), with the key in a Kubernetes Secret -- your own, or one the server creates on its first start
 - **Hardened pod**: non-root, read-only root filesystem, all capabilities dropped, RuntimeDefault seccomp -- the `restricted` Pod Security Standard
 
@@ -127,7 +127,7 @@ Set one of:
 | Option | Value | When |
 |---|---|---|
 | Shared token | `server.token`, or `CHATCLI_SERVER_TOKEN` in `secrets.existingSecret` | one credential for every caller (role admin) |
-| Per-user JWTs | `security.jwtSecretRef` / `security.jwtSecret` (HS256) or `security.jwtPublicKeyRef` / `security.jwtPublicKey` (RS256) | callers carry their own identity and role; tokens must carry an `exp` claim |
+| Per-user JWTs | `security.jwtSecretRef` / `security.jwtSecret` (HS512 or HS256) or `security.jwtPublicKeyRef` / `security.jwtPublicKey` (ML-DSA-87 or RS256) | callers carry their own identity and role; tokens must carry an `exp` claim |
 | Mutual TLS | `tls.*` plus `security.tlsClientCA` | every connection must present a client certificate |
 | No credential | `security.bindAddress: "127.0.0.1"` | the server is only reached from inside its own pod |
 
@@ -457,10 +457,10 @@ Upgrading an install that ran with `memory.enabled` and persistence migrates aut
 
 | Parameter | Description | Default |
 |-----------|-------------|---------|
-| `security.jwtSecret` | HS256 JWT secret, inline (`CHATCLI_JWT_SECRET`); exclusive with `jwtSecretRef` (setting both fails the render) | `""` |
+| `security.jwtSecret` | JWT shared secret (HS512 and HS256 tokens are both accepted), inline (`CHATCLI_JWT_SECRET`); exclusive with `jwtSecretRef` (setting both fails the render) | `""` |
 | `security.jwtSecretRef` | `{name, key}` of a Secret holding the JWT secret (recommended); exclusive with `jwtSecret` | `{}` |
-| `security.jwtPublicKey` | RSA public key (PEM or path) -- selects RS256 | `""` |
-| `security.jwtPublicKeyRef` | `{name, key}` of a Secret holding the RSA public key | `{}` |
+| `security.jwtPublicKey` | Public keys (PEM or path): RSA keys verify RS256, ML-DSA-87 keys verify ML-DSA-87 (post-quantum; create one with `chatcli jwt keygen`). Both kinds may share one value while moving from RS256 to ML-DSA-87 | `""` |
+| `security.jwtPublicKeyRef` | `{name, key}` of a Secret holding the public keys (RSA and/or ML-DSA-87) | `{}` |
 | `security.jwtIssuer` | Expected `iss` claim (empty skips the check) | `""` |
 | `security.jwtAudience` | Expected `aud` claim (empty skips the check) | `""` |
 | `security.tlsClientCA` | Path of the CA bundle client certificates are verified against (mTLS). Requires `tls.enabled` (with `tls.existingSecret` or both paths); then every connection needs a client certificate. Use `/etc/chatcli/tls/ca.crt` from `tls.existingSecret`, or mount one with `extraVolumes` | `""` |

@@ -1165,7 +1165,7 @@
       "properties": {
         "jwtSecret": {
           "type": "string",
-          "description": "HS256 JWT secret (CHATCLI_JWT_SECRET). If JWT is the only credential and its material fails to load, the server refuses to start. For production use jwtSecretRef instead."
+          "description": "JWT shared secret (CHATCLI_JWT_SECRET); HS512 and HS256 tokens are accepted. If JWT is the only credential and its material fails to load, the server refuses to start. For production use jwtSecretRef instead."
         },
         "jwtSecretRef": {
           "type": "object",
@@ -1292,7 +1292,7 @@
         },
         "jwtPublicKey": {
           "type": "string",
-          "description": "RSA public key (PEM) or path to one; setting it selects RS256."
+          "description": "Public keys (PEM) or path to them: RSA keys verify RS256, ML-DSA-87 keys verify ML-DSA-87 (post-quantum). Both kinds may share one value."
         },
         "tlsClientCA": {
           "type": "string",

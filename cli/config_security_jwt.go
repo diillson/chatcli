@@ -8,6 +8,7 @@ package cli
 
 import (
 	"os"
+	"strings"
 
 	"github.com/diillson/chatcli/i18n"
 	"github.com/diillson/chatcli/pkg/jwtkey"
@@ -23,9 +24,12 @@ import (
 // the same package the verifier itself uses, so the screen cannot drift
 // from the behavior.
 func jwtAlgorithmInEffect() string {
-	alg := jwtkey.Algorithm(os.Getenv("CHATCLI_JWT_PUBLIC_KEY"), os.Getenv("CHATCLI_JWT_SECRET"))
-	if alg == jwtkey.AlgNone {
+	algs, err := jwtkey.VerificationAlgorithms(os.Getenv("CHATCLI_JWT_PUBLIC_KEY"), os.Getenv("CHATCLI_JWT_SECRET"))
+	if err != nil {
+		return colorize(i18n.T("cfg.value.jwt_invalid", err), ColorRed)
+	}
+	if len(algs) == 0 {
 		return i18n.T("cfg.value.jwt_disabled")
 	}
-	return alg
+	return strings.Join(algs, ", ")
 }

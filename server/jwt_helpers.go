@@ -8,6 +8,7 @@ package server
 import (
 	"crypto/hmac"
 	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/base64"
 	"encoding/json"
 )
@@ -15,6 +16,13 @@ import (
 // computeHS256 computes HMAC-SHA256 of the input data with the given secret.
 func computeHS256(data string, secret []byte) []byte {
 	h := hmac.New(sha256.New, secret)
+	h.Write([]byte(data))
+	return h.Sum(nil)
+}
+
+// computeHS512 computes HMAC-SHA512 of the input data with the given secret.
+func computeHS512(data string, secret []byte) []byte {
+	h := hmac.New(sha512.New, secret)
 	h.Write([]byte(data))
 	return h.Sum(nil)
 }

@@ -101,6 +101,15 @@ func dispatchSubcommand() bool {
 		// under test only — no LLM manager, no full ChatCLI boot.
 		i18n.Init()
 		os.Exit(cmd.RunProviderCLI(context.Background(), os.Args[2:], os.Stdout, os.Stderr))
+	case "jwt":
+		// Server token tooling (ML-DSA-87 keys and tokens): what an
+		// operator or a CI job runs, so it boots no further than i18n.
+		i18n.Init()
+		if err := cmd.RunJWTCLI(os.Args[2:], os.Stdout); err != nil {
+			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+			os.Exit(1)
+		}
+		return true
 	case "plugin":
 		// Plugin supply chain (keygen/sign/verify/trust/quarantine) — key
 		// management an operator or a CI job runs, so it boots no further

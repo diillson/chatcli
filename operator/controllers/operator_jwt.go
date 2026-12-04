@@ -34,11 +34,13 @@ type TokenSource interface {
 	Token(ctx context.Context) (string, error)
 }
 
-// jwtMinter issues short-lived HS256 tokens for the operator from the
-// server's own signing secret (spec.server.security.jwtSecretRef) and
-// caches each one until it is due for renewal.
+// jwtMinter issues short-lived HMAC tokens (HS256, or HS512 when the
+// Instance asks for it) for the operator from the server's own signing
+// secret (spec.server.security.jwtSecretRef) and caches each one until it
+// is due for renewal.
 type jwtMinter struct {
 	secret   []byte
+	alg      string
 	issuer   string
 	audience string
 	ttl      time.Duration
@@ -57,9 +59,34 @@ func newJWTMinter(secret []byte, issuer, audience string) (*jwtMinter, error) {
 		return nil, errors.New("empty JWT secret")
 	}
 	if jwtkey.LooksLikeKeyMaterial(string(secret)) {
-		return nil, errors.New("jwtSecretRef holds RSA key material: the server verifies RS256 tokens and the operator cannot sign them; set spec.server.security.operatorTokenRef")
+		return nil, errors.New("jwtSecretRef holds public key material: the server verifies RS256 or ML-DSA-87 tokens and the operator cannot sign them; set spec.server.security.operatorTokenRef")
 	}
-	return &jwtMinter{secret: secret, issuer: issuer, audience: audience, ttl: operatorJWTTTL, now: time.Now}, nil
+	return &jwtMinter{secret: secret, alg: jwtkey.AlgHS256, issuer: issuer, audience: audience, ttl: operatorJWTTTL, now: time.Now}, nil
+}
+
+// useAlgorithm selects the algorithm of the tokens to mint, from
+// spec.server.security.jwtAlgorithm. Empty keeps HS256.
+func (m *jwtMinter) useAlgorithm(alg string) error {
+	switch alg {
+	case "", jwtkey.AlgHS256:
+		m.alg = jwtkey.AlgHS256
+	case jwtkey.AlgHS512:
+		m.alg = jwtkey.AlgHS512
+	default:
+		return fmt.Errorf("jwtAlgorithm %q: the operator mints HS256 or HS512", alg)
+	}
+	m.mu.Lock()
+	m.token = ""
+	m.mu.Unlock()
+	return nil
+}
+
+// sign issues a token under the minter's algorithm.
+func (m *jwtMinter) sign(claims jwtkey.Claims) (string, error) {
+	if m.alg == jwtkey.AlgHS512 {
+		return jwtkey.SignHS512(claims, m.secret)
+	}
+	return jwtkey.SignHS256(claims, m.secret)
 }
 
 // Token returns the cached token, minting a fresh one when none exists or
@@ -72,14 +99,14 @@ func (m *jwtMinter) Token(_ context.Context) (string, error) {
 		return m.token, nil
 	}
 	exp := now.Add(m.ttl)
-	tok, err := jwtkey.SignHS256(jwtkey.Claims{
+	tok, err := m.sign(jwtkey.Claims{
 		Subject:   operatorJWTSubject,
 		Role:      operatorJWTRole,
 		Issuer:    m.issuer,
 		Audience:  m.audience,
 		IssuedAt:  now.Unix(),
 		ExpiresAt: exp.Unix(),
-	}, m.secret)
+	})
 	if err != nil {
 		return "", fmt.Errorf("minting operator token: %w", err)
 	}

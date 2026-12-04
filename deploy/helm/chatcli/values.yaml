@@ -404,10 +404,13 @@ security:
   jwtIssuer: ""         # expected "iss" claim
   jwtAudience: ""       # expected "aud" claim
 
-  # RS256: an RSA public key (PEM) or the path to one inside the container.
-  # Setting this selects RS256; leave it empty for an HS256 shared secret.
+  # Public keys (PEM) or the path to them inside the container. RSA keys
+  # verify RS256 tokens; ML-DSA-87 keys verify ML-DSA-87 tokens, the
+  # post-quantum signature (create a pair with `chatcli jwt keygen`). Both
+  # kinds may be in the same value while you move from one to the other.
+  # Leave it empty for a shared secret (HS512 and HS256 tokens).
   jwtPublicKey: ""
-  # Reference a Secret key holding the RSA public key (recommended).
+  # Reference a Secret key holding the public keys (recommended).
   # Exclusive with jwtPublicKey, like jwtSecret and jwtSecretRef.
   jwtPublicKeyRef: {}
   #   name: chatcli-jwt

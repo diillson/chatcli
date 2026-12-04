@@ -78,13 +78,14 @@ func instanceHasCredential(instance *platformv1alpha1.Instance) bool {
 // OperatorCredentialConditionType reports whether the operator itself can
 // authenticate to this Instance. A server may be perfectly secured
 // (AuthenticationConfigured=True) and still unreachable for the AIOps
-// pipeline: an RS256-only server, or a credential passed through extraEnv
+// pipeline: a server that verifies JWTs with public keys only, or a credential passed through extraEnv
 // that the operator never reads.
 const OperatorCredentialConditionType = "OperatorCredentialConfigured"
 
 // operatorCredentialFor reports how the operator will authenticate to the
-// Instance and, when it cannot, why. The HS256/RS256 distinction of a
-// jwtSecretRef is settled at connect time (the Secret is read then).
+// Instance and, when it cannot, why. Whether a jwtSecretRef holds a shared
+// secret or public keys
+// is settled at connect time (the Secret is read then).
 func operatorCredentialFor(instance *platformv1alpha1.Instance) (source string, ok bool) {
 	if instance == nil {
 		return "", false
@@ -97,7 +98,11 @@ func operatorCredentialFor(instance *platformv1alpha1.Instance) (source string, 
 		return "spec.server.security.operatorTokenRef", true
 	}
 	if sec != nil && sec.JWTSecretRef != nil && sec.JWTSecretRef.Name != "" {
-		return "spec.server.security.jwtSecretRef (minted HS256 tokens)", true
+		alg := sec.JWTAlgorithm
+		if alg == "" {
+			alg = "HS256"
+		}
+		return "spec.server.security.jwtSecretRef (minted " + alg + " tokens)", true
 	}
 	if sec != nil && sec.OperatorClientCertSecretName != "" {
 		return "spec.server.security.operatorClientCertSecretName (client certificate)", true
@@ -111,8 +116,8 @@ func operatorCredentialFor(instance *platformv1alpha1.Instance) (source string, 
 }
 
 // operatorCredentialMissingMessage explains the fix.
-const operatorCredentialMissingMessage = "the server requires a credential the operator cannot present (RS256 public key, client CA, or a credential set only through extraEnv): " +
-	"set spec.server.security.operatorTokenRef, spec.server.security.operatorClientCertSecretName, spec.server.token, or spec.server.security.jwtSecretRef with an HS256 secret"
+const operatorCredentialMissingMessage = "the server requires a credential the operator cannot present (JWT public key, client CA, or a credential set only through extraEnv): " +
+	"set spec.server.security.operatorTokenRef, spec.server.security.operatorClientCertSecretName, spec.server.token, or spec.server.security.jwtSecretRef with a shared secret"
 
 // recordOperatorCredentialCondition writes OperatorCredentialConfigured.
 // Informational: provisioning continues, the pipeline just says up front

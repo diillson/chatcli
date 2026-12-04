@@ -9,6 +9,7 @@ import (
 	"crypto"
 	"crypto/rsa"
 	"crypto/sha256"
+	"crypto/subtle"
 	"fmt"
 	"strings"
 
@@ -18,9 +19,39 @@ import (
 // JWT algorithms this server verifies. Anything else — "none" first among
 // them — is refused before a signature is ever computed.
 const (
-	jwtAlgHS256 = jwtkey.AlgHS256
-	jwtAlgRS256 = jwtkey.AlgRS256
+	jwtAlgHS256   = jwtkey.AlgHS256
+	jwtAlgHS512   = jwtkey.AlgHS512
+	jwtAlgRS256   = jwtkey.AlgRS256
+	jwtAlgMLDSA87 = jwtkey.AlgMLDSA87
 )
+
+// acceptedJWTAlg returns the configured algorithm a token's declared one
+// names, or "" when this server does not accept it.
+func (a *TokenAuthInterceptor) acceptedJWTAlg(declared string) string {
+	for _, alg := range a.jwtAlgs {
+		if strings.EqualFold(declared, alg) {
+			return alg
+		}
+	}
+	return ""
+}
+
+// verifyJWTSignature checks the signature under alg, which is one of the
+// algorithms acceptedJWTAlg returns. Each algorithm is checked against its
+// own kind of material and nothing else.
+func (a *TokenAuthInterceptor) verifyJWTSignature(alg, signingInput string, signature []byte) bool {
+	switch alg {
+	case jwtAlgMLDSA87:
+		return jwtkey.VerifyMLDSA87(signingInput, signature, a.jwtMLDSAKeys)
+	case jwtAlgRS256:
+		return verifyRS256(signingInput, signature, a.jwtPublicKeys)
+	case jwtAlgHS512:
+		return len(a.jwtSecret) > 0 && subtle.ConstantTimeCompare(computeHS512(signingInput, a.jwtSecret), signature) == 1
+	case jwtAlgHS256:
+		return len(a.jwtSecret) > 0 && subtle.ConstantTimeCompare(computeHS256(signingInput, a.jwtSecret), signature) == 1
+	}
+	return false
+}
 
 // verifyRS256 checks an RSASSA-PKCS1-v1_5 SHA-256 signature over
 // "<header>.<payload>" against every trusted key.

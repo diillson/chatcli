@@ -37,8 +37,8 @@ func instanceAddress(inst *platformv1alpha1.Instance) string {
 //
 //  1. spec.server.token — the shared token;
 //  2. spec.server.security.operatorTokenRef — a credential issued for the
-//     operator (an external JWT for RS256 servers, or a dedicated token);
-//  3. spec.server.security.jwtSecretRef — the server's HS256 secret, from
+//     operator (an external JWT for servers that verify with public keys, or a dedicated token);
+//  3. spec.server.security.jwtSecretRef — the server's shared JWT secret, from
 //     which the operator mints its own short-lived tokens;
 //  4. spec.server.security.operatorClientCertSecretName — the operator's
 //     client certificate, its whole identity on an mTLS server.
@@ -107,6 +107,9 @@ func instanceConnectionOpts(ctx context.Context, c client.Client, inst *platform
 			return opts, err
 		}
 		minter, err := newJWTMinter([]byte(secret), sec.JWTIssuer, sec.JWTAudience)
+		if err == nil {
+			err = minter.useAlgorithm(sec.JWTAlgorithm)
+		}
 		if err != nil {
 			return opts, fmt.Errorf("instance %s: %w", inst.Name, err)
 		}
@@ -118,7 +121,7 @@ func instanceConnectionOpts(ctx context.Context, c client.Client, inst *platform
 		return opts, nil
 	}
 	if sec.JWTPublicKeyRef != nil && sec.JWTPublicKeyRef.Name != "" {
-		return opts, fmt.Errorf("instance %s verifies RS256 tokens (jwtPublicKeyRef) and the operator has no credential to present: set spec.server.security.operatorTokenRef or operatorClientCertSecretName", inst.Name)
+		return opts, fmt.Errorf("instance %s verifies tokens with public keys (jwtPublicKeyRef) and the operator has no credential to present: set spec.server.security.operatorTokenRef or operatorClientCertSecretName", inst.Name)
 	}
 	return opts, nil
 }
