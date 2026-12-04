@@ -64,6 +64,12 @@ func main() {
 		os.Exit(1)
 	}
 	pqtls.ConfigureDefaultTransport(pqMode)
+	// A strict mode has no plaintext listener: stop here, before anything
+	// starts, rather than serve the REST API in the clear.
+	if err := rest.PlaintextListenerError(pqMode); err != nil {
+		setupLog.Error(err, "post-quantum TLS mode requires TLS on the REST API")
+		os.Exit(1)
+	}
 	setupLog.Info("Post-quantum TLS policy", "mode", pqMode.String())
 
 	// GAP-05 fix (chaos test report 2026-05-23): log the effective ExecDiagnostic

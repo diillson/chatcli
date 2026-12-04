@@ -15,6 +15,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -115,4 +116,27 @@ func TestNewClient_PostQuantumPolicy(t *testing.T) {
 			t.Fatalf("%s completed a classical key exchange", mode)
 		}
 	}
+}
+
+// CHATCLI_ALLOW_INSECURE opts into plaintext; a strict post-quantum mode
+// forbids it. The stricter setting wins.
+func TestNewClient_StrictModeRefusesPlaintext(t *testing.T) {
+	t.Setenv("CHATCLI_ALLOW_INSECURE", "true")
+	for _, mode := range []string{"require", "cnsa", "require-all", "cnsa-all"} {
+		t.Setenv(pqtls.EnvMode, mode)
+		c, err := NewClient(context.Background(), Config{Address: "127.0.0.1:1"}, zap.NewNop())
+		if err == nil {
+			_ = c.Close()
+			t.Fatalf("%s: a plaintext client was built", mode)
+		}
+		if !strings.Contains(err.Error(), pqtls.EnvMode) || !strings.Contains(err.Error(), "CHATCLI_ALLOW_INSECURE") {
+			t.Fatalf("%s: the error must name both settings: %v", mode, err)
+		}
+	}
+	t.Setenv(pqtls.EnvMode, "prefer")
+	c, err := NewClient(context.Background(), Config{Address: "127.0.0.1:1"}, zap.NewNop())
+	if err != nil {
+		t.Fatalf("prefer keeps the plaintext opt-in: %v", err)
+	}
+	_ = c.Close()
 }

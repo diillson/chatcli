@@ -437,6 +437,8 @@ security:
   #               webhooks) refuse a classical key exchange too
   # With a strict mode, anything that terminates TLS in front of the server
   # (ingress, mesh sidecar, load balancer) must support those groups.
+  # A strict mode also requires tls.enabled: the server refuses to start as
+  # a plaintext listener.
   tlsPostQuantum: ""
 
   # Per-client rate limiting

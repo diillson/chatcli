@@ -6,7 +6,12 @@
   "cfg.sec.tls_pq.prefer": "prefer (hybrid ML-KEM when the peer supports it)",
   "cfg.sec.tls_pq.require": "require (ChatCLI links refuse a classical key exchange)",
   "cfg.sec.tls_pq.require-all": "require-all (every connection refuses a classical key exchange)",
+  "healthcheck.flag.show_tls": "print the negotiated TLS version, key exchange (and whether it is post-quantum) and cipher suite",
+  "healthcheck.pq_needs_tls": "this probe has no server certificate: pass -tls-cert",
+  "healthcheck.tls.negotiated": "TLS: %s, key exchange %s, cipher %s",
+  "healthcheck.tls.plaintext": "TLS: none (plaintext connection)",
   "pqtls.invalid_mode": "WARNING: CHATCLI_TLS_PQ=%q is not valid (use prefer, require, require-all, cnsa or cnsa-all). The strictest mode, %s, is in effect: connections without a post-quantum key exchange are refused.",
   "server.tls.pq_invalid": "Invalid post-quantum TLS mode (CHATCLI_TLS_PQ)",
-  "server.tls.pq_mode": "Post-quantum TLS policy"
+  "server.tls.pq_mode": "Post-quantum TLS policy",
+  "server.tls.pq_needs_tls": "The post-quantum TLS mode requires TLS: set the server certificate and key"
 }

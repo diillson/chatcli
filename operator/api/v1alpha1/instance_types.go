@@ -274,7 +274,9 @@ type ServerSecuritySpec struct {
 	// ML-KEM-1024 (SecP384r1MLKEM1024) on them; require-all and cnsa-all
 	// also refuse a classical key exchange on the server's outbound
 	// connections, such as to LLM providers. A TLS-terminating proxy in
-	// front of the server must support the groups a strict mode demands.
+	// front of the server must support the groups a strict mode demands,
+	// and the server itself must have TLS enabled: under a strict mode it
+	// refuses to start as a plaintext listener.
 	// +kubebuilder:validation:Enum=prefer;require;require-all;cnsa;cnsa-all
 	// +optional
 	TLSPostQuantum string `json:"tlsPostQuantum,omitempty"`

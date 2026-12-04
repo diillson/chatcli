@@ -195,6 +195,8 @@ security:
   #   require-all / cnsa-all
   #               as above, and outbound calls refuse a classical key
   #               exchange too
+  # A strict mode has no plaintext: the operator refuses to start unless
+  # the REST API has a certificate (security.apiTLS.*).
   # The policy of each server is set per Instance: spec.security.tlsPostQuantum.
   tlsPostQuantum: ""
   # Extra resource kinds remediation may touch (comma-separated), added to

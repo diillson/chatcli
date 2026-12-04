@@ -337,7 +337,7 @@ The default pod and container security contexts satisfy the `restricted` Pod Sec
 - **Log scrubbing before LLM submission** -- 18 built-in regex patterns redact secrets, tokens, passwords and PII from log data before it is sent for analysis; extend them with `security.logScrubPatterns`
 - **CORS deny-all default** -- cross-origin requests are rejected unless an origin is configured
 - **TLS 1.3 to every server** -- the operator always dials Instances over TLS 1.3, verifying against the Instance's `ca.crt` (or system CAs), and can present a client certificate for mTLS
-- **REST API over TLS 1.3** -- optional, with `security.apiTLS.*`
+- **REST API over TLS 1.3** -- optional, with `security.apiTLS.*`; required once `security.tlsPostQuantum` is a strict mode, under which the operator refuses to start with a plaintext REST API
 - **Post-quantum key exchange** -- every TLS connection of the operator negotiates a hybrid ML-KEM group (FIPS 203) when the other side supports one. `security.tlsPostQuantum` makes it mandatory: `require` refuses a classical key exchange with Instances and on the REST API, `cnsa` accepts only ML-KEM-1024 there, and `require-all` / `cnsa-all` extend the refusal to notification channels and Prometheus. Each server's own policy is `spec.server.security.tlsPostQuantum` on its Instance
 - **Optional NetworkPolicy** -- `networkPolicy.enabled` restricts ingress to the API, metrics and health ports and egress to DNS, HTTPS, the Kubernetes API and the Instances' gRPC port
 - **Audit trail** -- operator actions are recorded as `AuditEvent` resources

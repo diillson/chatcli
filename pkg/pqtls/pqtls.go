@@ -235,6 +235,17 @@ func Check(mode Mode, scope Scope, version uint16, group tls.CurveID) error {
 
 // Describe names the key exchange of a finished connection for a status
 // line or a log field, such as "SecP384r1MLKEM1024 (post-quantum hybrid)".
+// RefusePlaintext returns an error when mode forbids a connection without
+// TLS in scope, and nil otherwise. A strict mode demands a post-quantum
+// key exchange, and a plaintext connection has no key exchange at all, so
+// every place that would open or accept one asks here first.
+func RefusePlaintext(mode Mode, scope Scope) error {
+	if !Enforced(mode, scope) {
+		return nil
+	}
+	return fmt.Errorf("%s=%s requires TLS: a plaintext connection has no key exchange to protect", EnvMode, mode)
+}
+
 func Describe(state tls.ConnectionState) string {
 	if IsPostQuantum(state.CurveID) {
 		return state.CurveID.String() + " (post-quantum hybrid)"

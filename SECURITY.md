@@ -188,6 +188,8 @@ A recorded TLS session can be decrypted later if the key exchange that protected
 - The variable is read by the CLI, the server and the operator. In Kubernetes it is `security.tlsPostQuantum` in both charts and `spec.server.security.tlsPostQuantum` on an Instance.
 - One end is enough: a `cnsa` server and a client on the default negotiate ML-KEM-1024, and the reverse. Rolling a strict mode out does not need both ends changed at once.
 - A strict mode applies to whatever terminates TLS. An ingress, mesh sidecar or load balancer in front of the server must support the groups the mode demands, or connections through it are refused.
+- A strict mode has no plaintext between ChatCLI components: the server and the operator's REST API refuse to start without a certificate, a client refuses `CHATCLI_ALLOW_INSECURE=true`, and the health probe refuses to run without one.
+- `chatcli healthcheck -show-tls` prints the TLS version, the key exchange group and the cipher a server negotiated: the way to confirm the mode from outside.
 - A value that does not parse is an error at server and operator startup. In the CLI it is reported on screen and the strictest mode applies.
 - `/config security` shows the mode in effect.
 - What this does not change: certificates are still signed with classical algorithms, since the public CAs and the TLS ecosystem do not issue post-quantum certificates yet. That protects against impersonation today; the hybrid key exchange is what protects recorded traffic against decryption later. The TLS 1.3 record cipher is chosen by the Go TLS stack and cannot be pinned.

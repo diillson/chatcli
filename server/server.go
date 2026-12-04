@@ -178,6 +178,12 @@ func New(cfg Config, llmMgr manager.LLMManager, sessionStore SessionStore, logge
 		logger.Fatal(i18n.T("server.tls.pq_invalid"), zap.Error(err))
 	}
 	logger.Info(i18n.T("server.tls.pq_mode"), zap.String("mode", pqMode.String()))
+	// A strict mode demands a post-quantum key exchange from every client;
+	// a plaintext listener has no key exchange at all.
+	if err := plaintextListenerError(cfg, pqMode); err != nil {
+		fmt.Fprintf(os.Stderr, "FATAL: %v\n", err)
+		logger.Fatal(i18n.T("server.tls.pq_needs_tls"), zap.Error(err))
+	}
 
 	// TLS configuration
 	if cfg.TLSCertFile != "" && cfg.TLSKeyFile != "" {
@@ -472,4 +478,14 @@ func envIntOrDefault(key string, defaultVal int) int {
 		}
 	}
 	return defaultVal
+}
+
+// plaintextListenerError is the error of serving without TLS under a
+// post-quantum mode that forbids it, and nil when the listener has a
+// certificate or the mode allows plaintext.
+func plaintextListenerError(cfg Config, mode pqtls.Mode) error {
+	if cfg.TLSCertFile != "" && cfg.TLSKeyFile != "" {
+		return nil
+	}
+	return pqtls.RefusePlaintext(mode, pqtls.Internal)
 }

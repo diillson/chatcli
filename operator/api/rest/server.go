@@ -3024,3 +3024,17 @@ func (s *APIServer) handleGetRemediation(w http.ResponseWriter, r *http.Request,
 		Status: rp.Status,
 	})
 }
+
+// PlaintextListenerError is the error of serving the REST API without TLS
+// under a post-quantum mode that forbids plaintext between ChatCLI
+// components, and nil when the API has a certificate
+// (CHATCLI_AIOPS_TLS_CERT and CHATCLI_AIOPS_TLS_KEY) or the mode allows it.
+func PlaintextListenerError(mode pqtls.Mode) error {
+	if os.Getenv("CHATCLI_AIOPS_TLS_CERT") != "" && os.Getenv("CHATCLI_AIOPS_TLS_KEY") != "" {
+		return nil
+	}
+	if err := pqtls.RefusePlaintext(mode, pqtls.Internal); err != nil {
+		return fmt.Errorf("REST API: %w; set CHATCLI_AIOPS_TLS_CERT and CHATCLI_AIOPS_TLS_KEY", err)
+	}
+	return nil
+}

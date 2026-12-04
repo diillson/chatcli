@@ -218,6 +218,8 @@ security:
 
 A strict mode applies to whatever terminates TLS: an ingress, mesh sidecar or load balancer in front of the server must support the groups the mode demands. Clients need no change, since ChatCLI clients and the operator already offer every group; set `CHATCLI_TLS_PQ` on them too if they should refuse a server that does not.
 
+A strict mode (anything but `prefer`) also has no plaintext: the server refuses to start unless `tls.enabled` is set, a client refuses `CHATCLI_ALLOW_INSECURE=true`, and the health probe refuses to run without one. `chatcli healthcheck -show-tls` prints the TLS version, key exchange group and cipher a server negotiated, which is how to confirm the mode from outside.
+
 `tls.enabled: true` with neither `tls.existingSecret` nor both `tls.certFile` and `tls.keyFile` fails the render, instead of starting a listener that would silently serve plaintext.
 
 ### LLM providers

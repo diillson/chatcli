@@ -6,7 +6,12 @@
   "cfg.sec.tls_pq.prefer": "prefer (ML-KEM híbrido quando o outro lado suporta)",
   "cfg.sec.tls_pq.require": "require (links do ChatCLI recusam troca de chaves clássica)",
   "cfg.sec.tls_pq.require-all": "require-all (toda conexão recusa troca de chaves clássica)",
+  "healthcheck.flag.show_tls": "mostra a versão de TLS negociada, a troca de chaves (e se é pós-quântica) e a cifra",
+  "healthcheck.pq_needs_tls": "esta sonda não tem certificado do server: passe -tls-cert",
+  "healthcheck.tls.negotiated": "TLS: %s, troca de chaves %s, cifra %s",
+  "healthcheck.tls.plaintext": "TLS: nenhum (conexão em texto puro)",
   "pqtls.invalid_mode": "AVISO: CHATCLI_TLS_PQ=%q não é válido (use prefer, require, require-all, cnsa ou cnsa-all). O modo mais estrito, %s, está em vigor: conexões sem troca de chaves pós-quântica são recusadas.",
   "server.tls.pq_invalid": "Modo de TLS pós-quântico inválido (CHATCLI_TLS_PQ)",
-  "server.tls.pq_mode": "Política de TLS pós-quântico"
+  "server.tls.pq_mode": "Política de TLS pós-quântico",
+  "server.tls.pq_needs_tls": "O modo de TLS pós-quântico exige TLS: configure o certificado e a chave do server"
 }

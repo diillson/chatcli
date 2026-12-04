@@ -105,6 +105,11 @@ func NewClient(ctx context.Context, cfg Config, logger *zap.Logger) (*Client, er
 	} else {
 		// Security: Require explicit opt-in for insecure connections
 		if strings.EqualFold(os.Getenv("CHATCLI_ALLOW_INSECURE"), "true") {
+			// A strict post-quantum mode has no plaintext, whatever the
+			// opt-in says: the stricter of the two settings wins.
+			if err := pqtls.RefusePlaintext(pqtls.CurrentMode(), pqtls.Internal); err != nil {
+				return nil, fmt.Errorf("CHATCLI_ALLOW_INSECURE=true asks for a plaintext connection, but %w: connect with --tls or --ca-cert", err)
+			}
 			logger.Warn("SECURITY WARNING: TLS is disabled. Connection is unencrypted. Set CHATCLI_ALLOW_INSECURE=false for production.")
 			dialOpts = append(dialOpts, grpc.WithTransportCredentials(insecure.NewCredentials()))
 		} else {
