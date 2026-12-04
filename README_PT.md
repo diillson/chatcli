@@ -33,7 +33,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache-2.0"></a>
   <a href="https://artifacthub.io/packages/search?ts_query_web=chatcli"><img src="https://img.shields.io/endpoint?url=https://artifacthub.io/badge/repository/chatcli" alt="Artifact Hub"></a>
   <br>
-  <a href="SECURITY.md#verifying-what-you-install"><img src="https://img.shields.io/badge/releases-Ed25519%20signed-1f6feb" alt="Signed releases"></a>
+  <a href="SECURITY.md#verifying-what-you-install"><img src="https://img.shields.io/badge/releases-Ed25519%20%2B%20ML--DSA--87%20signed-1f6feb" alt="Signed releases"></a>
   <a href="SECURITY.md#verifying-what-you-install"><img src="https://img.shields.io/badge/images-cosign%20signed-4B32C3?logo=sigstore&logoColor=white" alt="Cosign-signed images"></a>
   <img src="https://img.shields.io/badge/SBOM-included-3fb950" alt="SBOM">
   <img src="https://img.shields.io/badge/scanned-Trivy%20%C2%B7%20CodeQL%20%C2%B7%20gosec-00C9A7" alt="Security scans">
@@ -234,7 +234,7 @@ O ChatCLI executa comandos e guarda credenciais, então segurança é o padrão,
 - **Integrações que falham fechado**: os canais de chat não sobem sem allowlist de remetentes; webhooks assinados são verificados com HMAC.
 - **Criptografia em repouso por padrão**: conversas, memória, contextos, anexos e credenciais são cifrados com AES-256-GCM sob chaves derivadas com HKDF-SHA512 (a suíte simétrica do CNSA 2.0, resistente a computação quântica), com a chave no keychain do sistema (macOS, Linux, Windows) ou, no Kubernetes, num Secret; o OAuth usa PKCE. Guarde uma chave de recuperação com `/config security recovery-key`: sem ela, um keychain perdido significa dados que não abrem mais. A única exceção em texto claro é o vault da memória (`~/.chatcli/vault`), que existe para ser aberto num editor; lá os campos sensíveis do perfil e segredos saem mascarados e `CHATCLI_MEMORY_VAULT=false` o desliga.
 - **Sem telemetria**: seus dados vão só para os providers e ferramentas que você configura; métricas só saem da máquina se você apontar o OTLP para o seu próprio coletor.
-- **Cadeia de suprimentos assinada**: checksums das releases assinados com Ed25519 e verificados pelo `chatcli update`, imagens assinadas com Cosign, SBOM, e Trivy, CodeQL, gosec e govulncheck em toda mudança.
+- **Cadeia de suprimentos assinada**: checksums das releases sob assinatura híbrida pós-quântica (Ed25519 + ML-DSA-87, as duas exigidas) verificados pelo `chatcli update`, imagens assinadas com Cosign, SBOM, e Trivy, CodeQL, gosec e govulncheck em toda mudança.
 
 Reporte vulnerabilidades de forma privada: veja o [SECURITY.md](SECURITY.md). [O que acontece com seus dados →](SECURITY.md#your-data) · [Visão geral de segurança →](https://chatcli.edilsonfreitas.com/pt/security/overview)
 

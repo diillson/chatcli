@@ -7,9 +7,7 @@ package update
 
 import (
 	"context"
-	"crypto/ed25519"
-	"crypto/rand"
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
@@ -21,6 +19,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/diillson/chatcli/pkg/pqsign"
 )
 
 func TestAssetNameFor(t *testing.T) {
@@ -45,17 +45,26 @@ func TestAssetNameFor(t *testing.T) {
 }
 
 func TestParseChecksums(t *testing.T) {
-	content := "abc123  chatcli-linux-amd64\nDEF456  *chatcli-darwin-arm64\n\nlinha invalida\n"
+	linux, darwin := sha512Hex("linux"), sha512Hex("darwin")
+	content := linux + "  chatcli-linux-amd64\n" + strings.ToUpper(darwin) + "  *chatcli-darwin-arm64\n\nlinha invalida\n" +
+		sha512Hex("short")[:64] + "  chatcli-short\nnot-hex  chatcli-junk\n"
 
-	if got, err := parseChecksums(content, "chatcli-linux-amd64"); err != nil || got != "abc123" {
+	if got, err := parseChecksums(content, "chatcli-linux-amd64"); err != nil || got != linux {
 		t.Fatalf("parse simples: got %q, %v", got, err)
 	}
-	// Modo binário do sha256sum prefixa o nome com "*"; o hash normaliza para minúsculas.
-	if got, err := parseChecksums(content, "chatcli-darwin-arm64"); err != nil || got != "def456" {
+	// Modo binário do sha512sum prefixa o nome com "*"; o hash normaliza para minúsculas.
+	if got, err := parseChecksums(content, "chatcli-darwin-arm64"); err != nil || got != darwin {
 		t.Fatalf("parse com asterisco: got %q, %v", got, err)
 	}
 	if _, err := parseChecksums(content, "chatcli-windows-amd64.exe"); err == nil {
-		t.Fatal("asset ausente do checksums.txt deve ser erro")
+		t.Fatal("asset ausente do manifesto deve ser erro")
+	}
+	// Um digest de 256 bits (o formato do checksums.txt antigo) ou um valor
+	// que não é hexadecimal nunca é aceito no lugar de um SHA-512.
+	for _, asset := range []string{"chatcli-short", "chatcli-junk"} {
+		if _, err := parseChecksums(content, asset); err == nil {
+			t.Fatalf("%s: um digest que não é SHA-512 deve ser erro", asset)
+		}
 	}
 }
 
@@ -66,25 +75,51 @@ func TestParseChecksums(t *testing.T) {
 func newReleaseServer(t *testing.T, tag, checksums string, assets map[string]string) {
 	t.Helper()
 	_, priv := installTestReleaseKey(t)
-	sig := base64.StdEncoding.EncodeToString(ed25519.Sign(priv, []byte(checksums)))
+	sig := signManifest(t, priv, checksums)
 	serveRelease(t, tag, checksums, &sig, assets)
 }
 
-// installTestReleaseKey gera um par Ed25519 e o instala como a lista de
+// installTestReleaseKey gera uma chave híbrida e a instala como a lista de
 // chaves de release embutidas durante o teste.
-func installTestReleaseKey(t *testing.T) (ed25519.PublicKey, ed25519.PrivateKey) {
+func installTestReleaseKey(t *testing.T) (pqsign.PublicKey, pqsign.PrivateKey) {
 	t.Helper()
-	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	priv, err := pqsign.GenerateKey()
 	if err != nil {
 		t.Fatal(err)
 	}
-	orig := releaseSigningPublicKeys
-	releaseSigningPublicKeys = []string{base64.StdEncoding.EncodeToString(pub)}
-	t.Cleanup(func() { releaseSigningPublicKeys = orig })
-	return pub, priv
+	installReleaseKeys(t, priv.Public())
+	return priv.Public(), priv
 }
 
-// serveRelease publica checksums.txt, checksums.txt.sig (nil = 404) e os
+// installReleaseKeys troca a lista de chaves de release embutidas.
+func installReleaseKeys(t *testing.T, keys ...pqsign.PublicKey) {
+	t.Helper()
+	orig := releaseSigningKeys
+	releaseSigningKeys = nil
+	for _, k := range keys {
+		releaseSigningKeys = append(releaseSigningKeys, encodeReleaseKey(k))
+	}
+	t.Cleanup(func() { releaseSigningKeys = orig })
+}
+
+func encodeReleaseKey(k pqsign.PublicKey) releaseKey {
+	return releaseKey{
+		Ed25519: base64.StdEncoding.EncodeToString(k.Ed25519),
+		MLDSA87: base64.StdEncoding.EncodeToString(k.MLDSA.Bytes()),
+	}
+}
+
+// signManifest devolve o bloco de assinatura híbrida do manifesto.
+func signManifest(t *testing.T, priv pqsign.PrivateKey, checksums string) string {
+	t.Helper()
+	sig, err := pqsign.Sign(priv, ReleaseChecksumsPurpose, []byte(checksums))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(sig.Marshal())
+}
+
+// serveRelease publica o manifesto, a sua assinatura (nil = 404) e os
 // assets sob /<tag>/, contando os downloads de asset em hits.
 func serveRelease(t *testing.T, tag, checksums string, sig *string, assets map[string]string) *int {
 	t.Helper()
@@ -98,14 +133,14 @@ func serveRelease(t *testing.T, tag, checksums string, sig *string, assets map[s
 		}
 		name := strings.TrimPrefix(r.URL.Path, prefix)
 		switch name {
-		case "checksums.txt":
+		case checksumsAsset:
 			if checksums == "" {
 				http.NotFound(w, r)
 				return
 			}
 			fmt.Fprint(w, checksums)
 			return
-		case "checksums.txt.sig":
+		case checksumsSigAsset:
 			if sig == nil {
 				http.NotFound(w, r)
 				return
@@ -131,8 +166,8 @@ func serveRelease(t *testing.T, tag, checksums string, sig *string, assets map[s
 	return hits
 }
 
-func sha256Hex(s string) string {
-	sum := sha256.Sum256([]byte(s))
+func sha512Hex(s string) string {
+	sum := sha512.Sum512([]byte(s))
 	return hex.EncodeToString(sum[:])
 }
 
@@ -144,7 +179,7 @@ func TestSelfReplaceEndToEnd(t *testing.T) {
 
 	const newBinary = "novo binario v2"
 	newReleaseServer(t, "v2.0.0",
-		fmt.Sprintf("%s  %s\n", sha256Hex(newBinary), asset),
+		fmt.Sprintf("%s  %s\n", sha512Hex(newBinary), asset),
 		map[string]string{asset: newBinary})
 
 	dir := t.TempDir()
@@ -179,7 +214,7 @@ func TestSelfReplaceRejectsChecksumMismatch(t *testing.T) {
 	}
 
 	newReleaseServer(t, "v2.0.0",
-		fmt.Sprintf("%s  %s\n", sha256Hex("conteudo esperado"), asset),
+		fmt.Sprintf("%s  %s\n", sha512Hex("conteudo esperado"), asset),
 		map[string]string{asset: "conteudo adulterado"})
 
 	dir := t.TempDir()

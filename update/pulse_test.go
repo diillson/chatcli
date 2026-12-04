@@ -53,7 +53,7 @@ func TestSelfUpdateDownloadsShowAsConnections(t *testing.T) {
 	}
 	collect := connEnds(t)
 	const newBinary = "new binary v2 with some length to it"
-	newReleaseServer(t, "v2.0.0", fmt.Sprintf("%s  %s\n", sha256Hex(newBinary), asset), map[string]string{asset: newBinary})
+	newReleaseServer(t, "v2.0.0", fmt.Sprintf("%s  %s\n", sha512Hex(newBinary), asset), map[string]string{asset: newBinary})
 	target := filepath.Join(t.TempDir(), "chatcli")
 	if err := os.WriteFile(target, []byte("old binary v1"), 0o755); err != nil { // #nosec G306 -- test binary
 		t.Fatal(err)

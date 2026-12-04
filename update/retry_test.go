@@ -7,8 +7,6 @@ package update
 
 import (
 	"context"
-	"crypto/ed25519"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"net/http"
@@ -191,9 +189,9 @@ func TestRetryStopsWhenTheContextEndsDuringThePause(t *testing.T) {
 func flakyRelease(t *testing.T, tag, asset, binary string, fails map[string]int, cut bool) map[string]int {
 	t.Helper()
 	_, priv := installTestReleaseKey(t)
-	checksums := fmt.Sprintf("%s  %s\n", sha256Hex(binary), asset)
-	sig := base64.StdEncoding.EncodeToString(ed25519.Sign(priv, []byte(checksums)))
-	files := map[string]string{"checksums.txt": checksums, "checksums.txt.sig": sig, asset: binary}
+	checksums := fmt.Sprintf("%s  %s\n", sha512Hex(binary), asset)
+	sig := signManifest(t, priv, checksums)
+	files := map[string]string{checksumsAsset: checksums, checksumsSigAsset: sig, asset: binary}
 
 	var mu sync.Mutex
 	hits := map[string]int{}
@@ -244,7 +242,7 @@ func TestSelfReplaceRetriesEveryNetworkStep(t *testing.T) {
 		t.Skipf("no release asset for this platform: %v", err)
 	}
 	const binary = "new binary v2 with enough bytes to cut in half"
-	hits := flakyRelease(t, "v2.0.0", asset, binary, map[string]int{"checksums.txt": 2, "checksums.txt.sig": 1, asset: 2}, false)
+	hits := flakyRelease(t, "v2.0.0", asset, binary, map[string]int{checksumsAsset: 2, checksumsSigAsset: 1, asset: 2}, false)
 
 	target := filepath.Join(t.TempDir(), "chatcli")
 	if err := os.WriteFile(target, []byte("old"), 0o755); err != nil { // #nosec G306 -- test binary
@@ -410,8 +408,8 @@ func TestSelfReplaceRetriesAnIntermittent403(t *testing.T) {
 	}
 	const binary = "binary behind a proxy that blocks now and then"
 	_, priv := installTestReleaseKey(t)
-	checksums := fmt.Sprintf("%s  %s\n", sha256Hex(binary), asset)
-	sig := base64.StdEncoding.EncodeToString(ed25519.Sign(priv, []byte(checksums)))
+	checksums := fmt.Sprintf("%s  %s\n", sha512Hex(binary), asset)
+	sig := signManifest(t, priv, checksums)
 	var mu sync.Mutex
 	hits := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -429,9 +427,9 @@ func TestSelfReplaceRetriesAnIntermittent403(t *testing.T) {
 			return
 		}
 		switch name {
-		case "checksums.txt":
+		case checksumsAsset:
 			_, _ = fmt.Fprint(w, checksums)
-		case "checksums.txt.sig":
+		case checksumsSigAsset:
 			_, _ = fmt.Fprint(w, sig)
 		default:
 			http.NotFound(w, r)

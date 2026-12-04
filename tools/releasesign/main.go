@@ -4,9 +4,34 @@
  * License: Apache-2.0
  */
 
-// Command releasesign signs and verifies release artifacts with Ed25519.
-// It is a build-time tool for the release workflow, not part of the chatcli
-// binary. The contract the self-updater relies on (update/release_keys.go):
+// Command releasesign signs and verifies release artifacts. It is a
+// build-time tool for the release workflow, not part of the chatcli binary.
+//
+// A release carries two manifests, each with its signature:
+//
+//   - checksums-sha512.txt and checksums-sha512.txt.sig: SHA-512 digests
+//     under a hybrid signature, Ed25519 and ML-DSA-87 (pkg/pqsign). This
+//     is what the self-updater verifies (update/release_keys.go).
+//   - checksums.txt and checksums.txt.sig: SHA-256 digests under Ed25519
+//     alone, kept so that binaries released before the hybrid signature
+//     can still update.
+//
+// Hybrid commands:
+//
+//	releasesign keygen-mldsa
+//	    prints a new ML-DSA-87 seed (standard base64 of 32 bytes) to stdout
+//	    and the public key (standard base64 of 2592 bytes) to stderr, so
+//	    the seed can be piped into
+//	    `gh secret set CHATCLI_RELEASE_SIGNING_KEY_MLDSA87` unseen.
+//	releasesign sign-hybrid <file>
+//	    reads both seeds (CHATCLI_RELEASE_SIGNING_KEY and
+//	    CHATCLI_RELEASE_SIGNING_KEY_MLDSA87) and writes <file>.sig, the
+//	    hybrid signature block over <file>.
+//	releasesign verify-embedded <file> <sig>
+//	    exits 0 only when <sig> verifies over <file> under a release key
+//	    embedded in this source tree: the check the self-updater runs.
+//
+// Ed25519-only commands (the earlier format):
 //
 //	releasesign keygen
 //	    prints a new seed (standard base64 of 32 bytes) to stdout and the
@@ -30,10 +55,16 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/diillson/chatcli/pkg/pqsign"
+	"github.com/diillson/chatcli/update"
 )
 
-// seedEnv names the secret holding the signing seed.
+// seedEnv names the secret holding the Ed25519 signing seed.
 const seedEnv = "CHATCLI_RELEASE_SIGNING_KEY"
+
+// mldsaSeedEnv names the secret holding the ML-DSA-87 signing seed.
+const mldsaSeedEnv = "CHATCLI_RELEASE_SIGNING_KEY_MLDSA87"
 
 // maxSignedFile bounds what sign/verify read; checksums.txt is a few hundred
 // bytes, so anything near this is not a release manifest.
@@ -71,6 +102,27 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 		if err == nil {
 			_, _ = fmt.Fprintln(stdout, "signature OK")
 		}
+	case "keygen-mldsa":
+		if len(args) != 1 {
+			usage(stderr)
+			return 2
+		}
+		err = keygenMLDSA(stdout, stderr)
+	case "sign-hybrid":
+		if len(args) != 2 {
+			usage(stderr)
+			return 2
+		}
+		err = signHybrid(args[1], getenv(seedEnv), getenv(mldsaSeedEnv))
+	case "verify-embedded":
+		if len(args) != 3 {
+			usage(stderr)
+			return 2
+		}
+		err = verifyEmbedded(args[1], args[2])
+		if err == nil {
+			_, _ = fmt.Fprintln(stdout, "hybrid signature OK ("+pqsign.Scheme+")")
+		}
 	default:
 		usage(stderr)
 		return 2
@@ -84,7 +136,10 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 
 func usage(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "usage:\n"+
-		"  releasesign keygen                          seed to stdout, public key to stderr\n"+
+		"  releasesign keygen-mldsa                    ML-DSA-87 seed to stdout, public key to stderr\n"+
+		"  releasesign sign-hybrid <file>              writes <file>.sig using $"+seedEnv+" and $"+mldsaSeedEnv+"\n"+
+		"  releasesign verify-embedded <file> <sig>    verifies against the release keys in update/release_keys.go\n"+
+		"  releasesign keygen                          Ed25519 seed to stdout, public key to stderr\n"+
 		"  releasesign sign <file>                     writes <file>.sig using $"+seedEnv+"\n"+
 		"  releasesign verify <file> <sig> <pubkey-b64>")
 }
@@ -171,4 +226,77 @@ func verify(path, sigPath, pubEncoded string) error {
 		return errors.New("signature does not verify")
 	}
 	return nil
+}
+
+// keygenMLDSA prints a new ML-DSA-87 seed to stdout and its public key to
+// stderr.
+func keygenMLDSA(stdout, stderr io.Writer) error {
+	edSeed := make([]byte, ed25519.SeedSize)
+	seed := make([]byte, pqsign.MLDSASeedSize)
+	if _, err := rand.Read(seed); err != nil {
+		return fmt.Errorf("generating seed: %w", err)
+	}
+	// Only the ML-DSA half is generated here; the Ed25519 seed is a
+	// throwaway that lets the key be built and its public half read.
+	key, err := pqsign.NewPrivateKey(edSeed, seed)
+	if err != nil {
+		return err
+	}
+	if _, err := fmt.Fprintln(stdout, base64.StdEncoding.EncodeToString(seed)); err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(stderr, base64.StdEncoding.EncodeToString(key.Public().MLDSA.Bytes()))
+	return err
+}
+
+// decodeSeed reads a secret that must be the standard base64 of size bytes.
+func decodeSeed(env, encoded string, size int) ([]byte, error) {
+	encoded = strings.TrimSpace(encoded)
+	if encoded == "" {
+		return nil, fmt.Errorf("%s is not set", env)
+	}
+	seed, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil || len(seed) != size {
+		return nil, fmt.Errorf("%s must be the standard base64 of a %d-byte seed", env, size)
+	}
+	return seed, nil
+}
+
+// signHybrid writes <path>.sig, the hybrid signature block over the file.
+func signHybrid(path, encodedSeed, encodedMLDSASeed string) error {
+	edSeed, err := decodeSeed(seedEnv, encodedSeed, ed25519.SeedSize)
+	if err != nil {
+		return err
+	}
+	mlSeed, err := decodeSeed(mldsaSeedEnv, encodedMLDSASeed, pqsign.MLDSASeedSize)
+	if err != nil {
+		return err
+	}
+	key, err := pqsign.NewPrivateKey(edSeed, mlSeed)
+	if err != nil {
+		return err
+	}
+	data, err := readBounded(path)
+	if err != nil {
+		return err
+	}
+	sig, err := pqsign.Sign(key, update.ReleaseChecksumsPurpose, data)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path+".sig", sig.Marshal(), 0o644) // #nosec G306 -- public release asset
+}
+
+// verifyEmbedded runs the self-updater's own check: the signature must
+// verify under a release key this source tree embeds.
+func verifyEmbedded(path, sigPath string) error {
+	data, err := readBounded(path)
+	if err != nil {
+		return err
+	}
+	sigFile, err := readBounded(sigPath)
+	if err != nil {
+		return err
+	}
+	return update.VerifyReleaseChecksums(data, sigFile)
 }
