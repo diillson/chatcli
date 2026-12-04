@@ -153,7 +153,7 @@ ChatCLI applies defense in depth across its components. The [security overview](
 - Unattended surfaces turn `ask` into a refusal rather than an approval.
 
 **Server**
-- Bearer tokens or JWT (HS256/RS256) with roles, compared in constant time.
+- Bearer tokens or JWT with roles, compared in constant time. JWT algorithms: ML-DSA-87 (post-quantum, FIPS 204) and RS256 with public keys, HS512 and HS256 with a shared secret. The configured material decides what is accepted, never the token. `chatcli jwt keygen` and `chatcli jwt sign` create an ML-DSA-87 key pair and issue tokens with it.
 - TLS 1.3 minimum, with a hybrid post-quantum key exchange (ML-KEM, FIPS 203) whenever the client offers one. `CHATCLI_TLS_PQ` makes it mandatory: see [Post-quantum TLS](#post-quantum-tls).
 - Per-client rate limiting, request validation and audit logging.
 - SSRF protection on outbound fetches.

@@ -7,6 +7,7 @@ package server
 
 import (
 	"context"
+	"crypto/mldsa"
 	"crypto/rsa"
 	"crypto/subtle"
 	"net"
@@ -33,11 +34,13 @@ type TokenAuthInterceptor struct {
 	// JWT configuration (optional, loaded from env)
 	jwtSecret []byte // from CHATCLI_JWT_SECRET (HS256)
 
-	// RS256 configuration. jwtAlg names the single algorithm this server
-	// accepts; a token declaring anything else is refused before its
-	// signature is computed.
-	jwtPublicKeys []*rsa.PublicKey // from CHATCLI_JWT_PUBLIC_KEY, or a PEM CHATCLI_JWT_SECRET
+	// Public-key configuration. jwtAlg names the strongest algorithm the
+	// loaded material verifies and jwtAlgs every one of them; a token
+	// declaring anything else is refused before its signature is computed.
+	jwtPublicKeys []*rsa.PublicKey   // RS256, from CHATCLI_JWT_PUBLIC_KEY or a PEM CHATCLI_JWT_SECRET
+	jwtMLDSAKeys  []*mldsa.PublicKey // ML-DSA-87, from the same material
 	jwtAlg        string
+	jwtAlgs       []string
 
 	// jwtLoadErr records JWT material that was configured but could not
 	// be loaded. When JWT was the only credential, the server refuses to
@@ -199,25 +202,27 @@ func (a *TokenAuthInterceptor) authorize(ctx context.Context, method string) (co
 const jwtClockSkew = 30 // seconds
 
 // validateJWT parses and validates a JWT token, extracting user identity.
-// Validates: signature (HS256), expiry (with clock skew), audience, and issuer.
+// Validates: signature (ML-DSA-87, RS256, HS512 or HS256, by what the server
+// is configured with), expiry (with clock skew), audience, and issuer.
 func (a *TokenAuthInterceptor) validateJWT(tokenStr string) (*UserInfo, error) {
 	parts := strings.Split(tokenStr, ".")
 	if len(parts) != 3 {
 		return nil, status.Errorf(codes.Unauthenticated, "invalid token format")
 	}
 
-	// The token's declared algorithm must be the one this server is
-	// configured for. Reading it to *select* the verification path is the
-	// algorithm-confusion forgery: a server trusting an RSA public key
-	// would then also accept an HS256 token signed with that public key as
-	// the shared secret.
-	alg, err := jwtHeaderAlg(parts[0])
+	// The token's declared algorithm must be one the configured material
+	// is for. Letting it *select* a verification path the material was not
+	// loaded for is the algorithm-confusion forgery: a server trusting an
+	// RSA public key would then also accept an HS256 token signed with
+	// that public key as the shared secret.
+	declared, err := jwtHeaderAlg(parts[0])
 	if err != nil {
 		return nil, status.Errorf(codes.Unauthenticated, "authentication failed")
 	}
-	if !strings.EqualFold(alg, a.jwtAlg) {
+	alg := a.acceptedJWTAlg(declared)
+	if alg == "" {
 		a.logger.Warn("JWT rejected: algorithm mismatch",
-			zap.String("token_alg", alg), zap.String("configured_alg", a.jwtAlg))
+			zap.String("token_alg", declared), zap.Strings("configured_algs", a.jwtAlgs))
 		return nil, status.Errorf(codes.Unauthenticated, "authentication failed")
 	}
 
@@ -231,16 +236,8 @@ func (a *TokenAuthInterceptor) validateJWT(tokenStr string) (*UserInfo, error) {
 	}
 
 	signingInput := parts[0] + "." + parts[1]
-	switch a.jwtAlg {
-	case jwtAlgRS256:
-		if !verifyRS256(signingInput, actualSig, a.jwtPublicKeys) {
-			return nil, status.Errorf(codes.Unauthenticated, "authentication failed")
-		}
-	default:
-		expectedSig := computeHS256(signingInput, a.jwtSecret)
-		if subtle.ConstantTimeCompare(expectedSig, actualSig) != 1 {
-			return nil, status.Errorf(codes.Unauthenticated, "authentication failed")
-		}
+	if !a.verifyJWTSignature(alg, signingInput, actualSig) {
+		return nil, status.Errorf(codes.Unauthenticated, "authentication failed")
 	}
 
 	// Decode payload

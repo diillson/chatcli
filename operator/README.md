@@ -177,15 +177,16 @@ spec:
       rateLimitRps: 20
       rateLimitBurst: 50
       bindAddress: "0.0.0.0"
-      jwtSecretRef:                 # HS256: the operator mints its own tokens from it
+      jwtSecretRef:                 # shared secret (HS512/HS256): the operator mints its own tokens from it
         name: chatcli-jwt
         key: secret
-      # jwtPublicKeyRef:            # RS256 instead: PEM public key the server verifies with
+      # jwtAlgorithm: HS512         # what the operator mints from jwtSecretRef: HS256 (default) or HS512
+      # jwtPublicKeyRef:            # public keys instead (PEM): RSA for RS256, ML-DSA-87 for post-quantum tokens
       #   name: chatcli-jwt
       #   key: public.pem
       # jwtIssuer: "my-idp"         # required iss / aud claims, when your issuer sets them
       # jwtAudience: "chatcli"
-      # operatorTokenRef:           # credential the operator presents (needed with RS256)
+      # operatorTokenRef:           # credential the operator presents (needed with jwtPublicKeyRef)
       #   name: chatcli-operator-jwt
       #   key: token
       # mtlsRole: user              # role for callers identified by client certificate alone
@@ -319,8 +320,8 @@ Three ways to satisfy it:
 | Option | Field | When |
 |---|---|---|
 | Shared token | `spec.server.token` | one credential for every caller |
-| Per-user JWTs (HS256) | `spec.server.security.jwtSecretRef` | callers carry their own identity and role; tokens must carry an `exp` claim |
-| Per-user JWTs (RS256) | `spec.server.security.jwtPublicKeyRef` | tokens are issued by an external identity provider; `jwtIssuer` / `jwtAudience` pin the claims the server requires |
+| Per-user JWTs (HS512 / HS256) | `spec.server.security.jwtSecretRef` | callers carry their own identity and role; tokens must carry an `exp` claim. The server accepts both algorithms under the same secret |
+| Per-user JWTs (ML-DSA-87 / RS256) | `spec.server.security.jwtPublicKeyRef` | tokens are verified with public keys: RSA keys for RS256, ML-DSA-87 keys for the post-quantum signature (`chatcli jwt keygen` creates a pair and `chatcli jwt sign` issues tokens), or both in one value during a migration. Typically issued by an external identity provider; `jwtIssuer` / `jwtAudience` pin the claims the server requires |
 | Mutual TLS | `spec.server.tls.clientCASecretName` | every connection must present a certificate signed by that CA; the server names the caller after it with the role in `spec.server.security.mtlsRole` (default `user`) |
 | No credential | `spec.server.security.bindAddress: "127.0.0.1"` | the server is only reached from inside its own pod |
 
@@ -337,8 +338,8 @@ order and reports the choice on the Instance:
 | Precedence | Field | What the operator sends |
 |---|---|---|
 | 1 | `spec.server.token` | the shared token, as before |
-| 2 | `spec.server.security.operatorTokenRef` | the referenced value verbatim: a JWT issued for `chatcli-operator` by your identity provider (RS256 servers), or a dedicated shared token |
-| 3 | `spec.server.security.jwtSecretRef` | short-lived HS256 tokens it mints itself (`sub: chatcli-operator`, `role: operator`, one hour, renewed at 45 minutes), stamped with `jwtIssuer` / `jwtAudience` when set |
+| 2 | `spec.server.security.operatorTokenRef` | the referenced value verbatim: a JWT issued for `chatcli-operator` by your identity provider or with `chatcli jwt sign` (servers configured with `jwtPublicKeyRef`), or a dedicated shared token |
+| 3 | `spec.server.security.jwtSecretRef` | short-lived HS256 tokens (HS512 with `jwtAlgorithm: HS512`) it mints itself (`sub: chatcli-operator`, `role: operator`, one hour, renewed at 45 minutes), stamped with `jwtIssuer` / `jwtAudience` when set |
 | 4 | `spec.server.security.operatorClientCertSecretName` | its client certificate (`tls.crt` / `tls.key`), presented on every connection; with `clientCASecretName` on the server and no bearer credential the certificate is the whole identity |
 
 ```bash
@@ -346,7 +347,7 @@ kubectl get instance my-instance -o jsonpath='{.status.conditions[?(@.type=="Ope
 ```
 
 `OperatorCredentialConfigured=False` means the server is secured in a way
-the operator cannot satisfy (an RS256 public key or a client CA with no
+the operator cannot satisfy (a JWT public key or a client CA with no
 operator credential, or a credential passed only through `extraEnv`): the
 Instance still provisions, but `AnalyzeIssue` and `AgenticStep` will be
 refused until one of the fields above is set. The minted token carries the

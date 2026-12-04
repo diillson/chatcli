@@ -107,6 +107,9 @@ func instanceConnectionOpts(ctx context.Context, c client.Client, inst *platform
 			return opts, err
 		}
 		minter, err := newJWTMinter([]byte(secret), sec.JWTIssuer, sec.JWTAudience)
+		if err == nil {
+			err = minter.useAlgorithm(sec.JWTAlgorithm)
+		}
 		if err != nil {
 			return opts, fmt.Errorf("instance %s: %w", inst.Name, err)
 		}

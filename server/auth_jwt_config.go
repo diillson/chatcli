@@ -18,27 +18,29 @@ import (
 //
 // Two variables feed it, and the precedence is deliberate:
 //
-//   - CHATCLI_JWT_PUBLIC_KEY names an RSA public key (path or inline PEM)
-//     and selects RS256 unambiguously. This is the variable to reach for.
-//   - CHATCLI_JWT_SECRET is the HS256 shared secret, and — for the
-//     deployments that were told a key path belongs there — also selects
-//     RS256 when its value resolves to PEM key material.
+//   - CHATCLI_JWT_PUBLIC_KEY names public keys (path or inline PEM): RSA
+//     keys verify RS256, ML-DSA-87 keys verify ML-DSA-87, the post-quantum
+//     signature. This is the variable to reach for.
+//   - CHATCLI_JWT_SECRET is the shared secret of HS512 and HS256, and, for
+//     the deployments that were told a key path belongs there, is read as
+//     public keys when its value resolves to PEM key material.
 //
-// Exactly one algorithm ends up configured. A server never accepts both,
-// because a verifier that accepts either is a verifier an attacker gets to
-// choose for.
+// The material decides what is accepted, never the token: public keys do
+// not verify HMAC tokens, a shared secret does not verify signatures, and
+// each key verifies only its own algorithm. One file may hold RSA and
+// ML-DSA-87 keys for the time a deployment moves from one issuer to the
+// other; a shared secret is accepted under both hash functions.
 func (a *TokenAuthInterceptor) configureJWT(logger *zap.Logger) {
 	if pub := strings.TrimSpace(os.Getenv("CHATCLI_JWT_PUBLIC_KEY")); pub != "" {
-		keys, err := jwtkey.LoadRSAPublicKeys(pub)
+		keys, err := jwtkey.LoadPublicKeys(pub)
 		if err != nil {
-			logger.Error("CHATCLI_JWT_PUBLIC_KEY is set but no RSA public key could be loaded; "+
+			logger.Error("CHATCLI_JWT_PUBLIC_KEY is set but no public key could be loaded; "+
 				"the server will not start until it is fixed", zap.Error(err))
-			a.jwtLoadErr = fmt.Errorf("CHATCLI_JWT_PUBLIC_KEY is set but no RSA public key could be loaded: %w", err)
+			a.jwtLoadErr = fmt.Errorf("CHATCLI_JWT_PUBLIC_KEY is set but no RSA or ML-DSA-87 public key could be loaded: %w", err)
 			return
 		}
-		a.jwtPublicKeys = keys
-		a.jwtAlg = jwtAlgRS256
-		logger.Info("JWT authentication enabled (RS256)", zap.Int("trusted_keys", len(keys)))
+		a.usePublicKeys(keys)
+		logger.Info("JWT authentication enabled ("+strings.Join(a.jwtAlgs, ", ")+")", zap.Int("trusted_keys", keys.Len()))
 		return
 	}
 
@@ -48,30 +50,38 @@ func (a *TokenAuthInterceptor) configureJWT(logger *zap.Logger) {
 	}
 
 	if jwtkey.LooksLikeKeyMaterial(secret) {
-		keys, err := jwtkey.LoadRSAPublicKeys(secret)
+		keys, err := jwtkey.LoadPublicKeys(secret)
 		if err != nil {
-			logger.Error("CHATCLI_JWT_SECRET looks like RSA key material but could not be loaded; "+
-				"the server will not start until it is fixed. Set CHATCLI_JWT_PUBLIC_KEY for RS256, or a "+
-				"plain shared secret for HS256", zap.Error(err))
-			a.jwtLoadErr = fmt.Errorf("CHATCLI_JWT_SECRET looks like RSA key material but could not be loaded "+
-				"(set CHATCLI_JWT_PUBLIC_KEY for RS256, or a plain shared secret for HS256): %w", err)
+			logger.Error("CHATCLI_JWT_SECRET looks like public key material but could not be loaded; "+
+				"the server will not start until it is fixed. Set CHATCLI_JWT_PUBLIC_KEY for RS256 or ML-DSA-87, "+
+				"or a plain shared secret for HS512/HS256", zap.Error(err))
+			a.jwtLoadErr = fmt.Errorf("CHATCLI_JWT_SECRET looks like public key material but could not be loaded "+
+				"(set CHATCLI_JWT_PUBLIC_KEY for RS256 or ML-DSA-87, or a plain shared secret for HS512/HS256): %w", err)
 			return
 		}
-		a.jwtPublicKeys = keys
-		a.jwtAlg = jwtAlgRS256
-		logger.Info("JWT authentication enabled (RS256 via CHATCLI_JWT_SECRET key material)",
-			zap.Int("trusted_keys", len(keys)))
+		a.usePublicKeys(keys)
+		logger.Info("JWT authentication enabled ("+strings.Join(a.jwtAlgs, ", ")+" via CHATCLI_JWT_SECRET key material)",
+			zap.Int("trusted_keys", keys.Len()))
 		return
 	}
 
 	a.jwtSecret = []byte(secret)
 	a.jwtAlg = jwtAlgHS256
-	logger.Info("JWT authentication enabled (HS256)")
+	a.jwtAlgs = []string{jwtAlgHS512, jwtAlgHS256}
+	logger.Info("JWT authentication enabled (HS512, HS256)")
+}
+
+// usePublicKeys installs loaded public keys as the verification material.
+func (a *TokenAuthInterceptor) usePublicKeys(keys jwtkey.PublicKeys) {
+	a.jwtPublicKeys = keys.RSA
+	a.jwtMLDSAKeys = keys.MLDSA
+	a.jwtAlgs = keys.Algorithms()
+	a.jwtAlg = a.jwtAlgs[0]
 }
 
 // jwtConfigured reports whether any JWT verification material is loaded.
 func (a *TokenAuthInterceptor) jwtConfigured() bool {
-	return len(a.jwtSecret) > 0 || len(a.jwtPublicKeys) > 0
+	return len(a.jwtSecret) > 0 || len(a.jwtPublicKeys) > 0 || len(a.jwtMLDSAKeys) > 0
 }
 
 // jwtConfigError returns the load failure of configured JWT material when

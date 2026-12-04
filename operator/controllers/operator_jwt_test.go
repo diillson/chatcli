@@ -259,3 +259,44 @@ func TestOperatorCredentialCondition(t *testing.T) {
 type failingSource struct{}
 
 func (failingSource) Token(context.Context) (string, error) { return "", context.DeadlineExceeded }
+
+// spec.server.security.jwtAlgorithm selects what the operator mints; the
+// default stays HS256, which every server version verifies.
+func TestJWTMinter_Algorithm(t *testing.T) {
+	headerAlg := func(token string) string {
+		raw, err := base64.RawURLEncoding.DecodeString(strings.Split(token, ".")[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		var h map[string]string
+		if err := json.Unmarshal(raw, &h); err != nil {
+			t.Fatal(err)
+		}
+		return h["alg"]
+	}
+	m, err := newJWTMinter([]byte("shared-secret"), "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, _ := m.Token(context.Background())
+	if headerAlg(first) != "HS256" {
+		t.Fatalf("default algorithm = %s", headerAlg(first))
+	}
+	if err := m.useAlgorithm(""); err != nil {
+		t.Fatal(err)
+	}
+	if tok, _ := m.Token(context.Background()); headerAlg(tok) != "HS256" {
+		t.Fatalf("empty jwtAlgorithm changed the algorithm to %s", headerAlg(tok))
+	}
+	// Changing the algorithm drops the cached token: the next call must
+	// not hand out one minted under the previous algorithm.
+	if err := m.useAlgorithm("HS512"); err != nil {
+		t.Fatal(err)
+	}
+	if tok, _ := m.Token(context.Background()); headerAlg(tok) != "HS512" {
+		t.Fatalf("after HS512 the minter issued %s", headerAlg(tok))
+	}
+	if err := m.useAlgorithm("RS256"); err == nil {
+		t.Fatal("the operator cannot mint RS256 and must say so")
+	}
+}

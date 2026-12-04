@@ -1,0 +1,17 @@
+{
+  "cfg.value.jwt_invalid": "key material does not load: %v",
+  "jwtcli.keygen.done": "ML-DSA-87 key pair created\n  private: %s (keep this secret; it signs tokens)\n  public:  %s",
+  "jwtcli.keygen.exists": "%s already exists; a new key would invalidate every token signed with it. Choose another directory, or remove the key on purpose",
+  "jwtcli.keygen.next": "Point the server at the public key: CHATCLI_JWT_PUBLIC_KEY=%s\n  To keep accepting RS256 tokens while you move, put both public keys in the same file.\n  Issue a token: chatcli jwt sign --key %s --subject <id> --role user --ttl 8h",
+  "jwtcli.keygen.output_required": "--output is required: name the directory to write the key pair into",
+  "jwtcli.keygen.write_failed": "could not write %s: %v",
+  "jwtcli.sign.alg_with_key": "--alg %s does not apply to --key: a key file signs ML-DSA-87",
+  "jwtcli.sign.alg_with_secret": "--alg %s is not valid with --secret-env: use HS512 or HS256",
+  "jwtcli.sign.bad_key": "%s is not an ML-DSA-87 private key: %v",
+  "jwtcli.sign.bad_ttl": "--ttl must be positive and at most %s",
+  "jwtcli.sign.one_credential": "give exactly one of --key (ML-DSA-87 private key) or --secret-env (shared secret)",
+  "jwtcli.sign.secret_empty": "environment variable %s is empty: export the server's shared secret into it",
+  "jwtcli.sign.subject_required": "--subject is required: name who the token identifies",
+  "jwtcli.unknown_verb": "unknown jwt command %q (use keygen or sign)",
+  "subcmd.jwt": "Server tokens: ML-DSA-87 (post-quantum) key pair and token issuing"
+}
