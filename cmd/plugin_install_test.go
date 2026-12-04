@@ -53,7 +53,7 @@ func TestPluginInstallAndTrustList(t *testing.T) {
 	if err == nil {
 		t.Fatal("unattended install of an unknown publisher must fail")
 	}
-	fp := regexp.MustCompile(`SHA256:[A-Za-z0-9+/]+`).FindString(err.Error())
+	fp := regexp.MustCompile(`SHA512:[A-Za-z0-9+/]+`).FindString(err.Error())
 	if fp == "" {
 		t.Fatalf("the refusal must name the fingerprint: %v", err)
 	}
@@ -82,7 +82,7 @@ func TestProviderInstallCommand(t *testing.T) {
 	if code := RunProviderCLI(t.Context(), []string{"install", bin}, &out, &errb); code != providerExitFail {
 		t.Fatalf("unattended unknown publisher = %d", code)
 	}
-	fp := regexp.MustCompile(`SHA256:[A-Za-z0-9+/]+`).FindString(errb.String())
+	fp := regexp.MustCompile(`SHA512:[A-Za-z0-9+/]+`).FindString(errb.String())
 	out.Reset()
 	if code := RunProviderCLI(t.Context(), []string{"install", bin, "--trust", fp}, &out, &errb); code != providerExitOK {
 		t.Fatalf("install with --trust = %d: %s", code, errb.String())

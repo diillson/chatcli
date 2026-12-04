@@ -7,15 +7,17 @@ package plugins
 
 import (
 	"crypto/ed25519"
-	"crypto/sha256"
 	"encoding/base64"
 	"encoding/pem"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 
+	"github.com/diillson/chatcli/pkg/pqsign"
 	"github.com/diillson/chatcli/pkg/stateroot"
 )
 
@@ -28,10 +30,16 @@ var (
 	ErrNoTrustedKeys = errors.New("no trusted public keys found")
 )
 
-// PluginVerifier verifies Ed25519 signatures on plugin binaries.
+// PluginVerifier verifies the signatures of plugin binaries against the
+// trusted keys of this machine: hybrid keys (Ed25519 and ML-DSA-87, both
+// required) and classical Ed25519 keys from before hybrid signatures. See
+// hybrid_signing.go for how the two generations coexist.
 type PluginVerifier struct {
-	trustedKeys   []ed25519.PublicKey
+	trustedKeys   []pqsign.PublicKey
 	allowUnsigned bool
+
+	pinsOnce   sync.Once
+	hybridPins map[string][]string
 }
 
 // NewPluginVerifier creates a verifier that loads trusted keys from ~/.chatcli/trusted-keys/.
@@ -63,7 +71,7 @@ func NewPluginVerifier() *PluginVerifier {
 			continue
 		}
 		keyPath := filepath.Join(keysDir, entry.Name())
-		key, err := loadEd25519PublicKey(keyPath)
+		key, err := loadPublicKey(keyPath)
 		if err != nil {
 			continue
 		}
@@ -117,36 +125,52 @@ func (v *PluginVerifier) Inspect(pluginPath string) (VerificationStatus, error) 
 	return status, err
 }
 
+// InspectScheme is Inspect that also says how a verified plugin was
+// verified: SchemeHybrid (both signatures, quantum-resistant) or
+// SchemeClassical (Ed25519 alone, under a key from before hybrid
+// signatures). The scheme is "" for any status but StatusVerified.
+func (v *PluginVerifier) InspectScheme(pluginPath string) (VerificationStatus, string, error) {
+	status, _, scheme, err := v.inspectFully(pluginPath)
+	return status, scheme, err
+}
+
 // inspectWithBytes is Inspect that also returns the exact bytes a StatusVerified
 // verdict is about. The binary is read once; the signature is checked over
 // those bytes, and the loader executes a private copy of those same bytes —
 // never the path again, which could have been swapped in between.
 func (v *PluginVerifier) inspectWithBytes(pluginPath string) (VerificationStatus, []byte, error) {
+	status, data, _, err := v.inspectFully(pluginPath)
+	return status, data, err
+}
+
+// inspectFully is inspectWithBytes plus the scheme of a verified plugin.
+func (v *PluginVerifier) inspectFully(pluginPath string) (VerificationStatus, []byte, string, error) {
 	sigPath := filepath.Clean(pluginPath + SignatureSuffix)
 
 	sigData, err := os.ReadFile(sigPath) // #nosec G304 -- path derived from plugin dir, validated by manager
 	if err != nil {
 		if os.IsNotExist(err) {
-			return StatusUnsigned, nil, ErrNoSignature
+			return StatusUnsigned, nil, "", ErrNoSignature
 		}
-		return StatusUntrusted, nil, fmt.Errorf("failed to read signature file: %w", err)
+		return StatusUntrusted, nil, "", fmt.Errorf("failed to read signature file: %w", err)
 	}
 	pluginData, err := os.ReadFile(filepath.Clean(pluginPath)) // #nosec G304 -- path derived from plugin dir, validated by manager
 	if err != nil {
-		return StatusUntrusted, nil, fmt.Errorf("failed to read plugin binary: %w", err)
+		return StatusUntrusted, nil, "", fmt.Errorf("failed to read plugin binary: %w", err)
 	}
-	if err := v.verifySignature(pluginData, sigData); err != nil {
+	scheme, err := v.verifySignature(filepath.Base(pluginPath), pluginData, sigData)
+	if err != nil {
 		if errors.Is(err, ErrNoTrustedKeys) {
-			return StatusUnverifiable, nil, err
+			return StatusUnverifiable, nil, "", err
 		}
-		return StatusUntrusted, nil, err
+		return StatusUntrusted, nil, "", err
 	}
-	return StatusVerified, pluginData, nil
+	return StatusVerified, pluginData, scheme, nil
 }
 
-// VerifyPlugin checks the Ed25519 signature of a plugin binary.
+// VerifyPlugin checks the signature of a plugin binary.
 // The .sig file must be adjacent to the plugin (e.g., myplugin.sig for myplugin).
-// .sig format: first line is base64-encoded Ed25519 signature of the plugin's SHA256 hash.
+// See SignPlugin for the format.
 func (v *PluginVerifier) VerifyPlugin(pluginPath string) error {
 	status, err := v.Inspect(pluginPath)
 	if v.allowUnsigned && (status == StatusUnsigned || status == StatusUnverifiable) {
@@ -155,39 +179,70 @@ func (v *PluginVerifier) VerifyPlugin(pluginPath string) error {
 	return err
 }
 
-// verifySignature checks signature bytes against the plugin bytes and the
-// trusted keys.
-func (v *PluginVerifier) verifySignature(pluginData, sigData []byte) error {
-
-	// Parse signature (first line is base64-encoded signature)
-	lines := strings.SplitN(strings.TrimSpace(string(sigData)), "\n", 2)
-	if len(lines) == 0 {
-		return fmt.Errorf("signature file is empty")
-	}
-
-	sig, err := base64.StdEncoding.DecodeString(strings.TrimSpace(lines[0]))
+// verifySignature checks a signature file against the plugin bytes and the
+// trusted keys, and returns the scheme it verified under. A hybrid key
+// verifies only the hybrid signature; a classical key verifies the earlier
+// format.
+//
+// A publisher that moved to a hybrid key may still have its classical key
+// trusted here, because other plugins of theirs were installed under it.
+// For a plugin pinned to the hybrid key, that classical predecessor is
+// skipped: otherwise a signature with the post-quantum half stripped would
+// verify under the old key and the pin would protect nothing.
+func (v *PluginVerifier) verifySignature(name string, pluginData, sigData []byte) (string, error) {
+	parsed, err := parseSignatureFile(sigData)
 	if err != nil {
-		return fmt.Errorf("invalid signature encoding: %w", err)
+		return "", err
 	}
-
-	if len(sig) != ed25519.SignatureSize {
-		return fmt.Errorf("invalid signature size: expected %d, got %d", ed25519.SignatureSize, len(sig))
-	}
-
-	hash := sha256.Sum256(pluginData)
-
-	// Verify against trusted keys
 	if len(v.trustedKeys) == 0 {
-		return ErrNoTrustedKeys
+		return "", ErrNoTrustedKeys
 	}
-
+	pinned := v.hybridPinsFor(name)
 	for _, key := range v.trustedKeys {
-		if ed25519.Verify(key, hash[:], sig) {
-			return nil
+		if v.superseded(key, pinned) {
+			continue
+		}
+		if scheme := verifyWithKey(key, pluginData, parsed); scheme != "" {
+			return scheme, nil
 		}
 	}
+	return "", ErrInvalidSignature
+}
 
-	return ErrInvalidSignature
+// hybridPinsFor returns the hybrid publisher fingerprints pinned for a
+// plugin file name, of either kind. Pins are read once per verifier.
+func (v *PluginVerifier) hybridPinsFor(name string) []string {
+	v.pinsOnce.Do(func() {
+		v.hybridPins = map[string][]string{}
+		for key, pin := range ListPins() {
+			_, plugin, ok := strings.Cut(key, ":")
+			if !ok || !isHybridFingerprint(pin.Fingerprint) {
+				continue
+			}
+			v.hybridPins[plugin] = append(v.hybridPins[plugin], pin.Fingerprint)
+		}
+	})
+	return v.hybridPins[name]
+}
+
+// superseded reports whether key is the classical predecessor of a trusted
+// hybrid key that one of the pinned fingerprints names.
+func (v *PluginVerifier) superseded(key pqsign.PublicKey, pinned []string) bool {
+	if key.Hybrid() || len(pinned) == 0 {
+		return false
+	}
+	for _, h := range v.trustedKeys {
+		if h.Hybrid() && slices.Contains(pinned, h.Fingerprint()) && h.Classical().Equal(key) {
+			return true
+		}
+	}
+	return false
+}
+
+// isHybridFingerprint reports whether fp is the fingerprint of a hybrid
+// key (pqsign.PublicKey.Fingerprint).
+func isHybridFingerprint(fp string) bool {
+	return strings.HasPrefix(fp, "SHA512:")
 }
 
 // AllowsUnsigned returns whether unsigned plugins are permitted.

@@ -71,7 +71,7 @@ func TestTrustOnFirstUseThenPinned(t *testing.T) {
 	asked := 0
 	confirm := func(name string, p Publisher) bool {
 		asked++
-		if name != "acme-tool" || !strings.HasPrefix(p.Fingerprint, "SHA256:") || p.Trusted {
+		if name != "acme-tool" || !strings.HasPrefix(p.Fingerprint, "SHA512:") || p.Trusted {
 			t.Fatalf("confirm got name=%q publisher=%+v", name, p)
 		}
 		return true
@@ -117,7 +117,7 @@ func TestUnattendedInstallNeedsTrustFingerprint(t *testing.T) {
 	bin, _ := publisher(t, "acme-provider", "p1")
 
 	_, err := InstallBundle(ctx, bin, InstallOptions{Kind: KindProvider, DestDir: t.TempDir()})
-	if !errors.Is(err, ErrPublisherNotTrusted) || !strings.Contains(err.Error(), "--trust SHA256:") {
+	if !errors.Is(err, ErrPublisherNotTrusted) || !strings.Contains(err.Error(), "--trust SHA512:") {
 		t.Fatalf("unattended without --trust = %v", err)
 	}
 	fp := strings.Fields(err.Error()[strings.Index(err.Error(), "--trust ")+len("--trust "):])[0]

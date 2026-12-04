@@ -13,7 +13,6 @@
   "plugincli.install.usage": "usage: install <path|https-url> [--trust <fingerprint>]",
   "plugincli.trust.list.empty": "No trusted keys. Install a signed plugin, or ask your administrator for managed keys.",
   "plugincli.trust.list.keys_header": "Trusted keys:",
-  "plugincli.trust.list.key_row": "  %-32s %s  (%s)",
   "plugincli.trust.list.pins_header": "Pinned publishers:",
   "plugincli.trust.list.pin_row": "  %-32s %s",
   "plugin.install.refused_unsigned": "%s is unsigned. Install a signed build, or allow unsigned plugins with CHATCLI_ALLOW_UNSIGNED_PLUGINS=true (development only).",

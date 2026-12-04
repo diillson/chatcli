@@ -25,6 +25,5 @@
   "plugincli.verify.binary_required": "--binary is required: name the plugin binary to verify",
   "plugincli.verify.failed": "signature verification failed: %v",
   "plugincli.verify.no_signature": "%s has no signature file beside it; sign it with 'chatcli plugin sign'",
-  "plugincli.verify.no_trusted_keys": "no trusted public keys are registered; add one with 'chatcli plugin trust --key <path>'",
-  "plugincli.verify.ok": "%s verifies against a trusted key"
+  "plugincli.verify.no_trusted_keys": "no trusted public keys are registered; add one with 'chatcli plugin trust --key <path>'"
 }

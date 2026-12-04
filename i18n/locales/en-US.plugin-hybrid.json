@@ -1,0 +1,12 @@
+{
+  "plugin.install.publisher_upgraded": "Publisher moved to a hybrid key (Ed25519 + ML-DSA-87); now pinned to %s",
+  "plugincli.keygen.upgrade.already": "%s is already a hybrid key (Ed25519 + ML-DSA-87); nothing to do",
+  "plugincli.keygen.upgrade.done": "key pair upgraded to hybrid (Ed25519 + ML-DSA-87)\n  private: %s (keep this secret)\n  public:  %s",
+  "plugincli.keygen.upgrade.failed": "could not upgrade the key pair in %s: %v",
+  "plugincli.keygen.upgrade.fingerprints": "fingerprint before: %s\nfingerprint now:    %s",
+  "plugincli.keygen.upgrade.next": "The Ed25519 key is the same, so signatures already published stay valid.\n  Publish the new .pub next to each binary and sign your binaries again: installs that pinned the old fingerprint accept the new one without asking, and from then on refuse a signature without its post-quantum half.",
+  "plugincli.sign.classical_key": "note: this is an Ed25519-only key, so the signature is not quantum-resistant. Add the ML-DSA-87 half with 'chatcli plugin keygen --upgrade --output <dir>' and sign again.",
+  "plugincli.trust.list.key_row_scheme": "  %-32s %s  (%s, %s)",
+  "plugincli.verify.ok_classical": "%s verifies against a trusted Ed25519 key (classical signature; the publisher has not moved to a hybrid key)",
+  "plugincli.verify.ok_hybrid": "%s verifies against a trusted hybrid key (Ed25519 + ML-DSA-87, both signatures valid)"
+}
