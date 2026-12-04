@@ -434,6 +434,12 @@ func (s *Server) SetPrincipalSessionStores(open PrincipalSessionStoreFactory) {
 	s.handler.SetPrincipalSessionStores(open)
 }
 
+// SetPrincipalSessionStoreProbe tells the server how to find the stores
+// earlier versions created. See Handler.SetPrincipalSessionStoreProbe.
+func (s *Server) SetPrincipalSessionStoreProbe(exists PrincipalSessionStoreProbe) {
+	s.handler.SetPrincipalSessionStoreProbe(exists)
+}
+
 // SetPluginManager configures plugin management for remote discovery and execution.
 func (s *Server) SetPluginManager(pm *plugins.Manager) {
 	s.handler.SetPluginManager(pm)

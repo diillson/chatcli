@@ -179,6 +179,7 @@ func startServer(opts *ServerOptions, llmMgr manager.LLMManager, logger *zap.Log
 
 	srv := server.New(cfg, llmMgr, sessionStore, logger)
 	srv.SetPrincipalSessionStores(principalSessions)
+	srv.SetPrincipalSessionStoreProbe(serverPrincipalStoreProbe())
 
 	// Initialize plugin manager for remote discovery and execution
 	pluginMgr, pluginErr := plugins.NewManager(logger)

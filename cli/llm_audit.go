@@ -264,6 +264,12 @@ type AuditChainReport struct {
 	Sealed      int
 	Torn        bool
 	RotatedFrom string
+	// SHA512 counts the chained entries hashed with SHA-512; the other
+	// chained entries were written with SHA-256 by earlier versions.
+	// Downgraded counts SHA-256 entries that follow a SHA-512 one: an
+	// older ChatCLI is still appending to this trail.
+	SHA512     int
+	Downgraded int
 }
 
 // Intact reports whether every chained entry verified.
@@ -277,6 +283,7 @@ func VerifyAuditChain(path string) (AuditChainReport, error) {
 	return AuditChainReport{
 		Entries: rep.Entries, Chained: rep.Chained, Legacy: rep.Legacy, BrokenAt: rep.BrokenAt, Err: rep.Err,
 		Sealed: rep.Sealed, Torn: rep.Torn, RotatedFrom: rep.RotatedFrom,
+		SHA512: rep.SHA512, Downgraded: rep.Downgraded,
 	}, err
 }
 

@@ -7,6 +7,7 @@ package cmd
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 
 	"github.com/diillson/chatcli/cli"
@@ -36,12 +37,44 @@ func serverSessionStores(logger *zap.Logger) (shared server.SessionStore, perPri
 		shared = sm
 	}
 
-	home, err := utils.GetHomeDir()
+	root, err := serverPrincipalsRoot()
 	if err != nil {
 		logger.Warn(i18n.T("cmd.server.session_init_failed"), zap.Error(err))
 		return shared, nil
 	}
-	return shared, principalSessionFactory(filepath.Join(stateroot.Under(home), "server", "principals"), logger)
+	return shared, principalSessionFactory(root, logger)
+}
+
+// serverPrincipalsRoot is the directory that holds one store per principal.
+func serverPrincipalsRoot() (string, error) {
+	home, err := utils.GetHomeDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(stateroot.Under(home), "server", "principals"), nil
+}
+
+// serverPrincipalStoreProbe reports whether a principal's store exists
+// under a key, so the server can keep using a store an earlier version
+// created under its SHA-256 name. nil when the root cannot be resolved,
+// in which case the factory is nil too.
+func serverPrincipalStoreProbe() server.PrincipalSessionStoreProbe {
+	root, err := serverPrincipalsRoot()
+	if err != nil {
+		return nil
+	}
+	return principalStoreProbe(root)
+}
+
+// principalStoreProbe reports whether root holds a store under key.
+func principalStoreProbe(root string) server.PrincipalSessionStoreProbe {
+	return func(key string) bool {
+		if !isPrincipalKey(key) {
+			return false
+		}
+		info, err := os.Stat(filepath.Join(root, key))
+		return err == nil && info.IsDir()
+	}
 }
 
 // principalSessionFactory opens a principal's store under root.
@@ -54,10 +87,11 @@ func principalSessionFactory(root string, logger *zap.Logger) server.PrincipalSe
 	}
 }
 
-// isPrincipalKey accepts only the hex SHA-256 digest the server derives,
-// so the key can never name a path outside root.
+// isPrincipalKey accepts only a hex digest the server derives (SHA-512,
+// or the SHA-256 of a store an earlier version created), so the key can
+// never name a path outside root.
 func isPrincipalKey(key string) bool {
-	if len(key) != 64 {
+	if len(key) != 128 && len(key) != 64 {
 		return false
 	}
 	for _, c := range key {

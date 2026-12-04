@@ -146,7 +146,7 @@ ChatCLI applies defense in depth across its components. The [security overview](
 
 **Agent and tools**
 - A security policy (allow, ask, deny) gates every tool call.
-- Workspace trust: a project's `.env`, hooks and policy load only after `chatcli trust`.
+- Workspace trust: a project's `.env`, hooks and policy load only after `chatcli trust`, which records a SHA-512 fingerprint of those files; any change to them asks again.
 - A command allowlist of more than 200 commands.
 - Blocking of reads of sensitive paths.
 - Redaction of secrets in command output.
@@ -155,12 +155,12 @@ ChatCLI applies defense in depth across its components. The [security overview](
 **Server**
 - Bearer tokens or JWT with roles, compared in constant time. JWT algorithms: ML-DSA-87 (post-quantum, FIPS 204) and RS256 with public keys, HS512 and HS256 with a shared secret. The configured material decides what is accepted, never the token. `chatcli jwt keygen` and `chatcli jwt sign` create an ML-DSA-87 key pair and issue tokens with it.
 - TLS 1.3 minimum, with a hybrid post-quantum key exchange (ML-KEM, FIPS 203) whenever the client offers one. `CHATCLI_TLS_PQ` makes it mandatory: see [Post-quantum TLS](#post-quantum-tls).
-- Per-client rate limiting, request validation and audit logging.
+- Per-client rate limiting, request validation and audit logging. The audit trail is a SHA-512 hash chain; entries written with SHA-256 by earlier versions keep verifying, and `/config security verify-audit` reports how many of each a trail holds.
 - SSRF protection on outbound fetches.
 
 **Gateway**
 - A sender allowlist that fails closed: a channel with an empty allowlist refuses to start.
-- HMAC-SHA256 verification of signed webhooks.
+- HMAC verification of signed webhooks. ChatCLI's own webhook signs with SHA-512 and SHA-256 (`X-ChatCLI-Signature-512` beside `X-ChatCLI-Signature`) and accepts either; a request that carries the SHA-512 header is judged by it alone. Slack, WhatsApp and the other platforms use the algorithm each one dictates.
 
 **Operator**
 - Fail-closed authorization, a resource allowlist, least-privilege RBAC and log scrubbing.

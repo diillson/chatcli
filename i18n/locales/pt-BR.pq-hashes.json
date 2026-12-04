@@ -1,0 +1,5 @@
+{
+  "sec.cmd.verify_audit_downgraded": "%d entradas em SHA-256 vêm depois de uma em SHA-512: um ChatCLI mais antigo ainda grava nesta trilha. A cadeia está íntegra; atualize esse gravador para que toda entrada nova use SHA-512.",
+  "sec.cmd.verify_audit_sha512_all": "Todas as entradas encadeadas usam SHA-512.",
+  "sec.cmd.verify_audit_sha512_mixed": "%d entradas usam SHA-512; %d foram gravadas com SHA-256 por uma versão anterior e verificadas com ele. Entradas novas usam SHA-512."
+}

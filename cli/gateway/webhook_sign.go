@@ -8,6 +8,7 @@ package gateway
 import (
 	"crypto/hmac"
 	"crypto/sha256"
+	"crypto/sha512"
 	"crypto/subtle"
 	"encoding/hex"
 	"fmt"
@@ -26,6 +27,13 @@ import (
 //
 //	X-ChatCLI-Timestamp: <unix seconds>
 //	X-ChatCLI-Signature: sha256=<hex HMAC-SHA256(secret, "<timestamp>.<raw body>")>
+//	X-ChatCLI-Signature-512: sha512=<hex HMAC-SHA512(secret, "<timestamp>.<raw body>")>
+//
+// Outbound requests carry both signatures, so a receiver written against
+// the SHA-256 header keeps working and one that wants SHA-512 has it.
+// Inbound, a request that carries the SHA-512 header is judged by it
+// alone; one that carries only X-ChatCLI-Signature may put either
+// algorithm there (the prefix says which).
 //
 // A request is accepted only when its timestamp is within webhookSkew of the
 // receiver's clock and the signature matches in constant time. Within that
@@ -35,7 +43,12 @@ const (
 	webhookTimestampHeader = "X-ChatCLI-Timestamp"
 	webhookSignatureHeader = "X-ChatCLI-Signature"
 	webhookSignaturePrefix = "sha256="
-	webhookSkew            = 5 * time.Minute
+	// The SHA-512 signature travels in its own header: adding it to the
+	// existing one would break every receiver that compares that header
+	// with the value it computes.
+	webhookSignature512Header = "X-ChatCLI-Signature-512"
+	webhookSignature512Prefix = "sha512="
+	webhookSkew               = 5 * time.Minute
 	// webhookReplayCap bounds the remembered signatures. Past it a new
 	// request is refused until old entries expire, instead of the memory
 	// growing without limit.
@@ -49,6 +62,43 @@ func signWebhook(secret, ts string, body []byte) string {
 	mac.Write([]byte("."))
 	mac.Write(body)
 	return webhookSignaturePrefix + hex.EncodeToString(mac.Sum(nil))
+}
+
+// signWebhook512 returns the SHA-512 signature header value for body at
+// timestamp ts.
+func signWebhook512(secret, ts string, body []byte) string {
+	mac := hmac.New(sha512.New, []byte(secret))
+	mac.Write([]byte(ts))
+	mac.Write([]byte("."))
+	mac.Write(body)
+	return webhookSignature512Prefix + hex.EncodeToString(mac.Sum(nil))
+}
+
+// verifyWebhookSignatures checks an inbound request's signature headers
+// against body and ts in constant time. sig is X-ChatCLI-Signature and
+// sig512 is X-ChatCLI-Signature-512; either may be empty.
+//
+// When the SHA-512 header is present it decides alone: a sender that
+// signed with SHA-512 is never accepted on the strength of the other
+// header. replayKey identifies the request whichever header carried the
+// signature, so the same request cannot be accepted once per algorithm.
+func verifyWebhookSignatures(secret, ts string, body []byte, sig, sig512 string) (replayKey string, ok bool) {
+	ts, sig, sig512 = strings.TrimSpace(ts), strings.TrimSpace(sig), strings.TrimSpace(sig512)
+	if secret == "" || ts == "" || (sig == "" && sig512 == "") {
+		return "", false
+	}
+	want512 := signWebhook512(secret, ts, body)
+	presented, want := sig, signWebhook(secret, ts, body)
+	switch {
+	case sig512 != "":
+		presented, want = sig512, want512
+	case strings.HasPrefix(sig, webhookSignature512Prefix):
+		want = want512
+	}
+	if subtle.ConstantTimeCompare([]byte(want), []byte(presented)) != 1 {
+		return "", false
+	}
+	return want512, true
 }
 
 // webhookTimestampFresh parses ts and reports whether it lies within the

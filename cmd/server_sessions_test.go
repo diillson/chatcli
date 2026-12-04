@@ -44,6 +44,55 @@ func TestPrincipalSessionFactory_KeepsEachPrincipalInItsOwnDirectory(t *testing.
 	}
 }
 
+// Keys are SHA-512 digests; a store an earlier version created under a
+// SHA-256 digest still opens, and the probe finds it without creating
+// anything.
+func TestPrincipalSessionFactory_BothDigestLengthsAndProbe(t *testing.T) {
+	root := t.TempDir()
+	open := principalSessionFactory(root, zap.NewNop())
+	exists := principalStoreProbe(root)
+	current, earlier := strings.Repeat("c", 128), strings.Repeat("d", 64)
+	for _, key := range []string{current, earlier} {
+		if exists(key) {
+			t.Fatalf("%d-character key reported before its store was created", len(key))
+		}
+	}
+	if entries, _ := os.ReadDir(root); len(entries) != 0 {
+		t.Fatalf("the probe created %v", entries)
+	}
+	for _, key := range []string{current, earlier} {
+		store, err := open(key)
+		if err != nil {
+			t.Fatalf("open %d-character key: %v", len(key), err)
+		}
+		if err := store.SaveSession("s", []models.Message{{Role: "user", Content: "x"}}); err != nil {
+			t.Fatal(err)
+		}
+		if !exists(key) {
+			t.Fatalf("%d-character key not found after its store was created", len(key))
+		}
+	}
+	for _, key := range []string{"", "..", strings.Repeat("c", 127), strings.Repeat("c", 96), strings.Repeat("C", 128)} {
+		if exists(key) {
+			t.Errorf("probe accepted %q", key)
+		}
+		if _, err := open(key); err == nil {
+			t.Errorf("factory accepted %q", key)
+		}
+	}
+	// A file is not a store.
+	if err := os.WriteFile(filepath.Join(root, strings.Repeat("e", 128)), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if exists(strings.Repeat("e", 128)) {
+		t.Error("a regular file was reported as a store")
+	}
+	t.Setenv("HOME", t.TempDir())
+	if serverPrincipalStoreProbe() == nil {
+		t.Error("no probe for the server's principals root")
+	}
+}
+
 func TestPrincipalSessionFactory_RefusesNonDigestKeys(t *testing.T) {
 	root := t.TempDir()
 	open := principalSessionFactory(root, zap.NewNop())

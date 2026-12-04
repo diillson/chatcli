@@ -412,6 +412,9 @@ func (cli *ChatCLI) configSecurityVerifyAudit(args []string) {
 	} else {
 		fmt.Println(colorize("  "+i18n.T("sec.cmd.verify_audit_broken", rep.BrokenAt, rep.Err, rep.Chained), ColorRed))
 	}
+	for _, note := range auditHashNotes(rep) {
+		fmt.Println(note)
+	}
 	if rep.Sealed > 0 {
 		fmt.Println(colorize("  "+i18n.T("sec.cmd.verify_audit_sealed", rep.Sealed), ColorGray))
 	}
@@ -749,4 +752,23 @@ func sealedPayload(path, name string) ([]byte, string) {
 		}
 	}
 	return nil, ""
+}
+
+// auditHashNotes words which hash the chained entries of a verified trail
+// use: all SHA-512, or SHA-512 from the point the trail was first written
+// by a current version, with the earlier SHA-256 entries verified as they
+// were written. An older writer still appending to the trail is a warning.
+func auditHashNotes(rep AuditChainReport) []string {
+	var notes []string
+	switch {
+	case rep.Chained == 0:
+	case rep.SHA512 == rep.Chained:
+		notes = append(notes, colorize("  "+i18n.T("sec.cmd.verify_audit_sha512_all"), ColorGray))
+	default:
+		notes = append(notes, colorize("  "+i18n.T("sec.cmd.verify_audit_sha512_mixed", rep.SHA512, rep.Chained-rep.SHA512), ColorGray))
+	}
+	if rep.Downgraded > 0 {
+		notes = append(notes, colorize("  "+i18n.T("sec.cmd.verify_audit_downgraded", rep.Downgraded), ColorYellow))
+	}
+	return notes
 }

@@ -8,7 +8,9 @@ package server
 import (
 	"context"
 	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
+	"hash"
 	"strconv"
 	"sync"
 
@@ -64,11 +66,21 @@ func authSourceFromContext(ctx context.Context) string {
 	return s
 }
 
-// principalKey derives the directory name of a principal's session store.
-// Each field is length-prefixed so that no pair of different identities
-// can produce the same hash input.
+// principalKey derives the directory name of a principal's session store:
+// a hex SHA-512 digest. Each field is length-prefixed so that no pair of
+// different identities can produce the same hash input.
 func principalKey(source string, u *UserInfo) string {
-	h := sha256.New()
+	return principalDigest(sha512.New(), source, u)
+}
+
+// sha256PrincipalKey is the key as earlier versions derived it (hex
+// SHA-256). A store that exists under it keeps being used: the sealed
+// sessions inside are bound to their directory, so it is never renamed.
+func sha256PrincipalKey(source string, u *UserInfo) string {
+	return principalDigest(sha256.New(), source, u)
+}
+
+func principalDigest(h hash.Hash, source string, u *UserInfo) string {
 	for _, part := range []string{"chatcli-session-principal", source, u.TenantID, u.Subject} {
 		h.Write([]byte(strconv.Itoa(len(part))))
 		h.Write([]byte{':'})
@@ -78,13 +90,17 @@ func principalKey(source string, u *UserInfo) string {
 }
 
 // PrincipalSessionStoreFactory opens the session store of one principal.
-// The key is a hex SHA-256 digest computed by the server; the factory maps
-// it to a directory and never sees client input.
+// The key is a hex digest computed by the server (SHA-512, or the SHA-256
+// of earlier versions for a store they created); the factory maps it to a
+// directory and never sees client input.
 type PrincipalSessionStoreFactory func(principalKey string) (SessionStore, error)
 
 // principalSessionStores caches one opened store per principal key.
 type principalSessionStores struct {
 	open PrincipalSessionStoreFactory
+	// exists reports whether a store was already created under a key; nil
+	// when the factory offers no such probe.
+	exists PrincipalSessionStoreProbe
 
 	mu     sync.Mutex
 	stores map[string]SessionStore
@@ -102,6 +118,34 @@ func (p *principalSessionStores) storeFor(key string) (SessionStore, error) {
 	}
 	p.stores[key] = s
 	return s, nil
+}
+
+// PrincipalSessionStoreProbe reports whether a principal's store already
+// exists under key, without creating it.
+type PrincipalSessionStoreProbe func(principalKey string) bool
+
+// SetPrincipalSessionStoreProbe tells the handler how to find the stores
+// earlier versions created, which are named by a SHA-256 digest. With it,
+// a principal whose store exists only under that name keeps using it, and
+// every other principal gets a store named by SHA-512. Call it after
+// SetPrincipalSessionStores.
+func (h *Handler) SetPrincipalSessionStoreProbe(exists PrincipalSessionStoreProbe) {
+	if h.principalSessions != nil {
+		h.principalSessions.exists = exists
+	}
+}
+
+// keyFor picks the store key of a principal: the SHA-512 key, unless the
+// only store the principal has was created under the SHA-256 one.
+func (p *principalSessionStores) keyFor(source string, u *UserInfo) string {
+	key := principalKey(source, u)
+	if p.exists == nil || p.exists(key) {
+		return key
+	}
+	if earlier := sha256PrincipalKey(source, u); p.exists(earlier) {
+		return earlier
+	}
+	return key
 }
 
 // SetPrincipalSessionStores enables per-principal session storage. Without
@@ -139,7 +183,7 @@ func (h *Handler) sessionStoreFor(ctx context.Context, op, name string) (Session
 	if h.principalSessions == nil {
 		return nil, status.Errorf(codes.Unavailable, "%s", i18n.T("server.session_tenancy.unavailable"))
 	}
-	store, err := h.principalSessions.storeFor(principalKey(authSourceFromContext(ctx), u))
+	store, err := h.principalSessions.storeFor(h.principalSessions.keyFor(authSourceFromContext(ctx), u))
 	if err != nil {
 		h.logger.Error(i18n.T("server.session_tenancy.open_failed"), zap.String("subject", u.Subject), zap.Error(err))
 		return nil, status.Errorf(codes.Unavailable, "%s", i18n.T("server.session.mgmt_unavailable"))

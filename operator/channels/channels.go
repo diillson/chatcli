@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
+	"crypto/sha512"
 	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
@@ -632,6 +633,11 @@ func (w *WebhookSender) Send(ctx context.Context, msg *NotificationMessage) erro
 		mac.Write(body)
 		sig := hex.EncodeToString(mac.Sum(nil))
 		req.Header.Set("X-Signature-256", "sha256="+sig)
+		// The SHA-512 signature of the same body, in its own header so
+		// receivers that check X-Signature-256 are not affected.
+		mac512 := hmac.New(sha512.New, []byte(secret))
+		mac512.Write(body)
+		req.Header.Set("X-Signature-512", "sha512="+hex.EncodeToString(mac512.Sum(nil)))
 	}
 
 	resp, err := httpClient.Do(req)

@@ -16,6 +16,7 @@ package workspacetrust
 
 import (
 	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -51,8 +52,13 @@ func init() {
 type Inspection struct {
 	Dir         string   // resolved path of the directory
 	Files       []string // covered files present, project-relative
-	Fingerprint string   // SHA-256 over the covered files' contents
+	Fingerprint string   // SHA-512 over the covered files' contents
 	Trusted     bool     // a trust decision matches Fingerprint
+
+	// sha256Fingerprint is the fingerprint as earlier versions recorded
+	// it. A stored decision that matches it is honored and rewritten
+	// with Fingerprint, so trusting a workspace survives the upgrade.
+	sha256Fingerprint string
 }
 
 // NeedsDecision reports whether the directory has covered files that may
@@ -105,7 +111,9 @@ func Inspect(dir string) (Inspection, error) {
 		return Inspection{}, err
 	}
 	ins := Inspection{Dir: resolved}
-	h := sha256.New()
+	// Both digests are fed the same bytes in one pass over the files.
+	current, earlier := sha512.New(), sha256.New()
+	h := io.MultiWriter(current, earlier)
 	for _, rel := range coveredFiles {
 		path := filepath.Join(resolved, filepath.FromSlash(rel))
 		info, err := os.Stat(path)
@@ -123,9 +131,10 @@ func Inspect(dir string) (Inspection, error) {
 		if err := hashFile(h, path); err != nil {
 			return Inspection{}, err
 		}
-		h.Write([]byte{0})
+		_, _ = h.Write([]byte{0})
 	}
-	ins.Fingerprint = hex.EncodeToString(h.Sum(nil))
+	ins.Fingerprint = hex.EncodeToString(current.Sum(nil))
+	ins.sha256Fingerprint = hex.EncodeToString(earlier.Sum(nil))
 	ins.Trusted = decided(ins)
 	return ins, nil
 }
@@ -153,11 +162,37 @@ func decided(ins Inspection) bool {
 		return false
 	}
 	for _, r := range recs {
-		if r.Path == ins.Dir {
-			return r.Fingerprint == ins.Fingerprint
+		if r.Path != ins.Dir {
+			continue
 		}
+		if r.Fingerprint == ins.Fingerprint {
+			return true
+		}
+		if r.Fingerprint == ins.sha256Fingerprint {
+			// Trusted by an earlier version, and the files are the ones
+			// it saw. Record the SHA-512 fingerprint; if the store cannot
+			// be written the decision stands and the next run retries.
+			_ = upgradeRecord(ins)
+			return true
+		}
+		return false
 	}
 	return false
+}
+
+// upgradeRecord rewrites the stored fingerprint of ins.Dir from the
+// SHA-256 one to the SHA-512 one, keeping when it was trusted. The check
+// is repeated under the store lock, so a record another process changed in
+// the meantime is left as that process wrote it.
+func upgradeRecord(ins Inspection) error {
+	return update(func(recs []Record) []Record {
+		for i := range recs {
+			if recs[i].Path == ins.Dir && recs[i].Fingerprint == ins.sha256Fingerprint {
+				recs[i].Fingerprint = ins.Fingerprint
+			}
+		}
+		return recs
+	})
 }
 
 // Allowed reports whether dir is a trusted workspace whose covered files may

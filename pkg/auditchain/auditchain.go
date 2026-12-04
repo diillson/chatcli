@@ -6,8 +6,11 @@
  * Hash-chained, multi-writer audit trail.
  *
  * Every line is a JSON object carrying seq, prev_hash, chain_v and hash,
- * where hash = SHA-256(prev_hash ‖ 0x00 ‖ canonical JSON of the object
- * without hash). Canonical means encoding/json's map encoding (sorted
+ * where hash = SHA-512(prev_hash ‖ 0x00 ‖ canonical JSON of the object
+ * without hash). Lines written before chain_v 3 used SHA-256 in the same
+ * construction and keep verifying: a trail moves to SHA-512 at the first
+ * line a current writer appends, with no rewrite of what is already
+ * there. Canonical means encoding/json's map encoding (sorted
  * keys), so any writer — the REPL, a gateway, the gRPC server — chains
  * the same way regardless of the Go struct it started from.
  *
@@ -29,6 +32,7 @@ import (
 	"bufio"
 	"bytes"
 	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -46,8 +50,11 @@ import (
 )
 
 const (
-	// ChainVersion is written on every line as chain_v.
-	ChainVersion = 2
+	// ChainVersion is written on every line as chain_v. Version 3 hashes
+	// with SHA-512; version 2 hashed with SHA-256.
+	ChainVersion = 3
+	// chainVersionSHA256 is the chain_v of lines hashed with SHA-256.
+	chainVersionSHA256 = 2
 	// DefaultMaxBytes is the rotation threshold.
 	DefaultMaxBytes int64 = 64 << 20
 	// sealedPrefix marks an encrypted line.
@@ -272,7 +279,7 @@ func encodeEntry(m map[string]json.RawMessage, seq int64, prev string) ([]byte, 
 	if prev != "" {
 		m[fieldPrev] = mustRaw(prev)
 	}
-	hash, err := hashOf(m, prev)
+	hash, err := hashOf(m, prev, ChainVersion)
 	if err != nil {
 		return nil, "", err
 	}
@@ -286,8 +293,10 @@ func encodeEntry(m map[string]json.RawMessage, seq int64, prev string) ([]byte, 
 
 func mustRaw64(n int64) json.RawMessage { return json.RawMessage(fmt.Sprintf("%d", n)) }
 
-// hashOf computes SHA-256(prev ‖ 0 ‖ canonical(m without hash)).
-func hashOf(m map[string]json.RawMessage, prev string) (string, error) {
+// hashOf computes H(prev ‖ 0 ‖ canonical(m without hash)), where H is the
+// hash of the given chain version: SHA-512 from version 3, SHA-256 for
+// version 2.
+func hashOf(m map[string]json.RawMessage, prev string, version int64) (string, error) {
 	keys := make([]string, 0, len(m))
 	for k := range m {
 		if k == fieldHash {
@@ -312,11 +321,28 @@ func hashOf(m map[string]json.RawMessage, prev string) (string, error) {
 		canonical.Write(compact.Bytes())
 	}
 	canonical.WriteByte('}')
-	h := sha256.New()
+	h := sha512.New()
+	if version == chainVersionSHA256 {
+		h = sha256.New()
+	}
 	h.Write([]byte(prev))
 	h.Write([]byte{0})
 	h.Write(canonical.Bytes())
 	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// chainVersionOf reads chain_v from an entry: 0 when the entry carries
+// none (a version-1 line) and -1 when the value is not a number.
+func chainVersionOf(m map[string]json.RawMessage) int64 {
+	raw, ok := m[fieldVersion]
+	if !ok {
+		return 0
+	}
+	var v int64
+	if err := json.Unmarshal(raw, &v); err != nil {
+		return -1
+	}
+	return v
 }
 
 // sealWithOperatorKey seals the trail only under a key from
@@ -432,6 +458,14 @@ type Report struct {
 	Err         string // what broke
 	Torn        bool   // the last line is incomplete (crash mid-write), not tampering
 	RotatedFrom string // the file this one continues, when it starts mid-chain
+	// SHA512 counts the chained entries hashed with SHA-512 (chain_v 3).
+	// The remaining chained entries were written with SHA-256 by earlier
+	// versions and verified with it.
+	SHA512 int
+	// Downgraded counts entries hashed with SHA-256 that follow a SHA-512
+	// entry: a writer older than chain_v 3 is still appending to the
+	// trail. They verify, and they are worth an upgrade of that writer.
+	Downgraded int
 }
 
 // Intact reports whether every chained entry verified.
@@ -514,7 +548,17 @@ func verifyReader(r io.Reader, legacy LegacyVerifier) (Report, error) {
 			}
 			rep.Torn, tornAt = true, 0
 		}
-		if _, v2 := m[fieldVersion]; !v2 {
+		version := chainVersionOf(m)
+		if version != 0 && version != chainVersionSHA256 && version != ChainVersion {
+			// Never guess a hash: a line of a version this build does not
+			// know is reported as such, not as a mismatch.
+			rep.BrokenAt, rep.Err = line, fmt.Sprintf("unsupported chain version %s (written by another ChatCLI version?)", strings.TrimSpace(string(m[fieldVersion])))
+			return rep, nil
+		}
+		if version != ChainVersion && rep.SHA512 > 0 {
+			rep.Downgraded++
+		}
+		if version == 0 {
 			// Version-1 line: struct-order canonical form, verified by the
 			// owner of that struct.
 			if legacy == nil {
@@ -544,10 +588,13 @@ func verifyReader(r io.Reader, legacy LegacyVerifier) (Report, error) {
 				return rep, nil
 			}
 		}
-		want, err := hashOf(m, prev)
+		want, err := hashOf(m, prev, version)
 		if err != nil || want != hash {
 			rep.BrokenAt, rep.Err = line, "entry hash mismatch"
 			return rep, nil
+		}
+		if version == ChainVersion {
+			rep.SHA512++
 		}
 		prev = hash
 	}
