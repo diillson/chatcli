@@ -8,6 +8,7 @@
   "jwtcli.sign.alg_with_key": "--alg %s não se aplica a --key: um arquivo de chave assina ML-DSA-87",
   "jwtcli.sign.alg_with_secret": "--alg %s não é válido com --secret-env: use HS512 ou HS256",
   "jwtcli.sign.bad_key": "%s não é uma chave privada ML-DSA-87: %v",
+  "jwtcli.sign.bad_role": "--role %q não é um papel que o server conhece: use viewer (ou readonly), user (ou operator) ou admin",
   "jwtcli.sign.bad_ttl": "--ttl deve ser positivo e de no máximo %s",
   "jwtcli.sign.one_credential": "informe exatamente um entre --key (chave privada ML-DSA-87) e --secret-env (segredo compartilhado)",
   "jwtcli.sign.secret_empty": "a variável de ambiente %s está vazia: exporte nela o segredo compartilhado do server",

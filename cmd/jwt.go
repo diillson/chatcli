@@ -32,6 +32,12 @@ const (
 // renews.
 const jwtMaxTTL = 90 * 24 * time.Hour
 
+// jwtRoles are the role claims the server maps to an access level. A
+// token with any other role would be issued and then refused, so it is
+// refused here, where the mistake can be seen. No role is allowed: the
+// server applies its default.
+var jwtRoles = map[string]bool{"": true, "viewer": true, "readonly": true, "user": true, "operator": true, "admin": true}
+
 // RunJWTCLI implements `chatcli jwt ...`: the key pair and the tokens of a
 // server that verifies ML-DSA-87, the post-quantum signature, for
 // deployments whose identity provider does not issue it yet. It also
@@ -77,7 +83,7 @@ func printJWTUsage(w io.Writer) {
 
 The server accepts ML-DSA-87 and RS256 keys in CHATCLI_JWT_PUBLIC_KEY, in
 the same file while moving from one to the other, and HS512 and HS256
-tokens under CHATCLI_JWT_SECRET. Roles: viewer, user, admin. --ttl is
+tokens under CHATCLI_JWT_SECRET. Roles: viewer (or readonly), user (or operator), admin. --ttl is
 required to be positive and at most 2160h (90 days).`)
 }
 
@@ -131,7 +137,7 @@ func runJWTSign(args []string, stdout io.Writer) error {
 	fs.StringVar(&o.alg, "alg", "", "HS512 (default) or HS256, with --secret-env")
 	fs.DurationVar(&o.ttl, "ttl", time.Hour, "token lifetime")
 	fs.StringVar(&o.claims.Subject, "subject", "", "who the token identifies (sub)")
-	fs.StringVar(&o.claims.Role, "role", "", "viewer, user or admin")
+	fs.StringVar(&o.claims.Role, "role", "", "viewer (readonly), user (operator) or admin")
 	fs.StringVar(&o.claims.Issuer, "issuer", "", "iss claim")
 	fs.StringVar(&o.claims.Audience, "audience", "", "aud claim")
 	fs.StringVar(&o.claims.TenantID, "tenant", "", "tenant_id claim")
@@ -151,6 +157,9 @@ func runJWTSign(args []string, stdout io.Writer) error {
 func signJWT(o jwtSignOptions, now time.Time) (string, error) {
 	if strings.TrimSpace(o.claims.Subject) == "" {
 		return "", fmt.Errorf("%s", i18n.T("jwtcli.sign.subject_required"))
+	}
+	if !jwtRoles[o.claims.Role] {
+		return "", fmt.Errorf("%s", i18n.T("jwtcli.sign.bad_role", o.claims.Role))
 	}
 	if o.ttl <= 0 || o.ttl > jwtMaxTTL {
 		return "", fmt.Errorf("%s", i18n.T("jwtcli.sign.bad_ttl", jwtMaxTTL.String()))

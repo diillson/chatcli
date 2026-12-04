@@ -131,6 +131,7 @@ func TestRunJWTCLI_Refusals(t *testing.T) {
 	}
 	cases := map[string][]string{
 		"no subject":             {"sign", "--key", key},
+		"unknown role":           {"sign", "--key", key, "--subject", "a", "--role", "root"},
 		"zero ttl":               {"sign", "--key", key, "--subject", "a", "--ttl", "0"},
 		"ttl beyond the maximum": {"sign", "--key", key, "--subject", "a", "--ttl", "9000h"},
 		"no credential":          {"sign", "--subject", "a"},
@@ -150,6 +151,13 @@ func TestRunJWTCLI_Refusals(t *testing.T) {
 		}
 		if strings.Count(strings.TrimSpace(out.String()), ".") == 2 && !strings.Contains(out.String(), " ") {
 			t.Errorf("%s: a token was printed on a refusal", name)
+		}
+	}
+	// Every role the server maps is accepted, and so is no role.
+	for _, role := range []string{"viewer", "readonly", "user", "operator", "admin"} {
+		var tok bytes.Buffer
+		if err := RunJWTCLI([]string{"sign", "--key", key, "--subject", "a", "--role", role}, &tok); err != nil {
+			t.Errorf("--role %s: %v", role, err)
 		}
 	}
 	// --alg ML-DSA-87 spelled out with a key is fine.
