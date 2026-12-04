@@ -284,7 +284,7 @@ func signHybrid(path, encodedSeed, encodedMLDSASeed string) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path+".sig", sig.Marshal(), 0o644) // #nosec G306 -- public release asset
+	return os.WriteFile(filepath.Clean(path)+".sig", sig.Marshal(), 0o644) // #nosec G306 G703 -- public release asset, written beside the operator-named manifest
 }
 
 // verifyEmbedded runs the self-updater's own check: the signature must
