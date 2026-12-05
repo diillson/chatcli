@@ -45,7 +45,29 @@ type Message struct {
 	CardID string // optional board card this message is about
 	Text   string
 	At     time.Time
+	// Kind is empty for mail a recipient reads at its next turn. The other
+	// kinds belong to a consultation, where one agent asks another and waits
+	// for the answer: they are part of the record and are never queued.
+	Kind string
+	// ReplyTo is the ID of the question an answer belongs to.
+	ReplyTo string
+	// Verdict is the outcome of a review answer: VerdictPass, VerdictFail or
+	// empty when the answer carries none.
+	Verdict string
 }
+
+// Kinds of message that belong to a consultation.
+const (
+	KindQuestion = "question" // one agent asks another
+	KindReview   = "review"   // one agent asks another to validate its work
+	KindAnswer   = "answer"   // the reply to either
+)
+
+// Verdicts of a review answer.
+const (
+	VerdictPass = "pass"
+	VerdictFail = "fail"
+)
 
 // DefaultHistorySize bounds the delivered-message history ring.
 const DefaultHistorySize = 200
@@ -170,6 +192,48 @@ func (r *Registry) Send(from, to, cardID, text string) (Message, error) {
 	return msg, nil
 }
 
+// Record adds an exchange of a consultation to the history without queuing
+// it: the question was already handed to the agent that answers, and the
+// answer already went back to the one that asked. The persistence hook runs
+// as for a sent message, followed by the delivery hook, so other processes
+// see the exchange and none of them queues it.
+func (r *Registry) Record(msg Message) (Message, error) {
+	if r == nil {
+		return Message{}, errors.New("mail: nil registry")
+	}
+	msg.From = strings.TrimSpace(msg.From)
+	msg.To = normalizeRecipient(msg.To)
+	msg.Text = strings.TrimSpace(msg.Text)
+	msg.CardID = strings.TrimSpace(msg.CardID)
+	switch {
+	case msg.From == "":
+		return Message{}, errors.New("mail: sender must not be empty")
+	case msg.To == "":
+		return Message{}, errors.New("mail: recipient must not be empty")
+	case msg.Text == "":
+		return Message{}, errors.New("mail: message text must not be empty")
+	case msg.Kind == "":
+		return Message{}, errors.New("mail: only a consultation is recorded without being queued")
+	}
+
+	r.mu.Lock()
+	r.seq++
+	msg.ID = "msg-" + r.instance + "-" + strconv.FormatUint(r.seq, 10)
+	msg.At = time.Now()
+	r.markSeenLocked(msg.ID)
+	r.appendHistoryLocked(msg)
+	onSend, onDrain := r.onSend, r.onDrain
+	r.mu.Unlock()
+
+	if onSend != nil {
+		onSend(msg)
+	}
+	if onDrain != nil {
+		onDrain([]Message{msg})
+	}
+	return msg, nil
+}
+
 // enqueueLocked appends a message to its recipient queue and to the history
 // ring, marking its ID as seen. Caller must hold r.mu.
 func (r *Registry) enqueueLocked(msg Message) {
@@ -179,7 +243,12 @@ func (r *Registry) enqueueLocked(msg Message) {
 		q = append(q[:0], q[overflow:]...)
 	}
 	r.queues[msg.To] = q
+	r.appendHistoryLocked(msg)
+}
 
+// appendHistoryLocked adds a message to the bounded history. Caller must
+// hold r.mu.
+func (r *Registry) appendHistoryLocked(msg Message) {
 	r.history = append(r.history, msg)
 	if overflow := len(r.history) - r.histCap; overflow > 0 {
 		r.history = append(r.history[:0], r.history[overflow:]...)
@@ -210,6 +279,10 @@ func (r *Registry) Deliver(msg Message) bool {
 	}
 	msg.To = normalizeRecipient(msg.To)
 	if msg.ID == "" || msg.From == "" || msg.To == "" || strings.TrimSpace(msg.Text) == "" {
+		return false
+	}
+	// A consultation was answered where it was asked: it is never queued.
+	if msg.Kind != "" {
 		return false
 	}
 	r.mu.Lock()

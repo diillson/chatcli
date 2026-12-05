@@ -103,6 +103,17 @@ func (a *liveMailAdapter) History(n int) (string, error) {
 		if m.CardID != "" {
 			fmt.Fprintf(&b, " card=%s", m.CardID)
 		}
+		// A consultation between two agents: the question, or the answer
+		// to it with the verdict of a review.
+		if m.Kind != "" {
+			fmt.Fprintf(&b, " kind=%s", m.Kind)
+		}
+		if m.ReplyTo != "" {
+			fmt.Fprintf(&b, " reply_to=%s", m.ReplyTo)
+		}
+		if m.Verdict != "" {
+			fmt.Fprintf(&b, " verdict=%s", m.Verdict)
+		}
 		fmt.Fprintf(&b, " at=%s: %s\n", m.At.Format("15:04:05"), truncateForUI(m.Text, 120))
 	}
 	return b.String(), nil

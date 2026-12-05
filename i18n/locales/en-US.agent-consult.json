@@ -1,0 +1,13 @@
+{
+  "mail.kind.answer": "answer",
+  "mail.kind.answer_fail": "answer: FAIL",
+  "mail.kind.answer_pass": "answer: PASS",
+  "mail.kind.question": "question",
+  "mail.kind.review": "review request",
+  "web.ui.team.ev.answer": "{from} answered {to}",
+  "web.ui.team.ev.ask": "{from} asked {to}",
+  "web.ui.team.ev.askReview": "{from} asked {to} for a review",
+  "web.ui.team.verdict.fail": "FAIL",
+  "web.ui.team.verdict.none": "no verdict",
+  "web.ui.team.verdict.pass": "PASS"
+}

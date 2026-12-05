@@ -63,6 +63,10 @@ type WorkerReActConfig struct {
 	// NormalizePluginGrant). Usually injected from the dispatch context.
 	PluginTools []string
 	ReadOnly    bool // if true, only read/search/tree/git-read allowed
+	// NoInbox keeps the run from reading the squad mail of its agent name.
+	// An agent answering a consultation sets it: the mail belongs to the
+	// working agent of that name, not to the one answering a question.
+	NoInbox bool
 }
 
 // DefaultWorkerMaxTurns is the default maximum number of ReAct turns per worker.
@@ -137,6 +141,8 @@ func RunWorkerReAct(
 	// set one (nested delegation), preserve its depth and overwrite the
 	// dependency handles to match this invocation.
 	parentSC := getSubagentContext(ctx)
+	// Every run counts the questions it asks other agents on its own.
+	ctx = withConsultBudget(ctx)
 	ctx = withSubagentContext(ctx, subagentContext{
 		Depth:         parentSC.Depth,
 		LLMClient:     llmClient,
@@ -156,6 +162,8 @@ func RunWorkerReAct(
 	}
 	// Universal squad-mail capability (see MailToolDefinition).
 	allowed["mail"] = true
+	// Asking another agent is universal too (see ConsultToolDefinition).
+	allowed[consultSubcmd] = true
 	// Universal CCR recall (see RecallToolDefinition) — only when wired.
 	if currentCCRRecaller() != nil {
 		allowed[recallSubcmd] = true
@@ -205,7 +213,7 @@ func RunWorkerReAct(
 		// point where injecting context cannot split a tool_use/tool_result
 		// pair. Merged into a trailing user message when one exists so
 		// strict-alternation providers never see two user turns in a row.
-		history = drainWorkerInbox(liveRun, history)
+		history = drainWorkerInbox(config, liveRun, history)
 
 		// Progressively compact old tool results (turn boundary only, so a
 		// tool_use/tool_result pair is never split). CCR-backed when the
@@ -383,8 +391,12 @@ func RunWorkerReAct(
 }
 
 // drainWorkerInbox merges the agent's squad mailbox into the history at
-// the turn boundary (nil-safe).
-func drainWorkerInbox(liveRun *runs.Run, history []models.Message) []models.Message {
+// the turn boundary (nil-safe). A run that answers a consultation reads no
+// mail: see WorkerReActConfig.NoInbox.
+func drainWorkerInbox(config WorkerReActConfig, liveRun *runs.Run, history []models.Message) []models.Message {
+	if config.NoInbox {
+		return history
+	}
 	snap := liveRun.Snapshot()
 	if snap.Agent == "" {
 		return history
@@ -462,6 +474,8 @@ func buildWorkerToolDefs(config WorkerReActConfig) []models.ToolDefinition {
 	// Squad mail is a universal capability: every worker can message
 	// other agents regardless of its command allowlist.
 	toolDefs = append(toolDefs, MailToolDefinition())
+	// So is asking another agent and waiting for its answer.
+	toolDefs = append(toolDefs, ConsultToolDefinition())
 	// CCR recall is universal too: compressed/truncated results carry
 	// <<ccr:KEY>> markers every worker must be able to expand.
 	if currentCCRRecaller() != nil {
@@ -482,7 +496,7 @@ func buildWorkerSystemPrompt(config WorkerReActConfig, useNativeTools bool, task
 	} else if strings.TrimSpace(systemPrompt) != "" {
 		// XML mode keeps the specialist prompt and gains the same
 		// context-navigation guidance native mode embeds.
-		systemPrompt += "\n\n" + workerContextGuidance
+		systemPrompt += "\n\n" + workerContextGuidance + "\n\n" + consultTextModeGuidance
 	}
 
 	// Granted session plugins: name them so the model knows the surface
@@ -696,6 +710,9 @@ func runToolCall(ctx context.Context, v validatedTC, lockMgr *FileLockManager, p
 
 	// Special-case: mail is the in-memory squad message bus, not an engine
 	// subcommand.
+	if v.rtc.Subcmd == consultSubcmd {
+		return executeConsult(ctx, v)
+	}
 	if v.rtc.Subcmd == "mail" {
 		return executeMailSend(ctx, v)
 	}
@@ -1023,7 +1040,7 @@ func appendTurnFeedback(history []models.Message, useNativeTools bool, results [
 // security policy check (there is nothing for a rule to gate, and the "ask"
 // fallback would block workers on prompts no pattern can whitelist).
 func isPolicyExemptSubcmd(subcmd string) bool {
-	return subcmd == "mail" || subcmd == recallSubcmd || isContextToolSubcmd(subcmd)
+	return subcmd == "mail" || subcmd == consultSubcmd || subcmd == recallSubcmd || isContextToolSubcmd(subcmd)
 }
 
 // policyCallSurface returns the (toolName, args) pair presented to the

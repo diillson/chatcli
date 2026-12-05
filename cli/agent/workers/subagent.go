@@ -147,12 +147,7 @@ func runSubagent(ctx context.Context, args delegateArgs) (string, error) {
 		return "", errors.New("delegate tool used outside an active agent loop (no LLM client bound to context)")
 	}
 
-	maxDepth := DefaultSubagentMaxDepth
-	if v := os.Getenv("CHATCLI_AGENT_SUBAGENT_MAX_DEPTH"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil && n > 0 {
-			maxDepth = n
-		}
-	}
+	maxDepth := subagentMaxDepth()
 	if sc.Depth >= maxDepth {
 		return "", fmt.Errorf("subagent depth %d exceeds maximum %d — refusing to recurse further", sc.Depth+1, maxDepth)
 	}
