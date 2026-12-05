@@ -151,6 +151,9 @@ func mailLineHuman(m mail.Message, lead string, maxText int) string {
 	if m.CardID != "" {
 		line += colorize(" ["+m.CardID+"]", ColorPurple)
 	}
+	if tag := mailKindTag(m); tag != "" {
+		line += colorize(" ("+tag+")", ColorGray)
+	}
 	text := m.Text
 	if maxText > 0 {
 		text = truncateForUI(text, maxText)
@@ -217,4 +220,24 @@ func (cli *ChatCLI) mailPending() {
 // printMailUsage prints /mail usage help.
 func (cli *ChatCLI) printMailUsage() {
 	printSquadUsage("mail.usage.verbs")
+}
+
+// mailKindTag names what a message of a consultation is: a question, a
+// review request, or an answer with its verdict. Plain mail has no tag.
+func mailKindTag(m mail.Message) string {
+	switch m.Kind {
+	case mail.KindQuestion:
+		return i18n.T("mail.kind.question")
+	case mail.KindReview:
+		return i18n.T("mail.kind.review")
+	case mail.KindAnswer:
+		switch m.Verdict {
+		case mail.VerdictPass:
+			return i18n.T("mail.kind.answer_pass")
+		case mail.VerdictFail:
+			return i18n.T("mail.kind.answer_fail")
+		}
+		return i18n.T("mail.kind.answer")
+	}
+	return ""
 }

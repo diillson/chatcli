@@ -44,6 +44,7 @@ var uiKeys = []string{
 	"team.remote", "team.stale", "team.col.backlog", "team.col.doing", "team.col.review", "team.col.blocked", "team.col.done", "team.status.running",
 	"team.status.completed", "team.status.failed", "team.status.cancelled", "team.send.to", "team.send.placeholder", "team.send.sent", "team.stop", "team.stop.confirm",
 	"team.stop.done", "team.empty.timeline", "team.empty.runs", "team.empty.board", "team.scope.local", "team.boardError", "team.user",
+	"team.ev.ask", "team.ev.askReview", "team.ev.answer", "team.verdict.pass", "team.verdict.fail", "team.verdict.none",
 }
 
 // UILanguages are the languages the page can switch between at runtime.

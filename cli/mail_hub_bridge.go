@@ -65,6 +65,10 @@ type squadMailPayload struct {
 	CardID string    `json:"card_id,omitempty"`
 	Text   string    `json:"text"`
 	At     time.Time `json:"at"`
+	// Set only for the exchanges of a consultation (see mail.Message).
+	Kind    string `json:"kind,omitempty"`
+	ReplyTo string `json:"reply_to,omitempty"`
+	Verdict string `json:"verdict,omitempty"`
 }
 
 // squadMailAckPayload is the JSON body of a squad_mail_ack hub event.
@@ -106,6 +110,7 @@ func startMailHubBridge(ctx context.Context, store hub.Store, reg *mail.Registry
 	reg.OnSend(func(msg mail.Message) {
 		payload, err := json.Marshal(squadMailPayload{
 			ID: msg.ID, From: msg.From, To: msg.To, CardID: msg.CardID, Text: msg.Text, At: msg.At,
+			Kind: msg.Kind, ReplyTo: msg.ReplyTo, Verdict: msg.Verdict,
 		})
 		if err != nil {
 			return
@@ -191,8 +196,15 @@ func runSquadMailPoller(ctx context.Context, store hub.Store, reg *mail.Registry
 				}
 				msg := mail.Message{
 					ID: p.ID, From: p.From, To: p.To, CardID: p.CardID, Text: p.Text, At: p.At,
+					Kind: p.Kind, ReplyTo: p.ReplyTo, Verdict: p.Verdict,
 				}
 				squadMailJournal.record(msg)
+				// A consultation is part of the record only: it was answered
+				// in the process that asked, so no inbox receives it.
+				if msg.Kind != "" {
+					squadMailJournal.acknowledge([]string{msg.ID})
+					continue
+				}
 				if _, exists := candidates[p.ID]; !exists {
 					candidates[p.ID] = msg
 					order = append(order, p.ID)

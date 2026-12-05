@@ -22,8 +22,9 @@ const (
 func ClassifyToolConcurrency(subcmd string) ConcurrencyClass {
 	switch subcmd {
 	// Read-only commands: always safe to parallelize. Squad mail is an
-	// in-memory enqueue with no file/exec side effects — equally safe.
-	case "read", "tree", "search", "git-status", "git-diff", "git-log", "git-changed", "git-branch", "mail":
+	// in-memory enqueue with no file/exec side effects — equally safe, and
+	// so is asking another agent, whose answering run is read-only.
+	case "read", "tree", "search", "git-status", "git-diff", "git-log", "git-changed", "git-branch", "mail", consultSubcmd:
 		return ConcurrencySafe
 
 	// File-scoped writes: safe if targeting different files

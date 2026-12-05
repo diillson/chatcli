@@ -415,6 +415,7 @@ var nativeToolNameMap = map[string]string{
 	"clean_backups":     "clean",
 	"delegate_subagent": "delegate",
 	"send_mail":         "mail",
+	"ask_agent":         consultSubcmd,
 	"recall_output":     recallSubcmd,
 	"memory_recall":     ContextToolMemoryRecall,
 	"session_search":    ContextToolSessionSearch,

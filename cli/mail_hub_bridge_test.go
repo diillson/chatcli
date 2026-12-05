@@ -129,3 +129,50 @@ func TestMailHubBridgeHydratesUnackedAfterRestart(t *testing.T) {
 		t.Fatal("unacked message not hydrated after restart")
 	}
 }
+
+// A consultation recorded in one process shows in the other's journal with
+// its thread and verdict, and reaches no inbox there.
+func TestMailHubBridgeCarriesConsultationsWithoutDelivering(t *testing.T) {
+	t.Setenv("CHATCLI_HUB_POLL_MS", "50")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	path := filepath.Join(t.TempDir(), "hub.db")
+	squadMailJournal.reset()
+	defer squadMailJournal.reset()
+
+	regA := mail.NewRegistry(50)
+	regB := mail.NewRegistry(50)
+	stopA := startTestBridge(t, ctx, path, regA)
+	defer stopA()
+	stopB := startTestBridge(t, ctx, path, regB)
+	defer stopB()
+
+	q, err := regA.Record(mail.Message{From: "coder", To: "reviewer", Kind: mail.KindReview, Text: "validate the handler"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := regA.Record(mail.Message{From: "reviewer", To: "coder", Kind: mail.KindAnswer, ReplyTo: q.ID, Verdict: mail.VerdictPass, Text: "VERDICT: PASS"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	find := func(id string) (squadMailEntry, bool) {
+		for _, e := range squadMailJournal.snapshot() {
+			if e.Message.ID == id {
+				return e, true
+			}
+		}
+		return squadMailEntry{}, false
+	}
+	if !waitFor(t, 5*time.Second, func() bool { _, ok := find(a.ID); return ok }) {
+		t.Fatal("the consultation did not reach the journal")
+	}
+	gotQ, _ := find(q.ID)
+	gotA, _ := find(a.ID)
+	if gotQ.Message.Kind != mail.KindReview || !gotQ.Delivered || gotA.Message.ReplyTo != q.ID || gotA.Message.Verdict != mail.VerdictPass || !gotA.Delivered {
+		t.Fatalf("journal: %+v / %+v", gotQ, gotA)
+	}
+	time.Sleep(200 * time.Millisecond)
+	if n := regB.Pending(); len(n) != 0 {
+		t.Fatalf("a consultation reached an inbox of another process: %v", n)
+	}
+}

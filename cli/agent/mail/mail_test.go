@@ -211,3 +211,58 @@ func TestConcurrentSendDrain(t *testing.T) {
 		t.Fatalf("expected 160 delivered, got %d", total)
 	}
 }
+
+// A consultation is on the record and never in an inbox.
+func TestRecordKeepsAConsultationOutOfTheQueues(t *testing.T) {
+	r := NewRegistry(10)
+	var sent, acked []string
+	r.OnSend(func(m Message) { sent = append(sent, m.ID) })
+	r.OnDrain(func(ms []Message) {
+		for _, m := range ms {
+			acked = append(acked, m.ID)
+		}
+	})
+
+	q, err := r.Record(Message{From: " coder ", To: "Reviewer", CardID: " card-1 ", Kind: KindReview, Text: " is it right? "})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if q.ID == "" || q.At.IsZero() || q.From != "coder" || q.To != "reviewer" || q.CardID != "card-1" || q.Text != "is it right?" {
+		t.Fatalf("recorded question: %+v", q)
+	}
+	a, err := r.Record(Message{From: "reviewer", To: "coder", Kind: KindAnswer, ReplyTo: q.ID, Verdict: VerdictFail, Text: "no"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Pending()) != 0 || r.Drain("reviewer") != nil || r.Drain("coder") != nil {
+		t.Fatalf("a consultation was queued: %v", r.Pending())
+	}
+	recent := r.Recent(0)
+	if len(recent) != 2 || recent[0].ID != a.ID || recent[0].ReplyTo != q.ID || recent[0].Verdict != VerdictFail || recent[1].Kind != KindReview {
+		t.Fatalf("history: %+v", recent)
+	}
+	// Persisted like a sent message and acknowledged at once, so no other
+	// process queues it.
+	if len(sent) != 2 || len(acked) != 2 || sent[0] != q.ID || acked[1] != a.ID {
+		t.Fatalf("hooks: sent %v acked %v", sent, acked)
+	}
+
+	for _, bad := range []Message{
+		{To: "b", Kind: KindQuestion, Text: "x"},
+		{From: "a", Kind: KindQuestion, Text: "x"},
+		{From: "a", To: "b", Kind: KindQuestion},
+		{From: "a", To: "b", Text: "plain mail is sent, not recorded"},
+	} {
+		if _, err := r.Record(bad); err == nil {
+			t.Fatalf("recorded %+v", bad)
+		}
+	}
+	var nilReg *Registry
+	if _, err := nilReg.Record(Message{From: "a", To: "b", Kind: KindQuestion, Text: "x"}); err == nil {
+		t.Fatal("a nil registry records nothing")
+	}
+	// A consultation arriving from another process is not delivered either.
+	if r.Deliver(Message{ID: "msg-x-1", From: "a", To: "b", Kind: KindQuestion, Text: "x"}) {
+		t.Fatal("a consultation of another process reached an inbox")
+	}
+}

@@ -280,6 +280,8 @@
   .tev .head time { color:var(--faint); font-size:10.5px; margin-left:auto; }
   .tev .txt { margin-top:3px; white-space:pre-wrap; overflow-wrap:anywhere; }
   .tev.mail .txt { background:var(--user); border:1px solid var(--border); border-radius:8px; padding:7px 10px; }
+  .tev.reply { padding-left:26px; }
+  .tev.reply .txt { background:var(--panel2); }
   .tev.work .txt, .tev.card .txt { color:var(--muted); border-left:2px solid var(--border); padding-left:9px; }
   .tev.failed .txt { border-left-color:var(--err); color:var(--err); }
   .tev .gl { width:26px; height:26px; flex:none; display:flex; align-items:center; justify-content:center; color:var(--faint); }
@@ -515,6 +517,7 @@ const DEFAULTS = {
   'skin':'Theme','skin.terminal':'terminal','skin.default':'default','skin.attach':'attach','skin.image':'image','skin.mic':'mic',
   'handoff.title':'The assistant proposes running this in coder mode:','handoff.accept':'Run in coder','handoff.dismiss':'Stay in chat','handoff.dismissed':'Staying in chat.',
   'btn.team':'Team','team.tab.talk':'Conversation','team.tab.work':'Work','team.tab.board':'Board','team.details':'Show everything','team.idle':'idle','team.others':'{n} more idle','team.othersHide':'Hide idle agents','team.turn':'turn {turn} of {max}','team.unread':'{n} unread','team.count':'{n} working','team.only':'Only {name}','team.about':'About: {card}','team.ev.mail':'{from} to {to}','team.ev.start':'{from} put {to} to work','team.ev.startAlone':'{to} started working','team.ev.completed':'{from} finished','team.ev.failed':'{from} failed','team.ev.cancelled':'{from} was stopped','team.ev.cardNew':'Card {card} created in {column}','team.ev.cardMove':'{from} moved {card} from {old} to {column}','team.ev.cardMoveAlone':'{card} moved from {old} to {column}','team.ev.cardNote':'{from} wrote on {card}','team.waiting':'not read yet','team.remote':'another process','team.stale':'no signal','team.col.backlog':'Backlog','team.col.doing':'Doing','team.col.review':'Review','team.col.blocked':'Blocked','team.col.done':'Done','team.status.running':'running','team.status.completed':'done','team.status.failed':'failed','team.status.cancelled':'stopped','team.send.to':'To','team.send.placeholder':'Message to the agent… It reads it on its next turn.','team.send.sent':'Message sent to {to}.','team.stop':'Stop','team.stop.confirm':'Stop the work of {agent}?','team.stop.done':'Stop requested for {agent}.','team.empty.timeline':'Nothing has happened yet. Start a task in agent or coder mode, or send a message to an agent.','team.empty.runs':'No agent is working.','team.empty.board':'The board has no cards.','team.scope.local':'Showing this process only: the conversation hub is off.','team.boardError':'The board could not be read: {error}','team.user':'you',
+  'team.ev.ask':'{from} asked {to}','team.ev.askReview':'{from} asked {to} for a review','team.ev.answer':'{from} answered {to}','team.verdict.pass':'PASS','team.verdict.fail':'FAIL','team.verdict.none':'no verdict',
 };
 // The server ships every switchable language; the page starts in the
 // process language unless the visitor picked another one before.
@@ -1451,7 +1454,7 @@ async function refreshStatus() { try { state.status = await api('status'); setWe
 // user and the agents, the work in progress, or the board. The page polls
 // the snapshot: every two seconds while the room is open, slowly otherwise
 // to keep the count on the button fresh.
-const team = { on: false, has: false, data: null, raw: '', view: 'talk', details: false, only: '', card: '', idle: false, timer: null, busy: false };
+const team = { on: false, has: false, data: null, raw: '', view: 'talk', details: false, only: '', card: '', idle: false, timer: null, busy: false, reviews: new Set() };
 const TEAM_FAST = 2000, TEAM_SLOW = 15000, TEAM_TREES = 10;
 // Columns and statuses name their string in full, so the page test sees every key.
 const TEAM_COLS = { backlog:'team.col.backlog', doing:'team.col.doing', review:'team.col.review', blocked:'team.col.blocked', done:'team.col.done' };
@@ -1475,6 +1478,18 @@ function teamEventHTML(e) {
   switch (e.kind) {
     case 'mail':
       cls = 'mail'; lead = teamAva(teamName(e.from), working(e.from));
+      if (e.mail_kind) {
+        // A consultation: one agent asked another and got the answer at once.
+        const who = { from: teamWho(e.from), to: teamWho(e.to) };
+        if (e.mail_kind === 'answer') {
+          cls += ' reply'; head = th('team.ev.answer', who);
+          if (e.verdict === 'pass') tags = '<span class="tg ok">' + esc(t('team.verdict.pass')) + '</span>';
+          else if (e.verdict === 'fail') tags = '<span class="tg err">' + esc(t('team.verdict.fail')) + '</span>';
+          else if (team.reviews.has(e.reply_to)) tags = '<span class="tg warn">' + esc(t('team.verdict.none')) + '</span>';
+        } else head = e.mail_kind === 'review' ? th('team.ev.askReview', who) : th('team.ev.ask', who);
+        if (e.card_id) tags += '<span class="tg">' + esc(e.card_id) + '</span>';
+        break;
+      }
       head = th('team.ev.mail', { from: teamWho(e.from), to: teamWho(e.to) });
       if (!e.delivered) tags = '<span class="tg warn">' + esc(t('team.waiting')) + '</span>';
       if (e.card_id) tags += '<span class="tg">' + esc(e.card_id) + '</span>';
@@ -1561,6 +1576,7 @@ function renderTeam() {
   $('#teamOnly').textContent = team.only ? t('team.only', { name: team.only }) + ' ✕' : '';
   // Conversation: keep the reader's place unless they are at the end.
   const box = $('#teamFeed').parentElement, atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+  team.reviews = new Set(events.filter(e => e.mail_kind === 'review').map(e => e.id));
   const shown = events.filter(teamEventShown);
   $('#teamFeed').innerHTML = shown.length ? shown.map(teamEventHTML).join('') : '<div class="tempty">' + esc(t('team.empty.timeline')) + '</div>';
   if (atEnd) box.scrollTop = box.scrollHeight;

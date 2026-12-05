@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -323,5 +324,72 @@ func TestTeamRoomRPCReadsTheProcessSquad(t *testing.T) {
 	}
 	if _, err := c.TeamRoomSendRPC("", "", "hi"); !errors.Is(err, ErrTeamRecipient) {
 		t.Fatalf("a message with no recipient is refused: %v", err)
+	}
+}
+
+// A question between two agents shows as the question and its answer, with
+// the verdict; the run that answered is in the work tree only.
+func TestTeamRoomShowsConsultations(t *testing.T) {
+	src := teamRoomTestSources(t)
+	ctx, coder := src.runs.Begin(context.Background(), runs.Info{Kind: runs.KindWorker, Agent: "coder"})
+	defer coder.End(nil)
+	_, consult := src.runs.Begin(ctx, runs.Info{Kind: runs.KindConsult, Agent: "reviewer", Task: "validate"})
+	q, err := src.mail.Record(mail.Message{From: "coder", To: "reviewer", Kind: mail.KindReview, Text: "validate the handler"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := src.mail.Record(mail.Message{From: "reviewer", To: "coder", Kind: mail.KindAnswer, ReplyTo: q.ID, Verdict: mail.VerdictFail, Text: "VERDICT: FAIL"}); err != nil {
+		t.Fatal(err)
+	}
+	consult.End(nil)
+
+	room := buildTeamRoom(src, nil)
+	mails := eventsOfKind(room, TeamEventMail)
+	if len(mails) != 2 || mails[0].MailKind != mail.KindReview || mails[1].MailKind != mail.KindAnswer || mails[1].ReplyTo != q.ID || mails[1].Verdict != mail.VerdictFail {
+		t.Fatalf("consultation on the timeline: %+v", mails)
+	}
+	if !mails[0].Delivered || !mails[1].Delivered {
+		t.Fatalf("a consultation waits in no inbox: %+v", mails)
+	}
+	if starts := eventsOfKind(room, TeamEventRunStart); len(starts) != 1 || starts[0].To != "coder" {
+		t.Fatalf("the answering run adds no start to the timeline: %+v", starts)
+	}
+	if ends := eventsOfKind(room, TeamEventRunEnd); len(ends) != 0 {
+		t.Fatalf("the answering run adds no end to the timeline: %+v", ends)
+	}
+	var inTree bool
+	for _, r := range room.Runs {
+		if r.Kind == string(runs.KindConsult) && r.ParentID == coder.ID() {
+			inTree = true
+		}
+	}
+	if !inTree {
+		t.Fatalf("the answering run is under the run that asked: %+v", room.Runs)
+	}
+}
+
+func TestMailKindTagAndHistory(t *testing.T) {
+	for kind, want := range map[mail.Message]string{
+		{}:                        "",
+		{Kind: mail.KindQuestion}: "mail.kind.question",
+		{Kind: mail.KindReview}:   "mail.kind.review",
+		{Kind: mail.KindAnswer}:   "mail.kind.answer",
+		{Kind: mail.KindAnswer, Verdict: mail.VerdictPass}: "mail.kind.answer_pass",
+		{Kind: mail.KindAnswer, Verdict: mail.VerdictFail}: "mail.kind.answer_fail",
+	} {
+		got := mailKindTag(kind)
+		if want == "" && got != "" || want != "" && (got == "" || got == want) {
+			t.Fatalf("%+v: tag %q (key %q must resolve)", kind, got, want)
+		}
+	}
+	if line := mailLineHuman(mail.Message{Kind: mail.KindReview, Text: "check"}, "a → b", 0); !strings.Contains(line, "(") {
+		t.Fatalf("the list marks a review request: %q", line)
+	}
+	reg := mail.NewRegistry(0)
+	q, _ := reg.Record(mail.Message{From: "coder", To: "reviewer", Kind: mail.KindReview, Text: "check"})
+	_, _ = reg.Record(mail.Message{From: "reviewer", To: "coder", Kind: mail.KindAnswer, ReplyTo: q.ID, Verdict: mail.VerdictFail, Text: "no"})
+	out, err := newLiveMailAdapter(reg).History(10)
+	if err != nil || !strings.Contains(out, "kind=review") || !strings.Contains(out, "reply_to="+q.ID) || !strings.Contains(out, "verdict=fail") {
+		t.Fatalf("history for the model: %q, %v", out, err)
 	}
 }

@@ -130,6 +130,12 @@ type TeamEventRPC struct {
 	Column    string    `json:"column,omitempty"`
 	Delivered bool      `json:"delivered,omitempty"`
 	Remote    bool      `json:"remote,omitempty"`
+	// Of a consultation between two agents: what the message is (question,
+	// review or answer), the question an answer replies to, and the verdict
+	// of a review answer (pass or fail).
+	MailKind string `json:"mail_kind,omitempty"`
+	ReplyTo  string `json:"reply_to,omitempty"`
+	Verdict  string `json:"verdict,omitempty"`
 }
 
 // TeamRoomRPC is the snapshot a team room renders.
@@ -464,6 +470,9 @@ func mailEvent(m mail.Message, delivered, remote bool) TeamEventRPC {
 		CardID:    m.CardID,
 		Delivered: delivered,
 		Remote:    remote,
+		MailKind:  m.Kind,
+		ReplyTo:   m.ReplyTo,
+		Verdict:   m.Verdict,
 	}
 }
 
@@ -477,6 +486,11 @@ func runEvents(runList []TeamRunRPC) []TeamEventRPC {
 	}
 	out := make([]TeamEventRPC, 0, 2*len(runList))
 	for _, r := range runList {
+		// An agent answering a question is on the timeline as the question
+		// and its answer; the run itself shows in the work tree.
+		if r.Kind == string(runs.KindConsult) {
+			continue
+		}
 		from := agentOf[r.ParentID]
 		if from == "" {
 			from = r.Origin

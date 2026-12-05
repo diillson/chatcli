@@ -47,6 +47,8 @@ const (
 	KindWorker Kind = "worker"
 	// KindSubagent is a recursive delegate spawned by a worker or the loop.
 	KindSubagent Kind = "subagent"
+	// KindConsult is an agent answering a question another agent asked it.
+	KindConsult Kind = "consult"
 	// KindMoA is a Mixture-of-Agents panel member.
 	KindMoA Kind = "moa"
 	// KindHeadless is a scheduler-driven run without a TTY.

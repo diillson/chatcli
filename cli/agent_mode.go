@@ -4732,6 +4732,7 @@ func (a *AgentMode) initMultiAgent(ctx context.Context) bool {
 			a.policyAdapter.autoApprove = a.askAutoApproved
 		}
 		workers.RegisterWorkerContextProvider(a.workerTaskContext)
+		workers.RegisterAgentRegistry(a.agentRegistry)
 		if a.agentDispatcher != nil {
 			provider := a.cli.Provider
 			if provider == "" {
@@ -4837,6 +4838,7 @@ func (a *AgentMode) initMultiAgent(ctx context.Context) bool {
 	// [MEMORY AUTO-RECALL] / [SESSION RECALL] surfaces the orchestrator's
 	// system prompt carries, keyed off the task text.
 	workers.RegisterWorkerContextProvider(a.workerTaskContext)
+	workers.RegisterAgentRegistry(a.agentRegistry)
 
 	// Attach the seven-pattern quality pipeline (Self-Refine, CoVe,
 	// Reflexion, …). Pipeline starts with the hooks selected by the
