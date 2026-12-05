@@ -237,22 +237,25 @@
   :root[data-skin] .switch input:checked + .track { border-color:var(--ok); }
   :root[data-skin] .seg button.on { box-shadow:inset 0 -2px 0 var(--strong); }
   /* ---------- team room ---------- */
-  #team { display:none; grid-row:1 / -1; min-height:0; grid-template-columns:clamp(220px, 18vw, 300px) minmax(0,1fr) clamp(260px, 22vw, 380px); grid-template-rows:minmax(0,1fr); }
+  #team { display:none; grid-row:1 / -1; min-height:0; grid-template-columns:clamp(200px, 16vw, 260px) minmax(0,1fr); grid-template-rows:minmax(0,1fr); }
   #app.team #team { display:grid; }
   #app.team #transcript, #app.team #composer { display:none; }
   #btnTeam.on { color:var(--strong); border-color:var(--border); background:var(--panel2); }
   #teamCount { margin-left:6px; color:var(--ok); font-size:10.5px; }
-  #team .col { display:flex; flex-direction:column; min-height:0; min-width:0; border-right:1px solid var(--border); }
-  #team .col:last-child { border-right:0; }
+  #team .col { display:flex; flex-direction:column; min-height:0; min-width:0; }
+  #team .col.side { border-right:1px solid var(--border); }
   #team .scroll { overflow:auto; flex:1; min-height:0; }
-  #team .aside-h .n { color:var(--faint); text-transform:none; letter-spacing:0; }
-  .agent { display:flex; gap:9px; padding:9px 10px; border-bottom:1px solid var(--border); cursor:pointer; }
+  .agent { display:flex; align-items:center; gap:9px; padding:8px 10px; cursor:pointer; }
   .agent:hover, .agent.on { background:var(--panel2); }
   .agent .body { flex:1; min-width:0; }
-  .agent .nm { display:flex; align-items:center; gap:6px; color:var(--strong); }
-  .agent .nm b { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; }
-  .agent .what { color:var(--muted); font-size:11.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .agent .tags { display:flex; flex-wrap:wrap; gap:4px; margin-top:3px; }
+  .agent b { display:block; color:var(--strong); font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .agent .what { color:var(--muted); font-size:11px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .agent .n { flex:none; min-width:18px; text-align:center; border-radius:9px; padding:0 5px; font-size:10px; background:var(--warn); color:var(--on-brand); font-weight:700; }
+  .agent button { flex:none; display:none; padding:1px 7px; font-size:10.5px; }
+  .agent:hover button, .agent:focus-within button { display:inline-block; }
+  @media (hover:none) { .agent button { display:inline-block; } }
+  #teamOthers { margin:6px 10px; width:calc(100% - 20px); text-align:left; font-size:11px; }
+  #teamNote { padding:8px 10px; border-top:1px solid var(--border); }
   .ava { width:26px; height:26px; border-radius:6px; flex:none; display:flex; align-items:center; justify-content:center; font-size:10.5px; font-weight:700; color:#0B0E14; position:relative; }
   .ava.sm { width:20px; height:20px; font-size:9px; border-radius:5px; }
   .ava.live::after { content:''; position:absolute; right:-3px; bottom:-3px; width:9px; height:9px; border-radius:50%; background:var(--ok); border:2px solid var(--panel); animation:teamPulse 1.6s ease-in-out infinite; }
@@ -262,10 +265,14 @@
   .tg.ok { color:var(--ok); border-color:color-mix(in srgb, var(--ok) 45%, var(--border)); }
   .tg.err { color:var(--err); border-color:color-mix(in srgb, var(--err) 45%, var(--border)); }
   .tg.warn { color:var(--warn); border-color:color-mix(in srgb, var(--warn) 45%, var(--border)); }
-  #teamFilters { display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:7px 12px; border-bottom:1px solid var(--border); }
-  #teamFilters .seg button { font-size:11.5px; padding:3px 9px; }
-  #teamScope { padding:5px 12px; border-bottom:1px solid var(--border); }
-  #teamFeed { padding:12px 14px; display:flex; flex-direction:column; gap:9px; }
+  #teamBar { display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:7px 14px; border-bottom:1px solid var(--border); }
+  #teamBar .seg button { padding:3px 12px; }
+  #teamBar .grow { flex:1; }
+  #teamBar .seg i { font-style:normal; color:var(--faint); margin-left:5px; font-size:10.5px; }
+  #teamBar label { display:flex; align-items:center; gap:5px; color:var(--muted); font-size:11px; cursor:pointer; }
+  .tview { display:none; flex:1; min-height:0; flex-direction:column; }
+  .tview.on { display:flex; }
+  #teamFeed { padding:14px; display:flex; flex-direction:column; gap:10px; }
   .tev { display:flex; gap:9px; max-width:var(--col-max); width:100%; margin:0 auto; }
   .tev .body { flex:1; min-width:0; }
   .tev .head { display:flex; flex-wrap:wrap; align-items:baseline; gap:6px; color:var(--muted); font-size:11.5px; }
@@ -276,34 +283,31 @@
   .tev.work .txt, .tev.card .txt { color:var(--muted); border-left:2px solid var(--border); padding-left:9px; }
   .tev.failed .txt { border-left-color:var(--err); color:var(--err); }
   .tev .gl { width:26px; height:26px; flex:none; display:flex; align-items:center; justify-content:center; color:var(--faint); }
-  .tempty { color:var(--faint); padding:22px 14px; text-align:center; }
-  #teamSend { border-top:1px solid var(--border); background:var(--panel); padding:9px 12px 11px; display:flex; gap:7px; align-items:center; }
+  .tempty { color:var(--faint); padding:28px 14px; text-align:center; }
+  #teamSend { border-top:1px solid var(--border); background:var(--panel); padding:9px 14px 11px; display:flex; flex-wrap:wrap; gap:7px; align-items:center; }
   #teamSend select { flex:0 1 150px; min-width:90px; }
-  #teamSend input[type=text] { flex:1 1 0; min-width:120px; padding:6px 9px; }
+  #teamSend input[type=text] { flex:1 1 0; min-width:140px; padding:6px 9px; }
   #teamSend button { flex:none; }
-  .trun { padding:7px 10px; border-bottom:1px solid var(--border); }
+  #teamAbout { flex:1 1 100%; display:none; }
+  #teamRuns { padding:8px 14px; max-width:var(--col-max); width:100%; margin:0 auto; }
+  .trun { padding:7px 0; }
   .trun .top { display:flex; align-items:center; gap:7px; }
   .trun .top b { color:var(--strong); font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .trun .top .grow { flex:1; }
-  .trun .task { color:var(--muted); font-size:11.5px; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
-  .trun .act { color:var(--faint); font-size:10.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .trun .task { color:var(--muted); font-size:11.5px; margin-left:27px; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
+  .trun .act { color:var(--faint); font-size:10.5px; margin-left:27px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .trun button { padding:1px 7px; font-size:10.5px; }
-  .tkids { margin-left:13px; border-left:1px solid var(--border); }
-  .tcol { padding:6px 10px 2px; color:var(--muted); font-size:10.5px; text-transform:uppercase; letter-spacing:.06em; }
-  .tcard { padding:5px 10px; display:flex; gap:7px; align-items:baseline; cursor:pointer; }
-  .tcard:hover { background:var(--panel2); }
-  .tcard .ttl { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .tcard .who { color:var(--faint); font-size:10.5px; }
-  #team .half { flex:1 1 50%; min-height:0; display:flex; flex-direction:column; }
-  #team .half + .half { border-top:1px solid var(--border); }
-  @media (max-width: 1100px) {
-    #team { grid-template-columns:minmax(0,1fr); grid-template-rows:auto; overflow:auto; }
-    #team .col { border-right:0; border-bottom:1px solid var(--border); }
-    #team .col .scroll { max-height:46vh; flex:none; }
-    #team .half { flex:none; }
-    #teamSend { flex-wrap:wrap; }
-    #team .col.mid { order:-1; min-height:70vh; }
-    #team .col.mid .scroll { max-height:none; }
+  .tkids { margin-left:9px; padding-left:12px; border-left:1px solid var(--border); }
+  #teamBoard { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(190px, 1fr); gap:10px; padding:12px 14px; align-items:start; }
+  .tcol { background:var(--panel); border:1px solid var(--border); border-radius:8px; min-width:0; }
+  .tcol h4 { margin:0; padding:7px 10px; font-size:10.5px; font-weight:600; color:var(--muted); text-transform:uppercase; letter-spacing:.06em; border-bottom:1px solid var(--border); }
+  .tcard { margin:7px; padding:7px 9px; background:var(--panel2); border:1px solid var(--border); border-radius:6px; cursor:pointer; }
+  .tcard:hover { border-color:var(--muted); }
+  .tcard .who { display:flex; align-items:center; gap:5px; margin-top:5px; color:var(--faint); font-size:10.5px; }
+  @media (max-width: 900px) {
+    #team { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); }
+    #team .col.side { border-right:0; border-bottom:1px solid var(--border); max-height:30vh; }
+    #teamBoard { grid-auto-flow:row; grid-auto-columns:auto; }
   }
   @media (max-width: 1440px) { #sessionLabel { display:none; } }
   @media (max-width: 1180px) { #route { display:none; } }
@@ -398,39 +402,33 @@
       </div>
     </div>
     <section id="team">
-      <div class="col">
-        <div class="aside-h"><span data-i18n="team.agents">Agents</span><span class="grow"></span><span class="n" id="teamAgentCount"></span></div>
-        <div class="scroll" id="teamAgents"></div>
+      <div class="col side">
+        <div class="scroll"><div id="teamAgents"></div><button class="ghost" id="teamOthers" style="display:none"></button></div>
+        <div class="hint" id="teamNote" style="display:none"></div>
       </div>
-      <div class="col mid">
-        <div id="teamFilters">
-          <span class="seg" id="teamKind">
-            <button data-kind="all" class="on" data-i18n="team.filter.all">Everything</button>
-            <button data-kind="mail" data-i18n="team.filter.mail">Messages</button>
-            <button data-kind="work" data-i18n="team.filter.work">Work</button>
-            <button data-kind="card" data-i18n="team.filter.board">Board</button>
+      <div class="col">
+        <div id="teamBar">
+          <span class="seg" id="teamTabs">
+            <button data-view="talk" class="on"><span data-i18n="team.tab.talk">Conversation</span></button>
+            <button data-view="work"><span data-i18n="team.tab.work">Work</span><i id="teamWorkN"></i></button>
+            <button data-view="board"><span data-i18n="team.tab.board">Board</span><i id="teamBoardN"></i></button>
           </span>
           <button class="ghost" id="teamOnly" style="display:none"></button>
+          <span class="grow"></span>
+          <label id="teamDetailsBox"><input type="checkbox" id="teamDetails"><span data-i18n="team.details">Show everything</span></label>
         </div>
-        <div class="hint" id="teamScope"></div>
-        <div class="scroll"><div id="teamFeed"></div></div>
-        <form id="teamSend">
-          <label class="hint" for="teamTo" data-i18n="team.send.to">To</label>
-          <select id="teamTo"></select>
-          <select id="teamCard"></select>
-          <input type="text" id="teamText" maxlength="8000" autocomplete="off" data-i18n-placeholder="team.send.placeholder" placeholder="Message to the agent… It reads it on its next turn.">
-          <button class="primary" type="submit" data-i18n="composer.send">Send</button>
-        </form>
-      </div>
-      <div class="col">
-        <div class="half">
-          <div class="aside-h"><span data-i18n="team.runs">Work</span></div>
-          <div class="scroll" id="teamRuns"></div>
+        <div class="tview on" data-view="talk">
+          <div class="scroll"><div id="teamFeed"></div></div>
+          <form id="teamSend">
+            <button class="ghost" type="button" id="teamAbout"></button>
+            <label class="hint" for="teamTo" data-i18n="team.send.to">To</label>
+            <select id="teamTo"></select>
+            <input type="text" id="teamText" maxlength="8000" autocomplete="off" data-i18n-placeholder="team.send.placeholder" placeholder="Message to the agent… It reads it on its next turn.">
+            <button class="primary" type="submit" data-i18n="composer.send">Send</button>
+          </form>
         </div>
-        <div class="half">
-          <div class="aside-h"><span data-i18n="team.board">Board</span></div>
-          <div class="scroll" id="teamBoard"></div>
-        </div>
+        <div class="tview" data-view="work"><div class="scroll"><div id="teamRuns"></div></div></div>
+        <div class="tview" data-view="board"><div class="scroll"><div id="teamBoard"></div></div></div>
       </div>
     </section>
   </main>
@@ -516,7 +514,7 @@ const DEFAULTS = {
   'theme':'theme','lang':'language','offline':'Server unreachable','busy':'A turn is already running',
   'skin':'Theme','skin.terminal':'terminal','skin.default':'default','skin.attach':'attach','skin.image':'image','skin.mic':'mic',
   'handoff.title':'The assistant proposes running this in coder mode:','handoff.accept':'Run in coder','handoff.dismiss':'Stay in chat','handoff.dismissed':'Staying in chat.',
-  'btn.team':'Team','team.agents':'Agents','team.timeline':'Timeline','team.runs':'Work','team.board':'Board','team.working':'working','team.idle':'idle','team.custom':'yours','team.readonly':'read-only','team.turn':'turn {turn} of {max}','team.unread':'{n} unread','team.openCards':'{n} card(s)','team.count':'{n} working','team.filter.all':'Everything','team.filter.mail':'Messages','team.filter.work':'Work','team.filter.board':'Board','team.only':'Only {name}','team.ev.mail':'{from} to {to}','team.ev.start':'{from} put {to} to work','team.ev.startAlone':'{to} started working','team.ev.completed':'{from} finished','team.ev.failed':'{from} failed','team.ev.cancelled':'{from} was stopped','team.ev.cardNew':'Card {card} created in {column}','team.ev.cardMove':'{from} moved {card} from {old} to {column}','team.ev.cardMoveAlone':'{card} moved from {old} to {column}','team.ev.cardNote':'{from} wrote on {card}','team.delivered':'read','team.waiting':'not read yet','team.remote':'another process','team.stale':'no signal','team.col.backlog':'Backlog','team.col.doing':'Doing','team.col.review':'Review','team.col.blocked':'Blocked','team.col.done':'Done','team.status.running':'running','team.status.completed':'done','team.status.failed':'failed','team.status.cancelled':'stopped','team.send.to':'To','team.send.noCard':'No card','team.send.placeholder':'Message to the agent… It reads it on its next turn.','team.send.sent':'Message sent to {to}.','team.stop':'Stop','team.stop.confirm':'Stop the work of {agent}?','team.stop.done':'Stop requested for {agent}.','team.empty.timeline':'Nothing has happened yet. Start a task in agent or coder mode, or send a message to an agent.','team.empty.runs':'No agent is working.','team.empty.board':'The board has no cards.','team.scope.shared':'Includes the agents of other ChatCLI processes.','team.scope.local':'This process only: the conversation hub is off, so agents of other ChatCLI processes do not show here.','team.boardError':'The board could not be read: {error}','team.user':'you',
+  'btn.team':'Team','team.tab.talk':'Conversation','team.tab.work':'Work','team.tab.board':'Board','team.details':'Show everything','team.idle':'idle','team.others':'{n} more idle','team.othersHide':'Hide idle agents','team.turn':'turn {turn} of {max}','team.unread':'{n} unread','team.count':'{n} working','team.only':'Only {name}','team.about':'About: {card}','team.ev.mail':'{from} to {to}','team.ev.start':'{from} put {to} to work','team.ev.startAlone':'{to} started working','team.ev.completed':'{from} finished','team.ev.failed':'{from} failed','team.ev.cancelled':'{from} was stopped','team.ev.cardNew':'Card {card} created in {column}','team.ev.cardMove':'{from} moved {card} from {old} to {column}','team.ev.cardMoveAlone':'{card} moved from {old} to {column}','team.ev.cardNote':'{from} wrote on {card}','team.waiting':'not read yet','team.remote':'another process','team.stale':'no signal','team.col.backlog':'Backlog','team.col.doing':'Doing','team.col.review':'Review','team.col.blocked':'Blocked','team.col.done':'Done','team.status.running':'running','team.status.completed':'done','team.status.failed':'failed','team.status.cancelled':'stopped','team.send.to':'To','team.send.placeholder':'Message to the agent… It reads it on its next turn.','team.send.sent':'Message sent to {to}.','team.stop':'Stop','team.stop.confirm':'Stop the work of {agent}?','team.stop.done':'Stop requested for {agent}.','team.empty.timeline':'Nothing has happened yet. Start a task in agent or coder mode, or send a message to an agent.','team.empty.runs':'No agent is working.','team.empty.board':'The board has no cards.','team.scope.local':'Showing this process only: the conversation hub is off.','team.boardError':'The board could not be read: {error}','team.user':'you',
 };
 // The server ships every switchable language; the page starts in the
 // process language unless the visitor picked another one before.
@@ -1449,11 +1447,16 @@ async function refreshSessions() { try { const j = await api('sessions'); state.
 async function refreshStatus() { try { state.status = await api('status'); setWebTheme(state.status.web_theme, state.status.theme_vars); renderStatus(); renderMCP(); $('#beat').classList.add('on'); } catch { $('#beat').classList.remove('on'); } }
 
 // ---------- team room ----------
-// One view of the squad: who is working, what agents and the user tell each
-// other, and where the cards stand. The page polls the snapshot: every two
-// seconds while the room is open, slowly otherwise to keep the count fresh.
-const team = { on: false, has: false, data: null, raw: '', kind: 'all', only: '', timer: null, busy: false };
+// One view of the squad, one thing at a time: the conversation between the
+// user and the agents, the work in progress, or the board. The page polls
+// the snapshot: every two seconds while the room is open, slowly otherwise
+// to keep the count on the button fresh.
+const team = { on: false, has: false, data: null, raw: '', view: 'talk', details: false, only: '', card: '', idle: false, timer: null, busy: false };
 const TEAM_FAST = 2000, TEAM_SLOW = 15000, TEAM_TREES = 10;
+// Columns and statuses name their string in full, so the page test sees every key.
+const TEAM_COLS = { backlog:'team.col.backlog', doing:'team.col.doing', review:'team.col.review', blocked:'team.col.blocked', done:'team.col.done' };
+const TEAM_STATUS = { running:'team.status.running', completed:'team.status.completed', failed:'team.status.failed', cancelled:'team.status.cancelled' };
+const TEAM_ENDS = { completed:'team.ev.completed', failed:'team.ev.failed', cancelled:'team.ev.cancelled' };
 // th renders a sentence template whose placeholders are HTML already.
 function th(k, vars) { return esc(t(k, Object.fromEntries(Object.keys(vars).map(v => [v, '\u0001' + v + '\u0001'])))).replace(/\u0001(\w+)\u0001/g, (_, v) => vars[v]); }
 function teamHue(name) { let h = 0; for (const c of String(name)) h = (h * 31 + c.codePointAt(0)) % 360; return h; }
@@ -1464,10 +1467,6 @@ function teamAva(name, live, small) {
 }
 function teamWho(name) { return '<b>' + esc(teamName(name || '?')) + '</b>'; }
 function teamTime(iso) { const d = new Date(iso); return !iso || d.getFullYear() < 2000 ? '' : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); }
-// Columns and statuses name their string in full, so the page test sees every key.
-const TEAM_COLS = { backlog:'team.col.backlog', doing:'team.col.doing', review:'team.col.review', blocked:'team.col.blocked', done:'team.col.done' };
-const TEAM_STATUS = { running:'team.status.running', completed:'team.status.completed', failed:'team.status.failed', cancelled:'team.status.cancelled' };
-const TEAM_ENDS = { completed:'team.ev.completed', failed:'team.ev.failed', cancelled:'team.ev.cancelled' };
 function teamCol(c) { return TEAM_COLS[c] ? t(TEAM_COLS[c]) : c; }
 function teamCardRef(e) { return '<b>' + esc(e.card_title || e.card_id) + '</b>'; }
 function teamEventHTML(e) {
@@ -1477,7 +1476,7 @@ function teamEventHTML(e) {
     case 'mail':
       cls = 'mail'; lead = teamAva(teamName(e.from), working(e.from));
       head = th('team.ev.mail', { from: teamWho(e.from), to: teamWho(e.to) });
-      tags = '<span class="tg ' + (e.delivered ? 'ok' : 'warn') + '">' + esc(t(e.delivered ? 'team.delivered' : 'team.waiting')) + '</span>';
+      if (!e.delivered) tags = '<span class="tg warn">' + esc(t('team.waiting')) + '</span>';
       if (e.card_id) tags += '<span class="tg">' + esc(e.card_id) + '</span>';
       break;
     case 'run_start':
@@ -1505,23 +1504,35 @@ function teamEventHTML(e) {
   if (e.remote) tags += '<span class="tg">' + esc(t('team.remote')) + '</span>';
   return '<div class="tev ' + cls + '">' + lead + '<div class="body"><div class="head"><span>' + head + '</span>' + tags + '<time>' + esc(teamTime(e.at)) + '</time></div>' + (text ? '<div class="txt">' + esc(text) + '</div>' : '') + '</div></div>';
 }
+// The conversation shows what people would say out loud: messages, who was
+// put to work, and what went wrong. The rest (runs that ended well, every
+// card change) is one switch away.
 function teamEventShown(e) {
-  const group = e.kind === 'mail' ? 'mail' : e.kind.startsWith('run_') ? 'work' : 'card';
-  if (team.kind !== 'all' && team.kind !== group) return false;
-  return !team.only || e.from === team.only || e.to === team.only;
+  if (team.only && e.from !== team.only && e.to !== team.only) return false;
+  if (team.details) return true;
+  return e.kind === 'mail' || e.kind === 'run_start' || (e.kind === 'run_end' && e.status !== 'completed') || e.kind === 'card_note';
 }
 function teamRunHTML(r, kids) {
   const running = r.status === 'running' && !r.stale;
   let tags = '';
   if (r.stale) tags += '<span class="tg warn">' + esc(t('team.stale')) + '</span>';
-  else tags += '<span class="tg ' + (running ? 'ok' : r.status === 'failed' ? 'err' : '') + '">' + esc(TEAM_STATUS[r.status] ? t(TEAM_STATUS[r.status]) : r.status) + '</span>';
-  if (running && r.max_turns) tags += '<span class="tg">' + esc(t('team.turn', { turn: r.turn || 0, max: r.max_turns })) + '</span>';
+  else if (!running) tags += '<span class="tg ' + (r.status === 'failed' ? 'err' : '') + '">' + esc(TEAM_STATUS[r.status] ? t(TEAM_STATUS[r.status]) : r.status) + '</span>';
+  if (running && r.max_turns) tags += '<span class="tg ok">' + esc(t('team.turn', { turn: r.turn || 0, max: r.max_turns })) + '</span>';
   if (r.remote) tags += '<span class="tg">' + esc(t('team.remote')) + '</span>';
   const stop = running ? '<button class="danger" data-stop="' + esc(r.id) + '" data-agent="' + esc(r.agent) + '">' + esc(t('team.stop')) + '</button>' : '';
   const sub = (kids.get(r.id) || []).map(k => teamRunHTML(k, kids)).join('');
   return '<div class="trun"><div class="top">' + teamAva(r.agent, running, true) + '<b>' + esc(r.agent) + '</b>' + tags + '<span class="grow"></span>' + stop + '</div>'
     + (r.task ? '<div class="task" title="' + esc(r.task) + '">' + esc(r.task) + '</div>' : '') + (running && r.action ? '<div class="act">' + esc(r.action) + '</div>' : '')
     + (r.status === 'failed' && r.error ? '<div class="act" style="color:var(--err)">' + esc(r.error) + '</div>' : '') + '</div>' + (sub ? '<div class="tkids">' + sub + '</div>' : '');
+}
+function teamAgentHTML(a) {
+  const live = a.state === 'working';
+  const turn = live && a.max_turns ? t('team.turn', { turn: a.turn || 0, max: a.max_turns }) : '';
+  const what = live ? [turn, a.action || a.task || ''].filter(Boolean).join(' · ') : t('team.idle');
+  return '<div class="agent' + (team.only === a.name ? ' on' : '') + '" data-agent="' + esc(a.name) + '" title="' + esc(a.description || a.title || a.name) + '">' + teamAva(a.name, live)
+    + '<div class="body"><b>' + esc(a.name) + '</b><div class="what">' + esc(what) + '</div></div>'
+    + (a.pending_mail ? '<span class="n" title="' + esc(t('team.unread', { n: a.pending_mail })) + '">' + a.pending_mail + '</span>' : '')
+    + (live && a.run_id ? '<button class="danger" data-stop="' + esc(a.run_id) + '" data-agent="' + esc(a.name) + '">' + esc(t('team.stop')) + '</button>' : '') + '</div>';
 }
 function renderTeam() {
   const d = team.data; if (!d) return;
@@ -1530,29 +1541,29 @@ function renderTeam() {
   $('#teamCount').textContent = working ? '● ' + working : '';
   $('#btnTeam').title = t('team.count', { n: working });
   if (!team.on) return;
-  $('#teamAgentCount').textContent = t('team.count', { n: working });
-  // Agents: the ones working first, then by name.
+  // Agents: the ones with something going on. The idle rest is one click away.
   const sorted = agents.slice().sort((a, b) => (a.state === 'working' ? 0 : 1) - (b.state === 'working' ? 0 : 1) || a.name.localeCompare(b.name));
-  $('#teamAgents').innerHTML = sorted.map(a => {
-    const live = a.state === 'working';
-    let tags = '<span class="tg ' + (live ? 'ok' : '') + '">' + esc(t(live ? 'team.working' : 'team.idle')) + '</span>';
-    if (live && a.max_turns) tags += '<span class="tg">' + esc(t('team.turn', { turn: a.turn || 0, max: a.max_turns })) + '</span>';
-    if (a.pending_mail) tags += '<span class="tg warn">' + esc(t('team.unread', { n: a.pending_mail })) + '</span>';
-    if (a.open_cards) tags += '<span class="tg">' + esc(t('team.openCards', { n: a.open_cards })) + '</span>';
-    if (a.custom) tags += '<span class="tg">' + esc(t('team.custom')) + '</span>';
-    if (a.read_only) tags += '<span class="tg">' + esc(t('team.readonly')) + '</span>';
-    const what = live ? (a.action || a.task || '') : (a.description || '');
-    return '<div class="agent' + (team.only === a.name ? ' on' : '') + '" data-agent="' + esc(a.name) + '" title="' + esc(a.description || a.title || a.name) + '">' + teamAva(a.name, live)
-      + '<div class="body"><div class="nm"><b>' + esc(a.name) + '</b></div><div class="what">' + esc(what) + '</div><div class="tags">' + tags + '</div></div></div>';
-  }).join('');
-  // Timeline: keep the reader's place unless they are at the end.
+  const busy = a => a.state === 'working' || a.pending_mail > 0 || a.open_cards > 0 || a.name === team.only;
+  const active = sorted.filter(busy), idle = sorted.filter(a => !busy(a));
+  $('#teamAgents').innerHTML = (team.idle || !active.length ? sorted : active).map(teamAgentHTML).join('');
+  const others = $('#teamOthers');
+  others.style.display = idle.length && active.length ? '' : 'none';
+  others.textContent = team.idle ? t('team.othersHide') : t('team.others', { n: idle.length });
+  const note = d.board_error ? t('team.boardError', { error: d.board_error }) : d.shared ? '' : t('team.scope.local');
+  $('#teamNote').style.display = note ? '' : 'none'; $('#teamNote').textContent = note;
+  // The bar: one view at a time.
+  $$('#teamTabs button').forEach(b => b.classList.toggle('on', b.dataset.view === team.view));
+  $$('#team .tview').forEach(v => v.classList.toggle('on', v.dataset.view === team.view));
+  const live = runs.filter(r => r.status === 'running' && !r.stale).length, open = cards.filter(k => k.column !== 'done').length;
+  $('#teamWorkN').textContent = live || ''; $('#teamBoardN').textContent = open || '';
+  $('#teamDetailsBox').style.display = team.view === 'talk' ? '' : 'none';
+  $('#teamOnly').style.display = team.only && team.view === 'talk' ? '' : 'none';
+  $('#teamOnly').textContent = team.only ? t('team.only', { name: team.only }) + ' ✕' : '';
+  // Conversation: keep the reader's place unless they are at the end.
   const box = $('#teamFeed').parentElement, atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
   const shown = events.filter(teamEventShown);
   $('#teamFeed').innerHTML = shown.length ? shown.map(teamEventHTML).join('') : '<div class="tempty">' + esc(t('team.empty.timeline')) + '</div>';
   if (atEnd) box.scrollTop = box.scrollHeight;
-  $('#teamScope').textContent = d.board_error ? t('team.boardError', { error: d.board_error }) : t(d.shared ? 'team.scope.shared' : 'team.scope.local');
-  $('#teamOnly').style.display = team.only ? '' : 'none';
-  $('#teamOnly').textContent = team.only ? t('team.only', { name: team.only }) + ' ✕' : '';
   // Work: the trees with something running, then the latest finished ones.
   const ids = new Set(runs.map(r => r.id)), kids = new Map();
   runs.forEach(r => { if (r.parent_id && ids.has(r.parent_id)) { if (!kids.has(r.parent_id)) kids.set(r.parent_id, []); kids.get(r.parent_id).push(r); } });
@@ -1560,17 +1571,19 @@ function renderTeam() {
   const roots = runs.filter(r => !r.parent_id || !ids.has(r.parent_id)).reverse();
   const trees = roots.filter(alive).concat(roots.filter(r => !alive(r)).slice(0, TEAM_TREES));
   $('#teamRuns').innerHTML = trees.length ? trees.map(r => teamRunHTML(r, kids)).join('') : '<div class="tempty">' + esc(t('team.empty.runs')) + '</div>';
-  // Board, by column.
+  // Board: a column each, the empty ones left out.
   $('#teamBoard').innerHTML = cards.length ? (d.columns || []).map(c => {
     const inCol = cards.filter(k => k.column === c); if (!inCol.length) return '';
-    return '<div class="tcol">' + esc(teamCol(c)) + ' · ' + inCol.length + '</div>' + inCol.map(k => '<div class="tcard" data-card="' + esc(k.id) + '" title="' + esc(k.id + ' · ' + k.title) + '"><span class="ttl">' + esc(k.title) + '</span><span class="who">' + esc(k.assignee || '') + '</span></div>').join('');
+    return '<div class="tcol"><h4>' + esc(teamCol(c)) + ' · ' + inCol.length + '</h4>' + inCol.map(k => '<div class="tcard" data-card="' + esc(k.id) + '" title="' + esc(k.id) + '">' + esc(k.title)
+      + (k.assignee ? '<div class="who">' + teamAva(k.assignee, false, true) + esc(k.assignee) + '</div>' : '') + '</div>').join('') + '</div>';
   }).join('') : '<div class="tempty">' + esc(t('team.empty.board')) + '</div>';
-  // The pickers keep what was chosen across refreshes.
-  const to = $('#teamTo'), card = $('#teamCard'), toWas = to.value || team.only, cardWas = card.value;
+  // The recipient keeps what was chosen across refreshes.
+  const to = $('#teamTo'), toWas = to.value || team.only;
   to.innerHTML = sorted.map(a => '<option value="' + esc(a.name) + '">' + esc(a.name) + '</option>').join('');
   if (sorted.some(a => a.name === toWas)) to.value = toWas;
-  card.innerHTML = '<option value="">' + esc(t('team.send.noCard')) + '</option>' + cards.filter(k => k.column !== 'done').map(k => '<option value="' + esc(k.id) + '">' + esc(k.title) + '</option>').join('');
-  if (cards.some(k => k.id === cardWas)) card.value = cardWas;
+  const about = cards.find(k => k.id === team.card); if (!about) team.card = '';
+  $('#teamAbout').style.display = about ? 'block' : 'none';
+  $('#teamAbout').textContent = about ? t('team.about', { card: about.title }) + ' ✕' : '';
 }
 async function refreshTeam(force) {
   if (!team.has || team.busy || (document.hidden && !force)) return;
@@ -1580,6 +1593,7 @@ async function refreshTeam(force) {
     if (force || raw !== team.raw) { team.raw = raw; team.data = r; renderTeam(); }
   } catch {} finally { team.busy = false; }
 }
+function teamToEnd() { const box = $('#teamFeed').parentElement; box.scrollTop = box.scrollHeight; }
 function scheduleTeam() { clearInterval(team.timer); if (team.has) team.timer = setInterval(refreshTeam, team.on ? TEAM_FAST : TEAM_SLOW); }
 function setTeam(on) {
   team.on = !!on && team.has;
@@ -1587,32 +1601,37 @@ function setTeam(on) {
   scheduleTeam();
   // The address keeps the view, so a reload opens the room and Back leaves it.
   if ((location.hash === '#team') !== team.on) location.hash = team.on ? 'team' : '';
-  if (team.on) { refreshTeam(true).then(() => { const box = $('#teamFeed').parentElement; box.scrollTop = box.scrollHeight; }); } else input.focus();
+  if (team.on) refreshTeam(true).then(teamToEnd); else input.focus();
 }
 function enableTeam(has) {
   team.has = !!has; $('#btnTeam').style.display = team.has ? '' : 'none';
   if (team.has && location.hash === '#team') setTeam(true); else { scheduleTeam(); if (team.has) refreshTeam(true); }
 }
-$('#btnTeam').addEventListener('click', () => setTeam(!team.on));
-$$('#teamKind button').forEach(b => b.addEventListener('click', () => { team.kind = b.dataset.kind; $$('#teamKind button').forEach(x => x.classList.toggle('on', x === b)); renderTeam(); }));
-$('#teamOnly').addEventListener('click', () => { team.only = ''; renderTeam(); });
-$('#teamAgents').addEventListener('click', e => {
-  const a = e.target.closest('[data-agent]'); if (!a) return;
-  team.only = team.only === a.dataset.agent ? '' : a.dataset.agent;
-  if (team.only) $('#teamTo').value = team.only;
-  renderTeam();
-});
-$('#teamBoard').addEventListener('click', e => { const c = e.target.closest('[data-card]'); if (c) { $('#teamCard').value = c.dataset.card; $('#teamText').focus(); } });
-$('#teamRuns').addEventListener('click', async e => {
-  const b = e.target.closest('[data-stop]'); if (!b) return;
+async function teamStop(b) {
   if (!confirm(t('team.stop.confirm', { agent: b.dataset.agent }))) return;
   try { await api('team/runs/' + encodeURIComponent(b.dataset.stop) + '/cancel', { method: 'POST' }); toast(t('team.stop.done', { agent: b.dataset.agent })); refreshTeam(true); }
   catch (err) { toast(err.message, 'err'); }
+}
+$('#btnTeam').addEventListener('click', () => setTeam(!team.on));
+$$('#teamTabs button').forEach(b => b.addEventListener('click', () => { team.view = b.dataset.view; renderTeam(); if (team.view === 'talk') teamToEnd(); }));
+$('#teamDetails').addEventListener('change', e => { team.details = e.target.checked; renderTeam(); teamToEnd(); });
+$('#teamOnly').addEventListener('click', () => { team.only = ''; renderTeam(); });
+$('#teamOthers').addEventListener('click', () => { team.idle = !team.idle; renderTeam(); });
+$('#teamAbout').addEventListener('click', () => { team.card = ''; renderTeam(); });
+$('#teamAgents').addEventListener('click', e => {
+  const stop = e.target.closest('[data-stop]'); if (stop) { teamStop(stop); return; }
+  const a = e.target.closest('[data-agent]'); if (!a) return;
+  team.only = team.only === a.dataset.agent ? '' : a.dataset.agent; team.view = 'talk';
+  if (team.only) $('#teamTo').value = team.only;
+  renderTeam(); teamToEnd();
 });
+// A card picked on the board becomes what the next message is about.
+$('#teamBoard').addEventListener('click', e => { const c = e.target.closest('[data-card]'); if (!c) return; team.card = c.dataset.card; team.view = 'talk'; renderTeam(); $('#teamText').focus(); });
+$('#teamRuns').addEventListener('click', e => { const b = e.target.closest('[data-stop]'); if (b) teamStop(b); });
 $('#teamSend').addEventListener('submit', async e => {
   e.preventDefault();
   const text = $('#teamText').value.trim(), to = $('#teamTo').value; if (!text) return;
-  try { await api('team/mail', { json: { to, card: $('#teamCard').value, text } }); $('#teamText').value = ''; toast(t('team.send.sent', { to })); await refreshTeam(true); const box = $('#teamFeed').parentElement; box.scrollTop = box.scrollHeight; }
+  try { await api('team/mail', { json: { to, card: team.card, text } }); $('#teamText').value = ''; team.card = ''; toast(t('team.send.sent', { to })); await refreshTeam(true); teamToEnd(); }
   catch (err) { toast(err.message, 'err'); }
 });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshTeam(); });
