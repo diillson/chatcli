@@ -194,7 +194,7 @@ Durable jobs with cron, wait-until conditions and dependencies; a daemon keeps t
 |---|---|---|
 | Interactive terminal | `chatcli` | chat, `/coder`, `/agent`, `/moa`, every slash command |
 | One-shot and pipes | `chatcli -p "…"` | scripts, CI, `git diff \| chatcli -p …` |
-| Browser UI | `/web` or `chatcli web` | the same session as the terminal |
+| Browser UI | `/web` or `chatcli web` | the same session as the terminal, plus a team room that shows the agents working and talking to each other, live |
 | Editors (ACP) | `chatcli acp` | Zed and other ACP clients |
 | Any MCP client | `chatcli mcp-server` | every tool, the agent loops, skills as prompts |
 | Chat apps | `/gateway start` | Telegram, Slack, Discord, WhatsApp, webhooks |

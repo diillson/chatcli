@@ -657,6 +657,9 @@ type ChatCLI struct {
 	// goroutines).
 	activeParkMu sync.Mutex
 	activeParks  []activePark
+
+	// teamRoster caches the agent catalog the team room shows.
+	teamRoster teamRoster
 }
 
 // activePark is one waiting park owned by this session. ResumeAtDisplay

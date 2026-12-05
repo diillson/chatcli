@@ -28,6 +28,7 @@ import (
 	"encoding/json"
 	"os"
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -188,10 +189,12 @@ func runSquadMailPoller(ctx context.Context, store hub.Store, reg *mail.Registry
 				if err := json.Unmarshal([]byte(ev.Content), &p); err != nil || p.ID == "" {
 					continue
 				}
+				msg := mail.Message{
+					ID: p.ID, From: p.From, To: p.To, CardID: p.CardID, Text: p.Text, At: p.At,
+				}
+				squadMailJournal.record(msg)
 				if _, exists := candidates[p.ID]; !exists {
-					candidates[p.ID] = mail.Message{
-						ID: p.ID, From: p.From, To: p.To, CardID: p.CardID, Text: p.Text, At: p.At,
-					}
+					candidates[p.ID] = msg
 					order = append(order, p.ID)
 				}
 			case squadMailAckRole:
@@ -202,6 +205,7 @@ func runSquadMailPoller(ctx context.Context, store hub.Store, reg *mail.Registry
 				for _, id := range a.IDs {
 					delete(candidates, id)
 				}
+				squadMailJournal.acknowledge(a.IDs)
 			}
 		}
 		// Deliver surviving candidates in arrival order, compacting order.
@@ -228,4 +232,73 @@ func runSquadMailPoller(ctx context.Context, store hub.Store, reg *mail.Registry
 			poll()
 		}
 	}
+}
+
+// squadMailJournalCap bounds the journal of squad mail read from the hub.
+const squadMailJournalCap = 500
+
+// squadMailEntry is one squad message as the hub recorded it: the message
+// and whether its recipient has drained it, in this process or another.
+type squadMailEntry struct {
+	Message   mail.Message
+	Delivered bool
+}
+
+// mailJournal keeps the squad mail the poller read from the hub, in the
+// order the hub holds it. The registry cannot answer this: it only learns of
+// another process's message while that message is still waiting, so one
+// already drained elsewhere never reaches it. Surfaces that show the squad's
+// conversation read the journal.
+type mailJournal struct {
+	mu      sync.Mutex
+	entries []squadMailEntry
+	index   map[string]int // message ID -> position in entries
+}
+
+// squadMailJournal is the process-wide journal, filled by the hub poller.
+var squadMailJournal = &mailJournal{index: make(map[string]int)}
+
+// record adds a message once; a message read again keeps its position.
+func (j *mailJournal) record(msg mail.Message) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if _, ok := j.index[msg.ID]; ok {
+		return
+	}
+	j.entries = append(j.entries, squadMailEntry{Message: msg})
+	j.index[msg.ID] = len(j.entries) - 1
+	if len(j.entries) > squadMailJournalCap {
+		drop := len(j.entries) - squadMailJournalCap
+		j.entries = append([]squadMailEntry(nil), j.entries[drop:]...)
+		j.index = make(map[string]int, len(j.entries))
+		for i, e := range j.entries {
+			j.index[e.Message.ID] = i
+		}
+	}
+}
+
+// acknowledge marks the messages a recipient drained.
+func (j *mailJournal) acknowledge(ids []string) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	for _, id := range ids {
+		if i, ok := j.index[id]; ok {
+			j.entries[i].Delivered = true
+		}
+	}
+}
+
+// snapshot returns a copy of the journal, oldest first.
+func (j *mailJournal) snapshot() []squadMailEntry {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return append([]squadMailEntry(nil), j.entries...)
+}
+
+// reset empties the journal.
+func (j *mailJournal) reset() {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.entries = nil
+	j.index = make(map[string]int)
 }

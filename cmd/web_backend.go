@@ -23,6 +23,7 @@ import (
 
 var _ webui.Backend = (*rpcBackend)(nil)
 var _ webui.SessionBinder = (*rpcBackend)(nil)
+var _ webui.TeamRoom = (*rpcBackend)(nil)
 
 // Defaults are the provider and model a turn uses when it names none.
 func (b *rpcBackend) Defaults() (string, string) {
@@ -225,4 +226,27 @@ func (b *rpcBackend) Complete(line string) []webui.Completion {
 		out = append(out, webui.Completion{Text: c.Text, Description: c.Description})
 	}
 	return out
+}
+
+// TeamRoom is the snapshot of the squad: agents, runs, cards and the
+// timeline of what they tell each other. Without an engine there is no
+// squad, and the room is empty.
+func (b *rpcBackend) TeamRoom() cli.TeamRoomRPC {
+	if b.cli == nil {
+		return cli.TeamRoomRPC{Agents: []cli.TeamAgentRPC{}, Runs: []cli.TeamRunRPC{}, Cards: []cli.TeamCardRPC{}, Events: []cli.TeamEventRPC{}}
+	}
+	return b.cli.TeamRoomRPC()
+}
+
+// TeamSend sends a message from the user to an agent.
+func (b *rpcBackend) TeamSend(to, cardID, text string) (cli.TeamEventRPC, error) {
+	if b.cli == nil {
+		return cli.TeamEventRPC{}, errNoLLM
+	}
+	return b.cli.TeamRoomSendRPC(to, cardID, text)
+}
+
+// TeamCancelRun asks a run to stop, in this process or another.
+func (b *rpcBackend) TeamCancelRun(runID string) bool {
+	return b.cli != nil && b.cli.TeamRoomCancelRunRPC(runID)
 }

@@ -38,6 +38,13 @@ var uiKeys = []string{
 	"theme", "lang", "offline", "busy",
 	"skin", "skin.terminal", "skin.default", "skin.attach", "skin.image", "skin.mic",
 	"handoff.title", "handoff.accept", "handoff.dismiss", "handoff.dismissed",
+	"btn.team", "team.agents", "team.timeline", "team.runs", "team.board", "team.working", "team.idle", "team.custom",
+	"team.readonly", "team.turn", "team.unread", "team.openCards", "team.count", "team.filter.all", "team.filter.mail", "team.filter.work",
+	"team.filter.board", "team.only", "team.ev.mail", "team.ev.start", "team.ev.startAlone", "team.ev.completed", "team.ev.failed", "team.ev.cancelled",
+	"team.ev.cardNew", "team.ev.cardMove", "team.ev.cardMoveAlone", "team.ev.cardNote", "team.delivered", "team.waiting", "team.remote", "team.stale",
+	"team.col.backlog", "team.col.doing", "team.col.review", "team.col.blocked", "team.col.done", "team.status.running", "team.status.completed", "team.status.failed",
+	"team.status.cancelled", "team.send.to", "team.send.noCard", "team.send.placeholder", "team.send.sent", "team.stop", "team.stop.confirm", "team.stop.done",
+	"team.empty.timeline", "team.empty.runs", "team.empty.board", "team.scope.shared", "team.scope.local", "team.boardError", "team.user",
 }
 
 // UILanguages are the languages the page can switch between at runtime.
