@@ -151,3 +151,29 @@ func TestAdoptEngineRoute(t *testing.T) {
 		t.Fatalf("no engine must leave the route empty, got %s/%s", p, m)
 	}
 }
+
+// The team room goes through the engine; without one there is no squad.
+func TestWebBackend_TeamRoom(t *testing.T) {
+	degraded := &rpcBackend{}
+	room := degraded.TeamRoom()
+	if room.Agents == nil || room.Runs == nil || room.Cards == nil || room.Events == nil {
+		t.Fatalf("a room without an engine is empty, never null: %+v", room)
+	}
+	if _, err := degraded.TeamSend("coder", "", "hi"); err == nil {
+		t.Fatal("a message without an engine is refused")
+	}
+	if degraded.TeamCancelRun("run-a-1") {
+		t.Fatal("nothing is cancelled without an engine")
+	}
+
+	b := &rpcBackend{cli: &cli.ChatCLI{}}
+	if room := b.TeamRoom(); len(room.Agents) == 0 {
+		t.Fatalf("the engine lists its agents: %+v", room)
+	}
+	if _, err := b.TeamSend("", "", "hi"); err == nil {
+		t.Fatal("a message with no recipient is refused")
+	}
+	if b.TeamCancelRun("run-none-1") {
+		t.Fatal("an unknown run is not cancelled")
+	}
+}

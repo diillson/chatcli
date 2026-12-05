@@ -133,6 +133,23 @@ var routes = []apiRoute{
 	{http.MethodGet, "resource", 0, func(s *Server, w http.ResponseWriter, r *http.Request, _ []string) { s.handleResource(w, r) }},
 	{http.MethodPost, "tts", 0, func(s *Server, w http.ResponseWriter, r *http.Request, _ []string) { s.handleTTS(w, r) }},
 	{http.MethodPost, "stt", 0, func(s *Server, w http.ResponseWriter, r *http.Request, _ []string) { s.handleSTT(w, r) }},
+	// The team room: the snapshot of the squad, a message from the user to
+	// an agent, and the cancel of a run.
+	{http.MethodGet, teamResource, 0, func(s *Server, w http.ResponseWriter, _ *http.Request, _ []string) { s.handleTeam(w) }},
+	{http.MethodPost, teamResource, 1, func(s *Server, w http.ResponseWriter, r *http.Request, rest []string) {
+		if rest[0] != "mail" {
+			writeErr(w, http.StatusNotFound, "not_found", i18n.T("web.unknown_endpoint", r.URL.Path))
+			return
+		}
+		s.handleTeamMail(w, r)
+	}},
+	{http.MethodPost, teamResource, 3, func(s *Server, w http.ResponseWriter, r *http.Request, rest []string) {
+		if rest[0] != "runs" || rest[2] != "cancel" {
+			writeErr(w, http.StatusNotFound, "not_found", i18n.T("web.unknown_endpoint", r.URL.Path))
+			return
+		}
+		s.handleTeamCancel(w, rest[1])
+	}},
 	{http.MethodPost, "image", 0, func(s *Server, w http.ResponseWriter, r *http.Request, _ []string) { s.handleImage(w, r) }},
 }
 
@@ -180,6 +197,7 @@ func (s *Server) handleBoot(w http.ResponseWriter, r *http.Request) {
 		"sessions":  b.SessionCatalog(),
 		"bound":     s.boundOf(r.URL.Query().Get("session")),
 		"history":   s.historyItems(r.Context(), r.URL.Query().Get("session")),
+		"team":      s.hasTeamRoom(),
 	}
 	// skills, plus pinned, manual_only and controls when the backend has
 	// the switches.

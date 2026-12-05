@@ -38,6 +38,12 @@ var uiKeys = []string{
 	"theme", "lang", "offline", "busy",
 	"skin", "skin.terminal", "skin.default", "skin.attach", "skin.image", "skin.mic",
 	"handoff.title", "handoff.accept", "handoff.dismiss", "handoff.dismissed",
+	"btn.team", "team.tab.talk", "team.tab.work", "team.tab.board", "team.details", "team.idle", "team.others", "team.othersHide",
+	"team.turn", "team.unread", "team.count", "team.only", "team.about", "team.ev.mail", "team.ev.start", "team.ev.startAlone",
+	"team.ev.completed", "team.ev.failed", "team.ev.cancelled", "team.ev.cardNew", "team.ev.cardMove", "team.ev.cardMoveAlone", "team.ev.cardNote", "team.waiting",
+	"team.remote", "team.stale", "team.col.backlog", "team.col.doing", "team.col.review", "team.col.blocked", "team.col.done", "team.status.running",
+	"team.status.completed", "team.status.failed", "team.status.cancelled", "team.send.to", "team.send.placeholder", "team.send.sent", "team.stop", "team.stop.confirm",
+	"team.stop.done", "team.empty.timeline", "team.empty.runs", "team.empty.board", "team.scope.local", "team.boardError", "team.user",
 }
 
 // UILanguages are the languages the page can switch between at runtime.
