@@ -37,7 +37,7 @@
   "web.ui.empty.h2": "/coder adicione testes para a última mudança",
   "web.ui.empty.h3": "@tools — o que você consegue usar?",
   "web.ui.empty.h4": "/memory — do que você se lembra?",
-  "web.ui.composer.placeholder": "Mensagem para o ChatCLI… (Enter envia, Shift+Enter quebra linha, / comandos, @ tools)",
+  "web.ui.composer.placeholder": "Mensagem para o ChatCLI…",
   "web.ui.composer.attach": "📎",
   "web.ui.composer.image": "🖼",
   "web.ui.composer.cancel": "Cancelar",
