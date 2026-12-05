@@ -1,0 +1,9 @@
+{
+  "web.ui.composer.keys": "Enter sends · Shift+Enter new line · / commands · @ tools",
+  "web.ui.prefs.lang": "Language",
+  "web.ui.prefs.theme": "Theme",
+  "web.ui.prefs.title": "Appearance and language",
+  "web.ui.side.empty": "No sessions yet. What you say here is saved as one.",
+  "web.ui.side.nomatch": "No session matches the search.",
+  "web.ui.view.chat": "Conversation"
+}

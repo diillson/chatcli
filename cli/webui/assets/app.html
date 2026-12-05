@@ -39,19 +39,34 @@
   #app.drawer { grid-template-columns:var(--side-w) minmax(0,1fr) var(--drawer-w); }
   #app.nosidebar { grid-template-columns:0px minmax(0,1fr) 0px; }
   #app.nosidebar.drawer { grid-template-columns:0px minmax(0,1fr) var(--drawer-w); }
-  header { grid-column:1 / 4; display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:14px; padding:8px 14px; background:var(--panel); border-bottom:1px solid var(--border); min-width:0; }
-  .lights { display:flex; gap:7px; }
-  .lights i { width:12px; height:12px; border-radius:50%; display:block; border:1px solid rgba(0,0,0,.25); }
-  .lights i:nth-child(1) { background:#FF5F57; } .lights i:nth-child(2) { background:#FEBC2E; } .lights i:nth-child(3) { background:#28C840; }
-  #title { display:flex; align-items:center; gap:10px; justify-content:center; color:var(--muted); font-size:12px; min-width:0; flex-wrap:nowrap; overflow:hidden; }
+  header { grid-column:1 / 4; display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:14px; padding:8px 14px; background:var(--panel); border-bottom:1px solid var(--border); min-width:0; }
+  /* The header says where you are and takes you elsewhere: the session on
+     the left, the two views in the middle, the side panel and the
+     preferences on the right. What shapes the next message (mode, provider,
+     model) sits with the composer. */
+  header .hl { grid-column:1; display:flex; align-items:center; gap:10px; min-width:0; }
+  #viewSeg { grid-column:2; }
+  #viewSeg button { padding:4px 14px; }
+  #teamCount { color:var(--ok); margin-left:6px; font-size:11px; }
+  #prefs { display:none; position:absolute; right:0; top:calc(100% + 8px); z-index:18; background:var(--panel); border:1px solid var(--border); border-radius:8px; padding:10px 12px; min-width:250px; flex-direction:column; gap:10px; }
+  #prefs.on { display:flex; }
+  #prefs .prow { display:flex; align-items:center; gap:8px; }
+  #prefs .prow > span { flex:1; color:var(--muted); font-size:11px; }
+  #title { display:flex; align-items:center; gap:10px; justify-content:flex-start; color:var(--muted); font-size:12px; min-width:0; flex-wrap:nowrap; overflow:hidden; }
   #title .sub { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   #title b { color:var(--text); font-weight:600; }
   #beat { width:8px; height:8px; border-radius:50%; background:var(--faint); transition:background .2s, box-shadow .2s; }
   #beat.on { background:var(--ok); box-shadow:0 0 10px var(--ok); }
   #beat.busy { background:var(--warn); box-shadow:0 0 10px var(--warn); }
-  .tools { display:flex; align-items:center; gap:8px; flex-wrap:nowrap; justify-content:flex-end; min-width:0; }
+  .tools { grid-column:3; display:flex; align-items:center; gap:8px; flex-wrap:nowrap; justify-content:flex-end; min-width:0; }
   .tools > * { flex:none; }
-  .tools select { max-width:16rem; text-overflow:ellipsis; }
+  #composer .ctx { max-width:var(--col-max); margin:6px auto 0; display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:11px; }
+  #composer .ctx > * { flex:none; }
+  #composer .ctx .grow { flex:1; }
+  #composer .ctx select { max-width:16rem; text-overflow:ellipsis; padding-top:3px; padding-bottom:3px; }
+  #composer .ctx .seg button { padding:3px 10px; }
+  aside .foot { padding:8px 10px; border-top:1px solid var(--border); font-size:10.5px; overflow-wrap:anywhere; }
+  #sessions .none { padding:12px 10px; }
   #provider { max-width:11rem; }
   .seg { display:inline-flex; border:1px solid var(--border); border-radius:5px; overflow:hidden; }
   .seg button { border:0; border-radius:0; background:transparent; padding:4px 10px; color:var(--muted); }
@@ -212,7 +227,7 @@
      above from the palette the server exports from ui/theme, so no color
      lives here: these rules are only the manner. No window lights, glow or
      heavy edge; a state is a border style or a shape as well as its accent. */
-  :root[data-skin] .lights, :root[data-skin] #btnTheme { display:none; }
+  :root[data-skin] #btnTheme { display:none; }
   :root[data-skin] ::selection { background:var(--strong); color:var(--bg); }
   :root[data-skin] #beat { background:transparent; border:1px solid var(--muted); box-shadow:none; }
   :root[data-skin] #beat.on { background:var(--ok); border-color:var(--ok); }
@@ -240,7 +255,6 @@
   #team { display:none; grid-row:1 / -1; min-height:0; grid-template-columns:clamp(200px, 16vw, 260px) minmax(0,1fr); grid-template-rows:minmax(0,1fr); }
   #app.team #team { display:grid; }
   #app.team #transcript, #app.team #composer { display:none; }
-  #btnTeam.on { color:var(--strong); border-color:var(--border); background:var(--panel2); }
   #teamCount { margin-left:6px; color:var(--ok); font-size:10.5px; }
   #team .col { display:flex; flex-direction:column; min-height:0; min-width:0; }
   #team .col.side { border-right:1px solid var(--border); }
@@ -327,8 +341,7 @@
     #team .col.side { border-right:0; border-bottom:1px solid var(--border); max-height:30vh; }
     #teamBoard { grid-auto-flow:row; grid-auto-columns:auto; }
   }
-  @media (max-width: 1440px) { #sessionLabel { display:none; } }
-  @media (max-width: 1180px) { #route { display:none; } }
+  @media (max-width: 1180px) { #composer .ctx .keys { display:none; } }
   /* Large screens: a slightly larger type and a wider reading column. */
   @media (min-width: 1800px) {
     html, body { font-size:14px; }
@@ -342,12 +355,10 @@
     #app, #app.drawer, #app.nosidebar, #app.nosidebar.drawer { grid-template-columns:0px minmax(0,1fr) 0px; }
     #app.drawer aside.right { position:fixed; right:0; top:0; bottom:0; width:min(420px, 100vw); z-index:15; }
     #app.showside aside.left { position:fixed; left:0; top:0; bottom:0; width:min(300px, 100vw); z-index:15; }
-    header { grid-template-columns:auto minmax(0,1fr); gap:6px 10px; padding:8px 10px; }
-    header .lights { display:none; }
-    #title { justify-content:flex-start; }
+    header { display:flex; flex-wrap:wrap; gap:6px 10px; padding:8px 10px; }
+    header .hl { flex:1 1 auto; }
     #title .sub { display:none; }
-    header .tools { grid-column:1 / -1; justify-content:flex-start; flex-wrap:wrap; }
-    header .tools select { flex:1 1 40%; max-width:none; }
+    #composer .ctx select { flex:1 1 40%; max-width:none; }
     #transcript { padding:12px 10px; }
     #composer { padding:8px 10px 10px; }
     #empty .hints { grid-template-columns:1fr; }
@@ -357,25 +368,24 @@
 <body>
 <div id="app">
   <header>
-    <div style="display:flex;align-items:center;gap:10px">
-      <span class="lights"><i></i><i></i><i></i></span>
-      <button class="ghost" id="btnSide" title="sessions">☰</button>
+    <div class="hl">
+      <button class="ghost" id="btnSide" data-i18n-title="side.sessions" title="Sessions">☰</button>
+      <div id="title"><span id="beat"></span><b>ChatCLI</b><span class="sub" id="sessionLabel"></span></div>
     </div>
-    <div id="title"><span id="beat"></span><b>ChatCLI</b><span class="sub" id="route">—</span><span class="sub" id="sessionLabel"></span></div>
+    <span class="seg" id="viewSeg" style="display:none">
+      <button id="btnChat" class="on" data-i18n="view.chat">Conversation</button>
+      <button id="btnTeam"><span data-i18n="btn.team">Team</span><span id="teamCount"></span></button>
+    </span>
     <div class="tools">
-      <span class="seg" id="modeSeg">
-        <button data-mode="chat" class="on" data-i18n="mode.chat">Chat</button>
-        <button data-mode="coder" data-i18n="mode.coder">Coder</button>
-        <button data-mode="agent" data-i18n="mode.agent">Agent</button>
-      </span>
-      <select id="provider" title="provider"></select>
-      <select id="model" title="model"></select>
       <span class="chip" id="cost" title="cost">$0.0000</span>
-      <button class="ghost" id="btnTheme" title="theme">◐</button>
-      <select id="skinPick"></select>
-      <button class="ghost" id="btnLang" title="language">EN</button>
-      <button class="ghost" id="btnTeam" style="display:none"><span data-i18n="btn.team">Team</span><span id="teamCount"></span></button>
       <button class="ghost" id="btnDrawer" data-i18n="btn.panel">Panel</button>
+      <span class="rel">
+        <button class="ghost" id="btnPrefs" data-i18n-title="prefs.title" title="Appearance and language">⚙</button>
+        <div id="prefs">
+          <div class="prow"><span data-i18n="prefs.theme">Theme</span><select id="skinPick"></select><button class="ghost" id="btnTheme" title="theme">◐</button></div>
+          <div class="prow"><span data-i18n="prefs.lang">Language</span><button class="ghost" id="btnLang" title="language">EN</button></div>
+        </div>
+      </span>
     </div>
   </header>
 
@@ -383,7 +393,7 @@
     <div class="aside-h"><span data-i18n="side.sessions">Sessions</span><span class="grow"></span><button class="ghost" id="btnNew" title="new" data-i18n="side.new">+ New</button></div>
     <div class="search"><input type="search" id="sessionSearch" data-i18n-placeholder="side.search" placeholder="Search sessions…"></div>
     <div class="list" id="sessions"></div>
-    <div class="aside-h"><span class="hint" id="webVersion"></span></div>
+    <div class="foot hint" id="webVersion"></div>
   </aside>
 
   <main>
@@ -404,7 +414,7 @@
       <div class="box rel">
         <div id="palette"></div>
         <div id="atts"></div>
-        <textarea id="input" rows="1" data-i18n-placeholder="composer.placeholder" placeholder="Message ChatCLI… (Enter sends, Shift+Enter newline, / commands, @ tools)"></textarea>
+        <textarea id="input" rows="1" data-i18n-placeholder="composer.placeholder" placeholder="Message ChatCLI…"></textarea>
         <div class="bar">
           <button class="ghost" id="btnAttach" title="attach image" data-i18n="composer.attach">📎</button>
           <input type="file" id="fileInput" accept="image/*,application/pdf,.pdf" multiple class="sr">
@@ -417,6 +427,17 @@
           <button class="danger" id="btnCancel" style="display:none" data-i18n="composer.cancel">Cancel</button>
           <button class="primary" id="btnSend" data-i18n="composer.send">Send</button>
         </div>
+      </div>
+      <div class="ctx">
+        <span class="seg" id="modeSeg">
+          <button data-mode="chat" class="on" data-i18n="mode.chat">Chat</button>
+          <button data-mode="coder" data-i18n="mode.coder">Coder</button>
+          <button data-mode="agent" data-i18n="mode.agent">Agent</button>
+        </span>
+        <select id="provider" title="provider"></select>
+        <select id="model" title="model"></select>
+        <span class="grow"></span>
+        <span class="hint keys" data-i18n="composer.keys">Enter sends · Shift+Enter new line · / commands · @ tools</span>
       </div>
     </div>
     <section id="team">
@@ -511,7 +532,7 @@ const DEFAULTS = {
   'side.sessions':'Sessions','side.new':'+ New','side.search':'Search sessions…','side.attach':'Attach','side.fork':'Fork','side.delete':'Delete',
   'empty.title':'What are we working on?','empty.body':'The same engine as the terminal: chat, coder and agent with your tools, skills, memory and sessions. Everything you say here continues in the terminal, MCP, ACP and your channels.',
   'empty.h1':"Explain this repository's architecture",'empty.h2':'/coder add tests for the last change','empty.h3':'@tools — what can you use?','empty.h4':'/memory — what do you remember?',
-  'composer.placeholder':'Message ChatCLI… (Enter sends, Shift+Enter newline, / commands, @ tools)','composer.attach':'📎','composer.image':'🖼','composer.cancel':'Cancel','composer.send':'Send',
+  'composer.placeholder':'Message ChatCLI…','composer.attach':'📎','composer.image':'🖼','composer.cancel':'Cancel','composer.send':'Send',
   'composer.busy':'A turn is running…','composer.images':'{n} image(s) attached',
   'pane.status':'Status','pane.tools':'Tools','pane.skills':'Skills','pane.mcp':'MCP','pane.memory':'Memory','pane.commands':'Commands','pane.filter':'Filter…',
   'status.version':'Version','status.provider':'Provider','status.model':'Model','status.policy':'Policy','status.maxTokens':'Max tokens','status.session':'Session','status.cost':'Session cost','status.requests':'Requests','status.tokens':'Tokens','status.daily':'Today','status.budgetBlocked':'Budget hard stop active','status.none':'none',
@@ -539,6 +560,7 @@ const DEFAULTS = {
   'btn.team':'Team','team.tab.talk':'Conversation','team.tab.work':'Work','team.tab.board':'Board','team.details':'Show everything','team.idle':'idle','team.others':'{n} more idle','team.othersHide':'Hide idle agents','team.turn':'turn {turn} of {max}','team.unread':'{n} unread','team.count':'{n} working','team.only':'Only {name}','team.about':'About: {card}','team.ev.mail':'{from} to {to}','team.ev.start':'{from} put {to} to work','team.ev.startAlone':'{to} started working','team.ev.completed':'{from} finished','team.ev.failed':'{from} failed','team.ev.cancelled':'{from} was stopped','team.ev.cardNew':'Card {card} created in {column}','team.ev.cardMove':'{from} moved {card} from {old} to {column}','team.ev.cardMoveAlone':'{card} moved from {old} to {column}','team.ev.cardNote':'{from} wrote on {card}','team.waiting':'not read yet','team.remote':'another process','team.stale':'no signal','team.col.backlog':'Backlog','team.col.doing':'Doing','team.col.review':'Review','team.col.blocked':'Blocked','team.col.done':'Done','team.status.running':'running','team.status.completed':'done','team.status.failed':'failed','team.status.cancelled':'stopped','team.send.to':'To','team.send.placeholder':'Message to the agent… It reads it on its next turn.','team.send.sent':'Message sent to {to}.','team.stop':'Stop','team.stop.confirm':'Stop the work of {agent}?','team.stop.done':'Stop requested for {agent}.','team.empty.timeline':'Nothing has happened yet. Start a task in agent or coder mode, or send a message to an agent.','team.empty.runs':'No agent is working.','team.empty.board':'The board has no cards.','team.scope.local':'Showing this process only: the conversation hub is off.','team.boardError':'The board could not be read: {error}','team.user':'you',
   'team.ev.ask':'{from} asked {to}','team.ev.askReview':'{from} asked {to} for a review','team.ev.answer':'{from} answered {to}','team.verdict.pass':'PASS','team.verdict.fail':'FAIL','team.verdict.none':'no verdict',
   'team.clear':'Clear','team.clear.title':'Hide everything that happened until now. Nothing is deleted.','team.history':'Show history','team.agent.new':'+ New agent','team.agent.details':'Details','team.agent.name':'Name','team.agent.namePh':'lowercase-with-hyphens','team.agent.idea':'Describe the agent in one line and let the model draft it','team.agent.draft':'Draft with AI','team.agent.drafting':'Drafting…','team.agent.description':'What it is expert in, and when to use it','team.agent.tools':'Tools','team.agent.model':'Model (empty: the same as the session)','team.agent.effort':'Effort','team.agent.effortNone':'default','team.agent.prompt':'Instructions','team.agent.save':'Save','team.agent.delete':'Delete','team.agent.deleteConfirm':'Delete the agent {name}? Its file is removed.','team.agent.saved':'{name} saved: the squad can use it now.','team.agent.deleted':'{name} deleted.','team.agent.builtin':'Built-in specialist: shown as it is, not editable.','team.agent.project':'This agent belongs to the project: edit its file in the repository.','team.card.new':'+ New card','team.card.title':'Title','team.card.description':'Description (optional)','team.card.assignee':'Assignee','team.card.nobody':'nobody','team.card.column':'Column','team.card.note':'Add a note','team.card.talk':'Message about this card','team.card.create':'Create','team.card.saved':'Card updated.','team.card.created':'Card created.',
+  'view.chat':'Conversation','prefs.title':'Appearance and language','prefs.theme':'Theme','prefs.lang':'Language','composer.keys':'Enter sends · Shift+Enter new line · / commands · @ tools','side.empty':'No sessions yet. What you say here is saved as one.','side.nomatch':'No session matches the search.',
 };
 // The server ships every switchable language; the page starts in the
 // process language unless the visitor picked another one before.
@@ -1307,7 +1329,6 @@ function renderRoute() {
   ms.innerHTML = models.map(m => '<option value="' + esc(m) + '"' + (m === state.model ? ' selected' : '') + '>' + esc(m) + '</option>').join('');
   // A list with nothing in it would render as a blank control.
   ps.hidden = !state.providers.length; ms.hidden = !models.length;
-  $('#route').textContent = (state.provider || '—') + ' · ' + (state.model || '—') + ' · ' + t('mode.' + state.mode);
 }
 $('#provider').addEventListener('change', async e => {
   state.provider = e.target.value;
@@ -1319,6 +1340,10 @@ $('#model').addEventListener('change', async e => { state.model = e.target.value
 $('#btnTheme').addEventListener('click', () => applyTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'));
 $('#btnLang').addEventListener('click', () => setLang(nextLang(), true));
 $('#btnDrawer').addEventListener('click', () => $('#app').classList.toggle('drawer'));
+// Preferences: appearance and language, out of the way until asked for.
+$('#btnPrefs').addEventListener('click', e => { e.stopPropagation(); $('#prefs').classList.toggle('on'); });
+document.addEventListener('click', e => { if (!e.target.closest('#prefs')) $('#prefs').classList.remove('on'); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') $('#prefs').classList.remove('on'); });
 $('#btnSide').addEventListener('click', () => { const a = $('#app'); a.classList.toggle('nosidebar'); a.classList.toggle('showside', !a.classList.contains('nosidebar') && window.innerWidth <= 900); });
 $('#btnDrawerClose').addEventListener('click', () => $('#app').classList.remove('drawer'));
 $$('#drawerTabs button[data-pane]').forEach(b => b.addEventListener('click', () => {
@@ -1425,7 +1450,7 @@ function renderCommands() {
 function renderSessions() {
   const q = ($('#sessionSearch').value || '').toLowerCase();
   const rows = state.sessions.filter(s => !q || (s.name + ' ' + (s.title || '')).toLowerCase().includes(q));
-  $('#sessions').innerHTML = rows.map(s => '<div class="row' + (s.name === state.bound ? ' on' : '') + '" data-name="' + esc(s.name) + '"><span class="name" title="' + esc(s.name) + '">' + esc(s.title || s.name) + '</span><span class="meta">' + esc(ago(s.modified)) + '</span><span class="actions"><button class="ghost" data-act="fork" title="' + esc(t('side.fork')) + '">⑂</button><button class="ghost" data-act="delete" title="' + esc(t('side.delete')) + '">🗑</button></span></div>').join('');
+  $('#sessions').innerHTML = rows.map(s => '<div class="row' + (s.name === state.bound ? ' on' : '') + '" data-name="' + esc(s.name) + '"><span class="name" title="' + esc(s.name) + '">' + esc(s.title || s.name) + '</span><span class="meta">' + esc(ago(s.modified)) + '</span><span class="actions"><button class="ghost" data-act="fork" title="' + esc(t('side.fork')) + '">⑂</button><button class="ghost" data-act="delete" title="' + esc(t('side.delete')) + '">🗑</button></span></div>').join('') || '<div class="hint none">' + esc(t(q ? 'side.nomatch' : 'side.empty')) + '</div>';
   $$('#sessions .row').forEach(r => r.addEventListener('click', e => {
     const act = e.target.closest('[data-act]');
     if (act) { e.stopPropagation(); sessionAction(act.dataset.act, r.dataset.name); return; }
@@ -1639,14 +1664,14 @@ function teamToEnd() { const box = $('#teamFeed').parentElement; box.scrollTop =
 function scheduleTeam() { clearInterval(team.timer); if (team.has) team.timer = setInterval(refreshTeam, team.on ? TEAM_FAST : TEAM_SLOW); }
 function setTeam(on) {
   team.on = !!on && team.has;
-  $('#app').classList.toggle('team', team.on); $('#btnTeam').classList.toggle('on', team.on);
+  $('#app').classList.toggle('team', team.on); $('#btnTeam').classList.toggle('on', team.on); $('#btnChat').classList.toggle('on', !team.on);
   scheduleTeam();
   // The address keeps the view, so a reload opens the room and Back leaves it.
   if ((location.hash === '#team') !== team.on) location.hash = team.on ? 'team' : '';
   if (team.on) refreshTeam(true).then(teamToEnd); else input.focus();
 }
 function enableTeam(has) {
-  team.has = !!has; $('#btnTeam').style.display = team.has ? '' : 'none';
+  team.has = !!has; $('#viewSeg').style.display = team.has ? '' : 'none';
   if (team.has && location.hash === '#team') setTeam(true); else { scheduleTeam(); if (team.has) refreshTeam(true); }
 }
 async function teamStop(b) {
@@ -1654,7 +1679,8 @@ async function teamStop(b) {
   try { await api('team/runs/' + encodeURIComponent(b.dataset.stop) + '/cancel', { method: 'POST' }); toast(t('team.stop.done', { agent: b.dataset.agent })); refreshTeam(true); }
   catch (err) { toast(err.message, 'err'); }
 }
-$('#btnTeam').addEventListener('click', () => setTeam(!team.on));
+$('#btnTeam').addEventListener('click', () => setTeam(true));
+$('#btnChat').addEventListener('click', () => setTeam(false));
 $$('#teamTabs button').forEach(b => b.addEventListener('click', () => { team.view = b.dataset.view; renderTeam(); if (team.view === 'talk') teamToEnd(); }));
 $('#teamDetails').addEventListener('change', e => { team.details = e.target.checked; renderTeam(); teamToEnd(); });
 $('#teamOnly').addEventListener('click', () => { team.only = ''; renderTeam(); });
