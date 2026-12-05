@@ -10,6 +10,7 @@ import (
 	"github.com/diillson/chatcli/llm/client"
 	"github.com/diillson/chatcli/pkg/coder/engine"
 	"github.com/diillson/chatcli/pkg/persona"
+	"go.uber.org/zap"
 )
 
 // builtinAgentTypes lists the reserved agent type names that cannot be overridden by custom agents.
@@ -405,4 +406,39 @@ func sortedKeys(m map[string]string) []string {
 	}
 	sort.Strings(keys)
 	return keys
+}
+
+// IsBuiltinAgentType reports whether name is one of the built-in
+// specialists, whose names a custom agent cannot take.
+func IsBuiltinAgentType(name string) bool {
+	return builtinAgentTypes[AgentType(strings.ToLower(strings.TrimSpace(name)))]
+}
+
+// UnknownPersonaTools returns the tool names of an agent definition that
+// match no tool a worker has.
+func UnknownPersonaTools(tools []string) []string {
+	return mapPersonaTools(tools).unknown
+}
+
+// RegisterCustomAgent registers one agent definition as a worker, replacing
+// a custom agent already registered under that name. A built-in specialist
+// is never replaced: it reports false.
+func RegisterCustomAgent(registry *Registry, mgr *persona.Manager, pa *persona.Agent, logger *zap.Logger) bool {
+	if registry == nil || pa == nil || IsBuiltinAgentType(pa.Name) {
+		return false
+	}
+	var skills []*persona.Skill
+	for _, name := range pa.Skills {
+		if name = strings.TrimSpace(name); name == "" {
+			continue
+		}
+		skill, err := mgr.GetSkill(name)
+		if err != nil {
+			logger.Warn("Skill not found for custom agent, skipping skill", zap.String("agent", pa.Name), zap.String("skill", name), zap.Error(err))
+			continue
+		}
+		skills = append(skills, skill)
+	}
+	registry.Register(NewCustomAgent(pa, skills))
+	return true
 }

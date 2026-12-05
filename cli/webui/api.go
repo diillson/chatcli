@@ -137,11 +137,17 @@ var routes = []apiRoute{
 	// an agent, and the cancel of a run.
 	{http.MethodGet, teamResource, 0, func(s *Server, w http.ResponseWriter, _ *http.Request, _ []string) { s.handleTeam(w) }},
 	{http.MethodPost, teamResource, 1, func(s *Server, w http.ResponseWriter, r *http.Request, rest []string) {
-		if rest[0] != "mail" {
-			writeErr(w, http.StatusNotFound, "not_found", i18n.T("web.unknown_endpoint", r.URL.Path))
-			return
-		}
-		s.handleTeamMail(w, r)
+		s.handleTeamPost(w, r, rest[0])
+	}},
+	// Changing the squad: one agent definition or one board card.
+	{http.MethodGet, teamResource, 2, func(s *Server, w http.ResponseWriter, r *http.Request, rest []string) {
+		s.handleTeamItem(w, r, rest[0], rest[1])
+	}},
+	{http.MethodPost, teamResource, 2, func(s *Server, w http.ResponseWriter, r *http.Request, rest []string) {
+		s.handleTeamItem(w, r, rest[0], rest[1])
+	}},
+	{http.MethodDelete, teamResource, 2, func(s *Server, w http.ResponseWriter, r *http.Request, rest []string) {
+		s.handleTeamItem(w, r, rest[0], rest[1])
 	}},
 	{http.MethodPost, teamResource, 3, func(s *Server, w http.ResponseWriter, r *http.Request, rest []string) {
 		if rest[0] != "runs" || rest[2] != "cancel" {
@@ -198,6 +204,9 @@ func (s *Server) handleBoot(w http.ResponseWriter, r *http.Request) {
 		"bound":     s.boundOf(r.URL.Query().Get("session")),
 		"history":   s.historyItems(r.Context(), r.URL.Query().Get("session")),
 		"team":      s.hasTeamRoom(),
+		// Whether the room may change the squad, and the tools a form offers.
+		"team_manage": s.hasTeamManager(),
+		"agent_tools": cli.TeamAgentTools,
 	}
 	// skills, plus pinned, manual_only and controls when the backend has
 	// the switches.

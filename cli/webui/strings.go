@@ -45,6 +45,11 @@ var uiKeys = []string{
 	"team.status.completed", "team.status.failed", "team.status.cancelled", "team.send.to", "team.send.placeholder", "team.send.sent", "team.stop", "team.stop.confirm",
 	"team.stop.done", "team.empty.timeline", "team.empty.runs", "team.empty.board", "team.scope.local", "team.boardError", "team.user",
 	"team.ev.ask", "team.ev.askReview", "team.ev.answer", "team.verdict.pass", "team.verdict.fail", "team.verdict.none",
+	"team.clear", "team.clear.title", "team.history", "team.agent.new", "team.agent.details", "team.agent.name", "team.agent.namePh", "team.agent.idea",
+	"team.agent.draft", "team.agent.drafting", "team.agent.description", "team.agent.tools", "team.agent.model", "team.agent.effort", "team.agent.effortNone", "team.agent.prompt",
+	"team.agent.save", "team.agent.delete", "team.agent.deleteConfirm", "team.agent.saved", "team.agent.deleted", "team.agent.builtin", "team.agent.project", "team.card.new",
+	"team.card.title", "team.card.description", "team.card.assignee", "team.card.nobody", "team.card.column", "team.card.note", "team.card.talk", "team.card.create",
+	"team.card.saved", "team.card.created",
 }
 
 // UILanguages are the languages the page can switch between at runtime.
