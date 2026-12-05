@@ -24,6 +24,7 @@ import (
 var _ webui.Backend = (*rpcBackend)(nil)
 var _ webui.SessionBinder = (*rpcBackend)(nil)
 var _ webui.TeamRoom = (*rpcBackend)(nil)
+var _ webui.TeamManager = (*rpcBackend)(nil)
 
 // Defaults are the provider and model a turn uses when it names none.
 func (b *rpcBackend) Defaults() (string, string) {
@@ -249,4 +250,61 @@ func (b *rpcBackend) TeamSend(to, cardID, text string) (cli.TeamEventRPC, error)
 // TeamCancelRun asks a run to stop, in this process or another.
 func (b *rpcBackend) TeamCancelRun(runID string) bool {
 	return b.cli != nil && b.cli.TeamRoomCancelRunRPC(runID)
+}
+
+// The methods below change the squad from the team room. Without an engine
+// there is no agent store and no board to change.
+
+func (b *rpcBackend) TeamAgent(name string) (cli.TeamAgentDefRPC, error) {
+	if b.cli == nil {
+		return cli.TeamAgentDefRPC{}, cli.ErrTeamNoAgents
+	}
+	return b.cli.TeamAgentRPC(name)
+}
+
+func (b *rpcBackend) TeamAgentSave(def cli.TeamAgentDefRPC, create bool) (cli.TeamAgentDefRPC, error) {
+	if b.cli == nil {
+		return cli.TeamAgentDefRPC{}, cli.ErrTeamNoAgents
+	}
+	return b.cli.TeamAgentSaveRPC(def, create)
+}
+
+func (b *rpcBackend) TeamAgentDelete(name string) error {
+	if b.cli == nil {
+		return cli.ErrTeamNoAgents
+	}
+	return b.cli.TeamAgentDeleteRPC(name)
+}
+
+// TeamAgentDraft asks the default model for an agent definition. The call
+// is on its own: it reads and writes no session.
+func (b *rpcBackend) TeamAgentDraft(ctx context.Context, idea string) (cli.TeamAgentDefRPC, error) {
+	if b.cli == nil || !b.HasLLM() {
+		return cli.TeamAgentDefRPC{}, errNoLLM
+	}
+	provider, model := b.Defaults()
+	llm, err := b.manager().GetClient(provider, model)
+	if err != nil {
+		return cli.TeamAgentDefRPC{}, err
+	}
+	prompt := cli.TeamAgentDraftPrompt(idea)
+	reply, err := llm.SendPrompt(ctx, prompt, []models.Message{{Role: "user", Content: prompt}}, 0)
+	if err != nil {
+		return cli.TeamAgentDefRPC{}, err
+	}
+	return cli.ParseTeamAgentDraft(reply)
+}
+
+func (b *rpcBackend) TeamCardCreate(title, description, assignee string) (cli.TeamCardRPC, error) {
+	if b.cli == nil {
+		return cli.TeamCardRPC{}, cli.ErrTeamNoAgents
+	}
+	return b.cli.TeamCardCreateRPC(title, description, assignee)
+}
+
+func (b *rpcBackend) TeamCardUpdate(id string, change cli.TeamCardChangeRPC) (cli.TeamCardRPC, error) {
+	if b.cli == nil {
+		return cli.TeamCardRPC{}, cli.ErrTeamNoAgents
+	}
+	return b.cli.TeamCardUpdateRPC(id, change)
 }

@@ -194,7 +194,7 @@ O `chatcli eval` roda suítes YAML contra o binário real num sandbox, avaliadas
 |---|---|---|
 | Terminal interativo | `chatcli` | chat, `/coder`, `/agent`, `/moa`, todos os slash commands |
 | One-shot e pipes | `chatcli -p "…"` | scripts, CI, `git diff \| chatcli -p …` |
-| UI no navegador | `/web` ou `chatcli web` | a mesma sessão do terminal, mais uma sala do time que mostra os agentes trabalhando e conversando entre si, ao vivo |
+| UI no navegador | `/web` ou `chatcli web` | a mesma sessão do terminal, mais uma sala do time que mostra os agentes trabalhando e conversando entre si, ao vivo, onde você cria os seus agentes e gerencia o board |
 | Editores (ACP) | `chatcli acp` | Zed e outros clientes ACP |
 | Qualquer cliente MCP | `chatcli mcp-server` | todas as tools, os loops de agente, skills como prompts |
 | Apps de chat | `/gateway start` | Telegram, Slack, Discord, WhatsApp, webhooks |

@@ -8,6 +8,7 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -175,5 +176,40 @@ func TestWebBackend_TeamRoom(t *testing.T) {
 	}
 	if b.TeamCancelRun("run-none-1") {
 		t.Fatal("an unknown run is not cancelled")
+	}
+}
+
+// Changing the squad needs the engine: without one every action is refused
+// and nothing is written. With one, the built-in agents are readable.
+func TestWebBackend_TeamManage(t *testing.T) {
+	degraded := &rpcBackend{}
+	if _, err := degraded.TeamAgent("coder"); !errors.Is(err, cli.ErrTeamNoAgents) {
+		t.Fatalf("read: %v", err)
+	}
+	if _, err := degraded.TeamAgentSave(cli.TeamAgentDefRPC{Name: "mine"}, true); !errors.Is(err, cli.ErrTeamNoAgents) {
+		t.Fatalf("save: %v", err)
+	}
+	if err := degraded.TeamAgentDelete("mine"); !errors.Is(err, cli.ErrTeamNoAgents) {
+		t.Fatalf("delete: %v", err)
+	}
+	if _, err := degraded.TeamAgentDraft(context.Background(), "an agent"); !errors.Is(err, errNoLLM) {
+		t.Fatalf("draft: %v", err)
+	}
+	if _, err := degraded.TeamCardCreate("t", "", ""); !errors.Is(err, cli.ErrTeamNoAgents) {
+		t.Fatalf("card: %v", err)
+	}
+	if _, err := degraded.TeamCardUpdate("card-1", cli.TeamCardChangeRPC{}); !errors.Is(err, cli.ErrTeamNoAgents) {
+		t.Fatalf("card update: %v", err)
+	}
+
+	b := &rpcBackend{cli: &cli.ChatCLI{}}
+	if def, err := b.TeamAgent("coder"); err != nil || def.Editable || def.Prompt == "" {
+		t.Fatalf("a built-in agent is readable and not editable: %+v, %v", def, err)
+	}
+	if _, err := b.TeamAgentSave(cli.TeamAgentDefRPC{Name: "coder", Description: "d", Prompt: "p"}, true); !errors.Is(err, cli.ErrTeamNoAgents) && !errors.Is(err, cli.ErrTeamAgentBuiltin) {
+		t.Fatalf("saving over a built-in: %v", err)
+	}
+	if err := b.TeamAgentDelete("coder"); err == nil {
+		t.Fatal("a built-in agent is never deleted")
 	}
 }

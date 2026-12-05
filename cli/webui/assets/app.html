@@ -306,6 +306,22 @@
   .tcard { margin:7px; padding:7px 9px; background:var(--panel2); border:1px solid var(--border); border-radius:6px; cursor:pointer; }
   .tcard:hover { border-color:var(--muted); }
   .tcard .who { display:flex; align-items:center; gap:5px; margin-top:5px; color:var(--faint); font-size:10.5px; }
+  #teamSheet { position:fixed; inset:0; background:rgba(0,0,0,.5); display:none; align-items:center; justify-content:center; z-index:19; }
+  #teamSheet.on { display:flex; }
+  #teamSheet form { background:var(--panel); border:1px solid var(--border); border-radius:8px; width:min(640px, 94vw); max-height:90vh; overflow:auto; padding:16px; display:flex; flex-direction:column; gap:9px; }
+  #teamSheet h3 { margin:0; color:var(--strong); font-size:14px; }
+  #teamSheet label { display:flex; flex-direction:column; gap:3px; color:var(--muted); font-size:11px; }
+  #teamSheet input[type=text], #teamSheet select, #teamSheet textarea { width:100%; background:var(--panel2); border:1px solid var(--border); border-radius:5px; padding:6px 8px; color:var(--text); }
+  #teamSheet textarea { resize:vertical; min-height:54px; }
+  #teamSheet textarea.tall { min-height:200px; }
+  #teamSheet .rowf { display:flex; gap:8px; align-items:flex-end; }
+  #teamSheet .rowf > label { flex:1; }
+  #teamSheet .checks { display:flex; flex-wrap:wrap; gap:4px 12px; }
+  #teamSheet .checks label { flex-direction:row; align-items:center; gap:5px; color:var(--text); font-size:12px; cursor:pointer; }
+  #teamSheet .acts { display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap; margin-top:4px; }
+  #teamSheet .acts .grow { flex:1; }
+  #teamNew, #teamCardNew { margin:8px 10px 2px; font-size:11px; }
+  #teamCardNew { margin:10px 14px 0; align-self:flex-start; }
   @media (max-width: 900px) {
     #team { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); }
     #team .col.side { border-right:0; border-bottom:1px solid var(--border); max-height:30vh; }
@@ -405,6 +421,7 @@
     </div>
     <section id="team">
       <div class="col side">
+        <button class="ghost" id="teamNew" style="display:none" data-i18n="team.agent.new">+ New agent</button>
         <div class="scroll"><div id="teamAgents"></div><button class="ghost" id="teamOthers" style="display:none"></button></div>
         <div class="hint" id="teamNote" style="display:none"></div>
       </div>
@@ -417,6 +434,8 @@
           </span>
           <button class="ghost" id="teamOnly" style="display:none"></button>
           <span class="grow"></span>
+          <button class="ghost" id="teamHistory" style="display:none" data-i18n="team.history">Show history</button>
+          <button class="ghost" id="teamClear" data-i18n="team.clear" data-i18n-title="team.clear.title" title="Hide everything that happened until now. Nothing is deleted.">Clear</button>
           <label id="teamDetailsBox"><input type="checkbox" id="teamDetails"><span data-i18n="team.details">Show everything</span></label>
         </div>
         <div class="tview on" data-view="talk">
@@ -430,7 +449,7 @@
           </form>
         </div>
         <div class="tview" data-view="work"><div class="scroll"><div id="teamRuns"></div></div></div>
-        <div class="tview" data-view="board"><div class="scroll"><div id="teamBoard"></div></div></div>
+        <div class="tview" data-view="board"><button class="ghost" id="teamCardNew" style="display:none" data-i18n="team.card.new">+ New card</button><div class="scroll"><div id="teamBoard"></div></div></div>
       </div>
     </section>
   </main>
@@ -477,6 +496,7 @@
     <button class="primary" id="voiceDownload" data-i18n="voice.install.download">Download</button>
   </div>
 </div></div>
+<div id="teamSheet"><form></form></div>
 <div id="toasts"></div>
 
 <script>
@@ -518,6 +538,7 @@ const DEFAULTS = {
   'handoff.title':'The assistant proposes running this in coder mode:','handoff.accept':'Run in coder','handoff.dismiss':'Stay in chat','handoff.dismissed':'Staying in chat.',
   'btn.team':'Team','team.tab.talk':'Conversation','team.tab.work':'Work','team.tab.board':'Board','team.details':'Show everything','team.idle':'idle','team.others':'{n} more idle','team.othersHide':'Hide idle agents','team.turn':'turn {turn} of {max}','team.unread':'{n} unread','team.count':'{n} working','team.only':'Only {name}','team.about':'About: {card}','team.ev.mail':'{from} to {to}','team.ev.start':'{from} put {to} to work','team.ev.startAlone':'{to} started working','team.ev.completed':'{from} finished','team.ev.failed':'{from} failed','team.ev.cancelled':'{from} was stopped','team.ev.cardNew':'Card {card} created in {column}','team.ev.cardMove':'{from} moved {card} from {old} to {column}','team.ev.cardMoveAlone':'{card} moved from {old} to {column}','team.ev.cardNote':'{from} wrote on {card}','team.waiting':'not read yet','team.remote':'another process','team.stale':'no signal','team.col.backlog':'Backlog','team.col.doing':'Doing','team.col.review':'Review','team.col.blocked':'Blocked','team.col.done':'Done','team.status.running':'running','team.status.completed':'done','team.status.failed':'failed','team.status.cancelled':'stopped','team.send.to':'To','team.send.placeholder':'Message to the agent… It reads it on its next turn.','team.send.sent':'Message sent to {to}.','team.stop':'Stop','team.stop.confirm':'Stop the work of {agent}?','team.stop.done':'Stop requested for {agent}.','team.empty.timeline':'Nothing has happened yet. Start a task in agent or coder mode, or send a message to an agent.','team.empty.runs':'No agent is working.','team.empty.board':'The board has no cards.','team.scope.local':'Showing this process only: the conversation hub is off.','team.boardError':'The board could not be read: {error}','team.user':'you',
   'team.ev.ask':'{from} asked {to}','team.ev.askReview':'{from} asked {to} for a review','team.ev.answer':'{from} answered {to}','team.verdict.pass':'PASS','team.verdict.fail':'FAIL','team.verdict.none':'no verdict',
+  'team.clear':'Clear','team.clear.title':'Hide everything that happened until now. Nothing is deleted.','team.history':'Show history','team.agent.new':'+ New agent','team.agent.details':'Details','team.agent.name':'Name','team.agent.namePh':'lowercase-with-hyphens','team.agent.idea':'Describe the agent in one line and let the model draft it','team.agent.draft':'Draft with AI','team.agent.drafting':'Drafting…','team.agent.description':'What it is expert in, and when to use it','team.agent.tools':'Tools','team.agent.model':'Model (empty: the same as the session)','team.agent.effort':'Effort','team.agent.effortNone':'default','team.agent.prompt':'Instructions','team.agent.save':'Save','team.agent.delete':'Delete','team.agent.deleteConfirm':'Delete the agent {name}? Its file is removed.','team.agent.saved':'{name} saved: the squad can use it now.','team.agent.deleted':'{name} deleted.','team.agent.builtin':'Built-in specialist: shown as it is, not editable.','team.agent.project':'This agent belongs to the project: edit its file in the repository.','team.card.new':'+ New card','team.card.title':'Title','team.card.description':'Description (optional)','team.card.assignee':'Assignee','team.card.nobody':'nobody','team.card.column':'Column','team.card.note':'Add a note','team.card.talk':'Message about this card','team.card.create':'Create','team.card.saved':'Card updated.','team.card.created':'Card created.',
 };
 // The server ships every switchable language; the page starts in the
 // process language unless the visitor picked another one before.
@@ -1454,7 +1475,7 @@ async function refreshStatus() { try { state.status = await api('status'); setWe
 // user and the agents, the work in progress, or the board. The page polls
 // the snapshot: every two seconds while the room is open, slowly otherwise
 // to keep the count on the button fresh.
-const team = { on: false, has: false, data: null, raw: '', view: 'talk', details: false, only: '', card: '', idle: false, timer: null, busy: false, reviews: new Set() };
+const team = { on: false, has: false, data: null, raw: '', view: 'talk', details: false, only: '', card: '', idle: false, timer: null, busy: false, reviews: new Set(), since: '', manage: false, llm: false, tools: [] };
 const TEAM_FAST = 2000, TEAM_SLOW = 15000, TEAM_TREES = 10;
 // Columns and statuses name their string in full, so the page test sees every key.
 const TEAM_COLS = { backlog:'team.col.backlog', doing:'team.col.doing', review:'team.col.review', blocked:'team.col.blocked', done:'team.col.done' };
@@ -1523,6 +1544,7 @@ function teamEventHTML(e) {
 // put to work, and what went wrong. The rest (runs that ended well, every
 // card change) is one switch away.
 function teamEventShown(e) {
+  if (!teamAfterSince(e.at)) return false;
   if (team.only && e.from !== team.only && e.to !== team.only) return false;
   if (team.details) return true;
   return e.kind === 'mail' || e.kind === 'run_start' || (e.kind === 'run_end' && e.status !== 'completed') || e.kind === 'card_note';
@@ -1547,6 +1569,7 @@ function teamAgentHTML(a) {
   return '<div class="agent' + (team.only === a.name ? ' on' : '') + '" data-agent="' + esc(a.name) + '" title="' + esc(a.description || a.title || a.name) + '">' + teamAva(a.name, live)
     + '<div class="body"><b>' + esc(a.name) + '</b><div class="what">' + esc(what) + '</div></div>'
     + (a.pending_mail ? '<span class="n" title="' + esc(t('team.unread', { n: a.pending_mail })) + '">' + a.pending_mail + '</span>' : '')
+    + '<button data-info="' + esc(a.name) + '" title="' + esc(t('team.agent.details')) + '">⋯</button>'
     + (live && a.run_id ? '<button class="danger" data-stop="' + esc(a.run_id) + '" data-agent="' + esc(a.name) + '">' + esc(t('team.stop')) + '</button>' : '') + '</div>';
 }
 function renderTeam() {
@@ -1556,9 +1579,9 @@ function renderTeam() {
   $('#teamCount').textContent = working ? '● ' + working : '';
   $('#btnTeam').title = t('team.count', { n: working });
   if (!team.on) return;
-  // Agents: the ones with something going on. The idle rest is one click away.
+  // Agents: the ones with something going on, and the user's own. The idle rest is one click away.
   const sorted = agents.slice().sort((a, b) => (a.state === 'working' ? 0 : 1) - (b.state === 'working' ? 0 : 1) || a.name.localeCompare(b.name));
-  const busy = a => a.state === 'working' || a.pending_mail > 0 || a.open_cards > 0 || a.name === team.only;
+  const busy = a => a.state === 'working' || a.pending_mail > 0 || a.open_cards > 0 || a.custom || a.name === team.only;
   const active = sorted.filter(busy), idle = sorted.filter(a => !busy(a));
   $('#teamAgents').innerHTML = (team.idle || !active.length ? sorted : active).map(teamAgentHTML).join('');
   const others = $('#teamOthers');
@@ -1572,6 +1595,9 @@ function renderTeam() {
   const live = runs.filter(r => r.status === 'running' && !r.stale).length, open = cards.filter(k => k.column !== 'done').length;
   $('#teamWorkN').textContent = live || ''; $('#teamBoardN').textContent = open || '';
   $('#teamDetailsBox').style.display = team.view === 'talk' ? '' : 'none';
+  $('#teamClear').style.display = team.view === 'board' ? 'none' : '';
+  $('#teamHistory').style.display = team.since && team.view !== 'board' ? '' : 'none';
+  $('#teamNew').style.display = team.manage ? '' : 'none'; $('#teamCardNew').style.display = team.manage ? '' : 'none';
   $('#teamOnly').style.display = team.only && team.view === 'talk' ? '' : 'none';
   $('#teamOnly').textContent = team.only ? t('team.only', { name: team.only }) + ' ✕' : '';
   // Conversation: keep the reader's place unless they are at the end.
@@ -1585,7 +1611,7 @@ function renderTeam() {
   runs.forEach(r => { if (r.parent_id && ids.has(r.parent_id)) { if (!kids.has(r.parent_id)) kids.set(r.parent_id, []); kids.get(r.parent_id).push(r); } });
   const alive = r => (r.status === 'running' && !r.stale) || (kids.get(r.id) || []).some(alive);
   const roots = runs.filter(r => !r.parent_id || !ids.has(r.parent_id)).reverse();
-  const trees = roots.filter(alive).concat(roots.filter(r => !alive(r)).slice(0, TEAM_TREES));
+  const trees = roots.filter(alive).concat(roots.filter(r => !alive(r) && teamAfterSince(r.ended_at || r.started_at)).slice(0, TEAM_TREES));
   $('#teamRuns').innerHTML = trees.length ? trees.map(r => teamRunHTML(r, kids)).join('') : '<div class="tempty">' + esc(t('team.empty.runs')) + '</div>';
   // Board: a column each, the empty ones left out.
   $('#teamBoard').innerHTML = cards.length ? (d.columns || []).map(c => {
@@ -1636,13 +1662,14 @@ $('#teamOthers').addEventListener('click', () => { team.idle = !team.idle; rende
 $('#teamAbout').addEventListener('click', () => { team.card = ''; renderTeam(); });
 $('#teamAgents').addEventListener('click', e => {
   const stop = e.target.closest('[data-stop]'); if (stop) { teamStop(stop); return; }
+  const info = e.target.closest('[data-info]'); if (info) { openAgentSheet(info.dataset.info); return; }
   const a = e.target.closest('[data-agent]'); if (!a) return;
   team.only = team.only === a.dataset.agent ? '' : a.dataset.agent; team.view = 'talk';
   if (team.only) $('#teamTo').value = team.only;
   renderTeam(); teamToEnd();
 });
-// A card picked on the board becomes what the next message is about.
-$('#teamBoard').addEventListener('click', e => { const c = e.target.closest('[data-card]'); if (!c) return; team.card = c.dataset.card; team.view = 'talk'; renderTeam(); $('#teamText').focus(); });
+// A card opens its sheet: move it, reassign it, note it, or message about it.
+$('#teamBoard').addEventListener('click', e => { const c = e.target.closest('[data-card]'); if (c) openCardSheet(c.dataset.card); });
 $('#teamRuns').addEventListener('click', e => { const b = e.target.closest('[data-stop]'); if (b) teamStop(b); });
 $('#teamSend').addEventListener('submit', async e => {
   e.preventDefault();
@@ -1652,6 +1679,109 @@ $('#teamSend').addEventListener('submit', async e => {
 });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshTeam(); });
 window.addEventListener('hashchange', () => { if ((location.hash === '#team') !== team.on) setTeam(location.hash === '#team'); });
+
+// ---------- team room: clearing the view, and changing the squad ----------
+// Clear hides what happened until now in this browser. The squad's record
+// is untouched: Show history brings everything back.
+try { team.since = localStorage.getItem('chatcli_web_team_since') || ''; } catch { team.since = ''; }
+function teamSetSince(v) { team.since = v; try { v ? localStorage.setItem('chatcli_web_team_since', v) : localStorage.removeItem('chatcli_web_team_since'); } catch {} renderTeam(); teamToEnd(); }
+function teamAfterSince(iso) { return !team.since || new Date(iso) > new Date(team.since); }
+$('#teamClear').addEventListener('click', () => teamSetSince(new Date().toISOString()));
+$('#teamHistory').addEventListener('click', () => teamSetSince(''));
+// One dialog serves every form: the caller gives the fields and what Save does.
+function teamSheet(html, onSubmit) {
+  const f = $('#teamSheet form'); f.innerHTML = html; f.onsubmit = async e => {
+    e.preventDefault(); const b = e.submitter; if (b) b.disabled = true;
+    try { if (await onSubmit(e.submitter) !== false) teamSheetClose(); } catch (err) { toast(err.message, 'err'); } finally { if (b) b.disabled = false; }
+  };
+  $('#teamSheet').classList.add('on'); const first = f.querySelector('input:not([disabled]), textarea:not([disabled])'); if (first) first.focus();
+}
+function teamSheetClose() { $('#teamSheet').classList.remove('on'); $('#teamSheet form').innerHTML = ''; }
+$('#teamSheet').addEventListener('click', e => { if (e.target.id === 'teamSheet' || e.target.closest('[data-close]')) teamSheetClose(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#teamSheet').classList.contains('on')) teamSheetClose(); });
+function teamField(label, control) { return '<label>' + esc(label) + control + '</label>'; }
+function teamAgentForm(d, isNew) {
+  const ro = !isNew && !d.editable, dis = ro ? ' disabled' : '';
+  const known = team.tools.map(x => x.toLowerCase()), has = (d.tools || []).map(x => String(x).toLowerCase());
+  // A built-in lists the worker commands it runs, which are not the names a definition takes.
+  const tools = d.custom || isNew
+    ? '<div class="checks">' + team.tools.map(x => '<label><input type="checkbox" name="tool" value="' + esc(x) + '"' + (has.includes(x.toLowerCase()) ? ' checked' : '') + dis + '>' + esc(x) + '</label>').join('') + '</div>'
+    : '<div class="hint">' + esc((d.tools || []).join(', ')) + '</div>';
+  const keep = (d.tools || []).filter(x => !known.includes(String(x).toLowerCase()));
+  return '<h3>' + esc(isNew ? t('team.agent.new').replace(/^\+\s*/, '') : d.name) + '</h3>'
+    + (ro ? '<div class="hint">' + esc(t(d.custom ? 'team.agent.project' : 'team.agent.builtin')) + '</div>' : '')
+    + (isNew && team.llm ? '<div class="rowf">' + teamField(t('team.agent.idea'), '<input type="text" name="idea" maxlength="2000" autocomplete="off">') + '<button type="button" id="teamDraft">' + esc(t('team.agent.draft')) + '</button></div>' : '')
+    + (isNew ? teamField(t('team.agent.name'), '<input type="text" name="name" maxlength="64" pattern="[a-z0-9][a-z0-9-]*" autocomplete="off" required placeholder="' + esc(t('team.agent.namePh')) + '" value="' + esc(d.name || '') + '">') : '')
+    + teamField(t('team.agent.description'), '<textarea name="description" maxlength="600" required' + dis + '>' + esc(d.description || '') + '</textarea>')
+    + '<label>' + esc(t('team.agent.tools')) + '</label>' + tools + '<input type="hidden" name="keep" value="' + esc(JSON.stringify(keep)) + '">'
+    + '<div class="rowf">' + teamField(t('team.agent.model'), '<input type="text" name="model" autocomplete="off" value="' + esc(d.model || '') + '"' + dis + '>')
+    + teamField(t('team.agent.effort'), '<select name="effort"' + dis + '>' + ['', 'low', 'medium', 'high', 'max'].map(x => '<option value="' + x + '"' + ((d.effort || '') === x ? ' selected' : '') + '>' + esc(x || t('team.agent.effortNone')) + '</option>').join('') + '</select>') + '</div>'
+    + teamField(t('team.agent.prompt'), '<textarea class="tall" name="prompt" required' + dis + '>' + esc(d.prompt || '') + '</textarea>')
+    + '<div class="acts">' + (!isNew && d.editable ? '<button type="submit" class="danger" value="delete" formnovalidate>' + esc(t('team.agent.delete')) + '</button>' : '') + '<span class="grow"></span>'
+    + '<button type="button" data-close>' + esc(t(ro ? 'drawer.close' : 'composer.cancel')) + '</button>' + (ro ? '' : '<button type="submit" class="primary" value="save">' + esc(t('team.agent.save')) + '</button>') + '</div>';
+}
+function teamAgentRead(f, name) {
+  const d = new FormData(f), custom = f.querySelector('.checks');
+  const tools = custom ? d.getAll('tool').concat(JSON.parse(d.get('keep') || '[]')) : [];
+  return { name: name || String(d.get('name') || '').trim(), description: d.get('description'), tools, model: d.get('model'), effort: d.get('effort'), prompt: d.get('prompt') };
+}
+async function openAgentSheet(name) {
+  const isNew = !name;
+  let d = { custom: true, editable: true, tools: ['Read', 'Grep', 'Glob'] };
+  if (!isNew) { try { d = await api('team/agents/' + encodeURIComponent(name)); } catch (err) { toast(err.message, 'err'); return; } }
+  const show = def => {
+    teamSheet(teamAgentForm(def, isNew), async btn => {
+      const f = $('#teamSheet form');
+      if (btn && btn.value === 'delete') {
+        if (!confirm(t('team.agent.deleteConfirm', { name }))) return false;
+        await api('team/agents/' + encodeURIComponent(name), { method: 'DELETE' }); toast(t('team.agent.deleted', { name }));
+      } else {
+        const body = teamAgentRead(f, name);
+        await api(isNew ? 'team/agents' : 'team/agents/' + encodeURIComponent(name), { json: body }); toast(t('team.agent.saved', { name: body.name }));
+      }
+      if (team.only === name) team.only = '';
+      refreshTeam(true);
+    });
+    const draft = $('#teamDraft'); if (!draft) return;
+    draft.addEventListener('click', async () => {
+      const idea = $('#teamSheet [name=idea]').value.trim(); if (!idea) { $('#teamSheet [name=idea]').focus(); return; }
+      draft.disabled = true; draft.textContent = t('team.agent.drafting');
+      try { const got = await api('team/draft', { json: { idea } }); show(got); $('#teamSheet [name=idea]').value = idea; }
+      catch (err) { toast(err.message, 'err'); draft.disabled = false; draft.textContent = t('team.agent.draft'); }
+    });
+  };
+  show(d);
+}
+function teamAgentOptions(sel) {
+  return '<option value="">' + esc(t('team.card.nobody')) + '</option>' + ((team.data && team.data.agents) || []).map(a => a.name).sort().map(n => '<option value="' + esc(n) + '"' + (n === sel ? ' selected' : '') + '>' + esc(n) + '</option>').join('');
+}
+function openCardSheet(id) {
+  const k = id ? ((team.data && team.data.cards) || []).find(c => c.id === id) : null;
+  if (id && !k) return;
+  const acts = '<div class="acts">' + (k ? '<button type="submit" value="talk" formnovalidate>' + esc(t('team.card.talk')) + '</button>' : '') + '<span class="grow"></span><button type="button" data-close>' + esc(t('composer.cancel')) + '</button>'
+    + (team.manage ? '<button type="submit" class="primary" value="save">' + esc(t(k ? 'team.agent.save' : 'team.card.create')) + '</button>' : '') + '</div>';
+  const dis = team.manage ? '' : ' disabled';
+  const html = k
+    ? '<h3>' + esc(k.title) + '</h3><div class="hint">' + esc(k.id) + '</div><div class="rowf">'
+      + teamField(t('team.card.column'), '<select name="column"' + dis + '>' + ((team.data.columns) || []).map(c => '<option value="' + esc(c) + '"' + (c === k.column ? ' selected' : '') + '>' + esc(teamCol(c)) + '</option>').join('') + '</select>')
+      + teamField(t('team.card.assignee'), '<select name="assignee"' + dis + '>' + teamAgentOptions(k.assignee) + '</select>') + '</div>'
+      + (team.manage ? teamField(t('team.card.note'), '<textarea name="note" maxlength="8000"></textarea>') : '') + acts
+    : '<h3>' + esc(t('team.card.new').replace(/^\+\s*/, '')) + '</h3>' + teamField(t('team.card.title'), '<input type="text" name="title" maxlength="200" required autocomplete="off">')
+      + teamField(t('team.card.description'), '<textarea name="description" maxlength="4000"></textarea>') + teamField(t('team.card.assignee'), '<select name="assignee">' + teamAgentOptions('') + '</select>') + acts;
+  teamSheet(html, async btn => {
+    const d = new FormData($('#teamSheet form'));
+    if (btn && btn.value === 'talk') { team.card = k.id; team.view = 'talk'; if (k.assignee) $('#teamTo').value = k.assignee; renderTeam(); setTimeout(() => $('#teamText').focus()); return; }
+    if (k) {
+      const change = { note: d.get('note') || '' };
+      if (d.get('column') !== k.column) change.column = d.get('column');
+      if (d.get('assignee') !== (k.assignee || '')) change.assignee = d.get('assignee');
+      await api('team/cards/' + encodeURIComponent(k.id), { json: change }); toast(t('team.card.saved'));
+    } else { await api('team/cards', { json: { title: d.get('title'), description: d.get('description'), assignee: d.get('assignee') } }); toast(t('team.card.created')); }
+    refreshTeam(true);
+  });
+}
+$('#teamNew').addEventListener('click', () => openAgentSheet(''));
+$('#teamCardNew').addEventListener('click', () => openCardSheet(''));
 
 // ---------- boot ----------
 async function boot() {
@@ -1665,6 +1795,7 @@ async function boot() {
     state.pinned = j.pinned || []; state.manualOnly = j.manual_only || []; state.controls = !!j.controls;
     const p = j.providers || {}; state.providers = p.providers || []; state.provider = p.active_provider || state.status.provider || ''; state.model = p.active_model || state.status.model || '';
     state.bound = j.bound || '';
+    team.manage = !!j.team_manage; team.tools = j.agent_tools || []; team.llm = !!(BOOT.features && BOOT.features.llm);
     enableTeam(j.team);
     renderRoute(); renderStatus(); renderTools(); renderSkills(); renderMCP(); renderMemory(); renderCommands(); renderSessions();
     loadHistory(j.history);

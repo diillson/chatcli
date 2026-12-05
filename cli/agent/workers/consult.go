@@ -87,13 +87,23 @@ type agentLister func() []string
 var (
 	consultResolver AgentResolver
 	consultLister   agentLister
+	squadRegistry   *Registry
 )
+
+// CurrentAgentRegistry returns the squad registered in this process, or nil
+// before a squad was set up.
+func CurrentAgentRegistry() *Registry {
+	workerHooksMu.RLock()
+	defer workerHooksMu.RUnlock()
+	return squadRegistry
+}
 
 // RegisterAgentRegistry makes the squad's agents, the built-in and the
 // user's, available to consultations in this process (nil clears it).
 func RegisterAgentRegistry(reg *Registry) {
 	workerHooksMu.Lock()
 	defer workerHooksMu.Unlock()
+	squadRegistry = reg
 	if reg == nil {
 		consultResolver, consultLister = nil, nil
 		return
