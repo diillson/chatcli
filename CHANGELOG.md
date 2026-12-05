@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.233.0](https://github.com/diillson/chatcli/compare/v1.232.1...v1.233.0) (2026-12-05)
+
+
+### Features
+
+* **agent:** let squad agents ask each other and wait for the answer ([#2029](https://github.com/diillson/chatcli/issues/2029)) ([f93e388](https://github.com/diillson/chatcli/commit/f93e3887a58865c78fff9f78a40930c7c617c952))
+* **atrest:** format v3 with SHA-512 key derivation and a key per payload ([#2021](https://github.com/diillson/chatcli/issues/2021)) ([33fe879](https://github.com/diillson/chatcli/commit/33fe879f9f5bbd66680d8951b6d3faf56fb86a3b))
+* **plugins:** hybrid post-quantum plugin signatures with authenticated key upgrade ([#2023](https://github.com/diillson/chatcli/issues/2023)) ([9d7df20](https://github.com/diillson/chatcli/commit/9d7df207cfaeea3a075fe1f9084adcfa53e824c6))
+* **security:** post-quantum TLS key exchange policy across CLI, server and operator ([#2024](https://github.com/diillson/chatcli/issues/2024)) ([7f4c1a9](https://github.com/diillson/chatcli/commit/7f4c1a963d0ce672d939d21fc7c7283c00d80a5f))
+* **security:** SHA-512 for the audit chain, workspace trust, own webhooks and store names ([#2026](https://github.com/diillson/chatcli/issues/2026)) ([a61fb8d](https://github.com/diillson/chatcli/commit/a61fb8d6e52595c7f8bed6192c5f2e3aec109693))
+* **server:** post-quantum JWT with ML-DSA-87, HS512 and a token issuing command ([#2025](https://github.com/diillson/chatcli/issues/2025)) ([b17d593](https://github.com/diillson/chatcli/commit/b17d59357a25675c4db07ea5d79225cbd6b990ee))
+* **update:** hybrid post-quantum release signatures, Ed25519 and ML-DSA-87 ([#2022](https://github.com/diillson/chatcli/issues/2022)) ([bc825e1](https://github.com/diillson/chatcli/commit/bc825e1e0b2b7d962137cad8cb5d56035cb4070c))
+* **web:** add a team room that shows the squad working ([#2028](https://github.com/diillson/chatcli/issues/2028)) ([63c6295](https://github.com/diillson/chatcli/commit/63c6295a8a0a356e378454dd53fdd224dfaef987))
+* **web:** create and manage the team from the team room ([#2030](https://github.com/diillson/chatcli/issues/2030)) ([236e8dc](https://github.com/diillson/chatcli/commit/236e8dc4168b02be2b3aa7f42bc41ba611cbb7ab))
+
 ## [1.232.1](https://github.com/diillson/chatcli/compare/v1.232.0...v1.232.1) (2026-11-23)
 
 
