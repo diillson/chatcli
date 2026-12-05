@@ -1,0 +1,9 @@
+{
+  "web.ui.composer.keys": "Enter envia · Shift+Enter quebra linha · / comandos · @ tools",
+  "web.ui.prefs.lang": "Idioma",
+  "web.ui.prefs.theme": "Tema",
+  "web.ui.prefs.title": "Aparência e idioma",
+  "web.ui.side.empty": "Nenhuma sessão ainda. O que você disser aqui é salvo como uma.",
+  "web.ui.side.nomatch": "Nenhuma sessão corresponde à busca.",
+  "web.ui.view.chat": "Conversa"
+}
