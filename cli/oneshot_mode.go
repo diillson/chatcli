@@ -331,6 +331,9 @@ func (cli *ChatCLI) RunOnce(ctx context.Context, input string, disableAnimation 
 	for err != nil && cli.recoverOverflow(ctx, rec, err) {
 		aiResponse, err = activeClient.SendPrompt(ctx, userInput+additionalContext, cli.history, effectiveMaxTokens)
 	}
+	if err == nil {
+		shareTurnThinking(pulse.ParentFrom(ctx), 0, turnThinkingBlocks(nil, activeClient))
+	}
 
 	if !disableAnimation {
 		cli.animation.StopThinkingAnimation()

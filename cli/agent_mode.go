@@ -3106,6 +3106,7 @@ func (a *AgentMode) processAIResponseAndAct(ctx context.Context, maxTurns int) e
 		// provider expects them back inside the turn that carries the tool
 		// call, and dropping them makes every step re-reason from zero.
 		thinkingBlocks := turnThinkingBlocks(llmResp, turnClient)
+		shareTurnThinking(a.orchRun.ID(), a.runTurns, thinkingBlocks)
 		if len(nativeToolCalls) > 0 {
 			a.cli.history = append(a.cli.history, models.Message{
 				Role:      "assistant",

@@ -1,6 +1,9 @@
 package models
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"strings"
+)
 
 // ToolDefinition describes a tool the LLM can call via native API.
 type ToolDefinition struct {
@@ -85,6 +88,25 @@ type ThinkingBlock struct {
 	Thinking  string `json:"thinking,omitempty"`  // reasoning text ("thinking" only)
 	Signature string `json:"signature,omitempty"` // provider signature ("thinking" only)
 	Data      string `json:"data,omitempty"`      // encrypted payload ("redacted_thinking" only)
+}
+
+// ThinkingText returns the readable reasoning of blocks, one block per
+// paragraph. Redacted blocks have no readable text and contribute nothing.
+// It is for display only: what is replayed to a provider is always the
+// blocks themselves, never this text.
+func ThinkingText(blocks []ThinkingBlock) string {
+	var b strings.Builder
+	for _, blk := range blocks {
+		text := strings.TrimSpace(blk.Thinking)
+		if text == "" {
+			continue
+		}
+		if b.Len() > 0 {
+			b.WriteString("\n\n")
+		}
+		b.WriteString(text)
+	}
+	return b.String()
 }
 
 // ContextEdits sums the server-side edits a provider applied to one

@@ -1122,6 +1122,8 @@ func (cli *ChatCLI) handleChatTurnResult(
 		cli.history = append(cli.history, models.TurnContextMessage(text))
 	}
 	cli.history = append(cli.history, userMessage)
+	thinking := turnThinkingBlocks(nil, activeClient)
+	shareTurnThinking(pulse.ParentFrom(ctx), 0, thinking)
 	cli.history = append(cli.history, models.Message{
 		Role:    "assistant",
 		Content: aiResponse,
@@ -1129,7 +1131,7 @@ func (cli *ChatCLI) handleChatTurnResult(
 		// tool-less, but the replay contract is the same one the agent
 		// loop follows, and a session that switches to /coder mid-thread
 		// carries a correct history into it.
-		Thinking: turnThinkingBlocks(nil, activeClient),
+		Thinking: thinking,
 	})
 
 	// Mirror the turn onto the shared cross-channel conversation so other

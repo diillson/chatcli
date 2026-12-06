@@ -5,6 +5,7 @@ import (
 
 	"github.com/diillson/chatcli/llm/client"
 	"github.com/diillson/chatcli/models"
+	"github.com/diillson/chatcli/pkg/pulse"
 )
 
 type fakeThinkingClient struct {
@@ -47,5 +48,24 @@ func TestTurnThinkingBlocksRefusesForeignModel(t *testing.T) {
 func TestTurnThinkingBlocksHandlesPlainClient(t *testing.T) {
 	if got := turnThinkingBlocks(nil, nil); got != nil {
 		t.Errorf("a client without the capability must yield nil, got %+v", got)
+	}
+}
+
+// Reasoning of a chat or one-shot turn reaches the decisions page through
+// the same gate as an agent's: nothing unless the user asked.
+func TestShareTurnThinkingFollowsTheContentGate(t *testing.T) {
+	collect := pulseWatchFunc(t, "thought", func(ev pulse.Event) bool { return ev.Kind == pulse.KindDecision && ev.Name == pulse.AreaThought })
+	blocks := []models.ThinkingBlock{{Type: "thinking", Thinking: "chat reasoning", Signature: "s"}, {Type: "redacted_thinking", Data: "opaque"}}
+
+	shareTurnThinking("turn-x", 0, blocks)
+	pulse.Default().SetContentShared(true)
+	t.Cleanup(func() { pulse.Default().SetContentShared(false) })
+	shareTurnThinking("turn-x", 0, nil)
+	shareTurnThinking("turn-x", 0, []models.ThinkingBlock{{Type: "redacted_thinking", Data: "opaque"}})
+	shareTurnThinking("turn-x", 4, blocks)
+
+	got := collect(1)
+	if len(got) != 1 || got[0].Attrs["text"] != "chat reasoning" || got[0].Parent != "turn-x" || got[0].Attrs["turn"] != "4" {
+		t.Fatalf("only the readable reasoning, only while shared: %+v", got)
 	}
 }
