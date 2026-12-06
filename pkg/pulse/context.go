@@ -89,7 +89,7 @@ func KindOf(id string) Kind {
 		return ""
 	}
 	switch k := Kind(id[:i]); k {
-	case KindTurn, KindLLM, KindTool, KindSkill, KindMCP, KindPattern, KindBackground, KindConn, KindRPC:
+	case KindTurn, KindLLM, KindTool, KindSkill, KindMCP, KindPattern, KindBackground, KindConn, KindRPC, KindDecision:
 		return k
 	}
 	return ""

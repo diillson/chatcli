@@ -18,6 +18,10 @@
 //     the event and counts the drop.
 //   - Events carry metadata only: names, sizes, durations, statuses, token
 //     counts. Never prompt text, tool arguments or tool output.
+//
+// Two documented exceptions, both in decision.go: decisions are remembered
+// in a small bounded journal while the bus is off, and the model's own
+// reasoning travels as an event only while a viewer has asked for it.
 package pulse
 
 import "time"

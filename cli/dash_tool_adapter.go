@@ -280,7 +280,9 @@ func readSpool(root, instance string) []pulse.Event {
 		if err != nil {
 			break
 		}
-		out = append(out, batch...)
+		// The model reads telemetry through this tool; content a viewer
+		// asked for is never part of what it gets back.
+		out = append(out, pulse.MetadataOnly(batch)...)
 		if len(batch) < dashReadBatch || next == cursor {
 			break
 		}

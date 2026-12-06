@@ -263,3 +263,36 @@ func TestLeaseFollowsTheBrowser(t *testing.T) {
 		t.Fatal("a closed server must never take the lease back")
 	}
 }
+
+// The dashboard is the metadata view. Content another viewer asked for sits
+// in the same spool and must not come out through this server.
+func TestEventsNeverServeContent(t *testing.T) {
+	s, root := startDash(t, Options{})
+	sp, err := pulse.OpenSpool(root, pulse.Meta{Instance: "proc-c", PID: 7, Surface: "repl"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = sp.Append(
+		pulse.Event{Seq: 1, Instance: "proc-c", Kind: pulse.KindDecision, Phase: pulse.PhasePoint, ID: "decision-1", Name: pulse.AreaThought,
+			Attrs: map[string]string{"text": "PRIVATE-REASONING"}},
+		pulse.Event{Seq: 2, Instance: "proc-c", Kind: pulse.KindDecision, Phase: pulse.PhasePoint, ID: "decision-2", Name: pulse.AreaKnowledge,
+			Attrs: map[string]string{"subject": "base", "named": "PRIVATE-NAME", "verdict": pulse.VerdictUsed}},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, body, _ := call(t, s, "/api/events?instance=proc-c&since=0", s.token, "")
+	if code != http.StatusOK {
+		t.Fatalf("status %d: %s", code, body)
+	}
+	if strings.Contains(body, "PRIVATE-REASONING") || strings.Contains(body, "PRIVATE-NAME") {
+		t.Fatalf("content reached the dashboard: %s", body)
+	}
+	if !strings.Contains(body, `"subject":"base"`) || !strings.Contains(body, `"next":2`) {
+		t.Fatalf("the decision itself and the cursor must survive: %s", body)
+	}
+	// An instance with nothing new still answers with a list.
+	if _, body, _ = call(t, s, "/api/events?instance=proc-c&since=2", s.token, ""); !strings.Contains(body, `"events":[]`) {
+		t.Fatalf("empty poll = %s", body)
+	}
+}

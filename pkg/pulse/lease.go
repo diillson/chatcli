@@ -26,17 +26,41 @@ const DefaultLeaseTTL = 30 * time.Second
 type leaseFile struct {
 	ExpiresAt time.Time `json:"expires_at"`
 	Holder    string    `json:"holder,omitempty"`
+	// ContentUntil is set by a viewer that asked for the model's reasoning
+	// (see AreaThought). It is its own deadline, not a flag, because the
+	// lease is one file renewed by every open viewer: a dashboard that did
+	// not ask must be able to renew recording without either granting or
+	// revoking what another viewer asked for.
+	ContentUntil time.Time `json:"content_until,omitempty"`
 }
 
 // RenewLease extends recording for ttl from now, on behalf of holder.
 func RenewLease(root, holder string, ttl time.Duration) error {
+	return writeLease(root, holder, ttl, false)
+}
+
+// RenewLeaseWithContent extends recording like RenewLease and, for the same
+// ttl, asks the recording processes to include the model's reasoning text.
+// Only a viewer the user explicitly opened that way calls it.
+func RenewLeaseWithContent(root, holder string, ttl time.Duration) error {
+	return writeLease(root, holder, ttl, true)
+}
+
+func writeLease(root, holder string, ttl time.Duration, content bool) error {
 	if ttl <= 0 {
 		ttl = DefaultLeaseTTL
 	}
 	if err := os.MkdirAll(root, dirPerm); err != nil {
 		return err
 	}
-	data, err := json.Marshal(leaseFile{ExpiresAt: time.Now().Add(ttl), Holder: holder})
+	now := time.Now()
+	next := leaseFile{ExpiresAt: now.Add(ttl), Holder: holder}
+	if content {
+		next.ContentUntil = next.ExpiresAt
+	} else if prev, ok := readLease(root); ok && now.Before(prev.ContentUntil) {
+		next.ContentUntil = prev.ContentUntil
+	}
+	data, err := json.Marshal(next)
 	if err != nil {
 		return err
 	}
@@ -51,14 +75,26 @@ func ReleaseLease(root string) {
 // LeaseActive reports whether an unexpired lease exists. A missing or
 // unreadable file is simply "no lease".
 func LeaseActive(root string, now time.Time) bool {
+	l, ok := readLease(root)
+	return ok && now.Before(l.ExpiresAt)
+}
+
+// LeaseContent reports whether a live lease currently asks for the model's
+// reasoning text. It is never true without an active lease.
+func LeaseContent(root string, now time.Time) bool {
+	l, ok := readLease(root)
+	return ok && now.Before(l.ExpiresAt) && now.Before(l.ContentUntil)
+}
+
+func readLease(root string) (leaseFile, bool) {
 	// #nosec G304 -- fixed file name under the pulse root
 	data, err := os.ReadFile(filepath.Join(root, leaseFileName))
 	if err != nil {
-		return false
+		return leaseFile{}, false
 	}
 	var l leaseFile
 	if json.Unmarshal(data, &l) != nil {
-		return false
+		return leaseFile{}, false
 	}
-	return now.Before(l.ExpiresAt)
+	return l, true
 }

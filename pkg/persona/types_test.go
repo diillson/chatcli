@@ -247,3 +247,35 @@ func TestMatchesPath_MultiplePatterns(t *testing.T) {
 		t.Fatal("should not match any pattern")
 	}
 }
+
+func TestMatchedTriggerAndPathNameTheRuleNotTheInput(t *testing.T) {
+	s := &Skill{
+		Name:     "deploy",
+		Triggers: StringList{"  ", "Helm Chart", "próximo jogo flamengo"},
+		Paths:    StringList{" ", "deploy/**/*.yaml ", "Makefile"},
+	}
+	if got, ok := s.MatchedTrigger("vou escrever um helm chart"); !ok || got != "Helm Chart" {
+		t.Fatalf("substring tier = %q, %v", got, ok)
+	}
+	if got, ok := s.MatchedTrigger("próximos jogos do flamengo"); !ok || got != "próximo jogo flamengo" {
+		t.Fatalf("stem tier = %q, %v", got, ok)
+	}
+	if got, ok := s.MatchedTrigger("nothing relevant"); ok || got != "" {
+		t.Fatalf("no match = %q, %v", got, ok)
+	}
+	if got, ok := s.MatchedPath([]string{`deploy\prod\app.yaml`}); !ok || got != "deploy/**/*.yaml" {
+		t.Fatalf("glob = %q, %v", got, ok)
+	}
+	if got, ok := s.MatchedPath([]string{"sub/dir/Makefile"}); !ok || got != "Makefile" {
+		t.Fatalf("basename glob = %q, %v", got, ok)
+	}
+	if got, ok := s.MatchedPath([]string{"main.go"}); ok || got != "" {
+		t.Fatalf("no match = %q, %v", got, ok)
+	}
+	if _, ok := s.MatchedPath(nil); ok {
+		t.Fatal("no paths, no match")
+	}
+	if _, ok := (&Skill{}).MatchedTrigger("x"); ok {
+		t.Fatal("no triggers, no match")
+	}
+}
