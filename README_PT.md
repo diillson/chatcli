@@ -93,6 +93,7 @@ chatcli                                            # interativo
   > /coder adicione testes no pacote utils          # o coder autônomo
   > /moa --layers 2 Devemos migrar para o Karpenter? # vários modelos, com revisão cruzada
   > /dash                                          # acompanhe tudo ao vivo
+  > /mind                                          # veja por que o agente decidiu o que decidiu
 ```
 
 O ChatCLI se mantém atualizado com `/update` (Homebrew, `go install` ou auto-substituição com assinatura verificada), e o `/restart` reabre na versão nova sem perder a conversa. [Guia de instalação →](https://chatcli.edilsonfreitas.com/pt/start/installation)
@@ -125,6 +126,8 @@ Sete padrões, combináveis e observáveis: ReAct, Plan-and-Solve, Reflexion com
 
 ### 📈 Dash ao vivo, como um APM
 O `/dash` desenha o runtime inteiro como um mapa de serviços, em todos os processos ChatCLI da máquina: quem chamou quem, do turno ao agente, à tool, ao modelo e ao host, com custo, latência, erros, decisões de política e fallbacks. Só metadados. [Dash ao vivo →](https://chatcli.edilsonfreitas.com/pt/usage/live-dashboard)
+
+O `/mind` responde à outra pergunta: por quê. Ele conta, decisão por decisão, o que o agente em execução pesou e qual regra decidiu: a skill que foi injetada e a que ficou de fora, o que a memória e a busca trouxeram, por que ele trabalhou sozinho ou entregou trabalho a outros agentes, por que o modelo mudou. O agente segue rodando no seu terminal; a página só observa. [Decisões do agente →](https://chatcli.edilsonfreitas.com/pt/usage/agent-decisions)
 
 </td>
 </tr>
@@ -201,6 +204,7 @@ O `chatcli eval` roda suítes YAML contra o binário real num sandbox, avaliadas
 | Backend compartilhado | `chatcli server` | gRPC com TLS 1.3, JWT e papéis |
 | Kubernetes | chart Helm `chatcli-operator` | operator de AIOps |
 | Dash ao vivo | `/dash` ou `chatcli dash` | todos os processos ChatCLI da máquina |
+| Decisões do agente | `/mind` ou `chatcli mind` | por que cada agente em execução fez o que fez |
 
 ## Providers
 

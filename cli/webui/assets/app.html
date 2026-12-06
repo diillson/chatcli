@@ -103,6 +103,19 @@
   .kv { display:grid; grid-template-columns:auto 1fr; gap:4px 12px; font-size:12px; }
   .kv b { color:var(--muted); font-weight:500; }
   .item { border:1px solid var(--border); border-radius:6px; padding:8px 10px; margin-bottom:8px; background:var(--panel2); min-width:0; }
+  .mindhint { color:var(--muted); font-size:11px; margin:0 0 8px; }
+  .dec { border-left:2px solid var(--border); padding:4px 0 4px 9px; margin-bottom:7px; min-width:0; font-size:12px; overflow-wrap:anywhere; }
+  .dec .meta { color:var(--muted); font-size:10.5px; display:flex; gap:8px; flex-wrap:wrap; }
+  .dec .meta .area { text-transform:uppercase; letter-spacing:.05em; }
+  .dec .subject { color:var(--strong); font-weight:600; }
+  .dec .verdict { font-size:10px; text-transform:uppercase; letter-spacing:.05em; border:1px solid currentColor; border-radius:3px; padding:0 5px; margin:0 5px; white-space:nowrap; }
+  .dec.used { border-left-color:var(--ok); } .dec.used .verdict { color:var(--ok); }
+  .dec.skipped .verdict { color:var(--muted); }
+  .dec.reduced { border-left-color:var(--warn); } .dec.reduced .verdict { color:var(--warn); }
+  .dec.dropped { border-left-color:var(--accent); } .dec.dropped .verdict { color:var(--accent); }
+  .dec.blocked { border-left-color:var(--err); } .dec.blocked .verdict { color:var(--err); }
+  .dec.changed { border-left-color:var(--accent); } .dec.changed .verdict { color:var(--accent); }
+  .dec .evid { color:var(--muted); font-size:10.5px; }
   .item.pinned { border-color:color-mix(in srgb, var(--ok) 45%, var(--border)); }
   .item h4 { margin:0 0 4px; font-size:12px; color:var(--strong); display:flex; align-items:center; gap:8px; min-width:0; }
   .item h4 .name { flex:1 1 0; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -482,6 +495,7 @@
       <button data-pane="skills" data-i18n="pane.skills">Skills</button>
       <button data-pane="mcp" data-i18n="pane.mcp">MCP</button>
       <button data-pane="memory" data-i18n="pane.memory">Memory</button>
+      <button data-pane="mind" data-i18n="pane.mind">Mind</button>
       <button data-pane="commands" data-i18n="pane.commands">Commands</button>
       <button class="ghost close" id="btnDrawerClose" data-i18n-title="drawer.close" title="Close">✕</button>
     </div>
@@ -490,6 +504,7 @@
     <div class="pane" data-pane="skills"><div class="search" style="padding:0 0 8px"><input type="search" id="skillSearch" data-i18n-placeholder="pane.filter" placeholder="Filter…"></div><div id="skillsList"></div></div>
     <div class="pane" data-pane="mcp"><div id="mcpList"></div></div>
     <div class="pane" data-pane="memory"><div id="memoryList"></div></div>
+    <div class="pane" data-pane="mind"><p class="mindhint" data-i18n="mind.hint">Every decision the agent makes and why. Full view: /mind</p><div id="mindList"></div></div>
     <div class="pane" data-pane="commands"><div id="commandsList"></div></div>
   </aside>
 </div>
@@ -534,7 +549,7 @@ const DEFAULTS = {
   'empty.h1':"Explain this repository's architecture",'empty.h2':'/coder add tests for the last change','empty.h3':'@tools — what can you use?','empty.h4':'/memory — what do you remember?',
   'composer.placeholder':'Message ChatCLI…','composer.attach':'📎','composer.image':'🖼','composer.cancel':'Cancel','composer.send':'Send',
   'composer.busy':'A turn is running…','composer.images':'{n} image(s) attached',
-  'pane.status':'Status','pane.tools':'Tools','pane.skills':'Skills','pane.mcp':'MCP','pane.memory':'Memory','pane.commands':'Commands','pane.filter':'Filter…',
+  'pane.status':'Status','pane.tools':'Tools','pane.skills':'Skills','pane.mcp':'MCP','pane.memory':'Memory','pane.mind':'Mind','mind.empty':'Nothing decided yet. Start a task: every choice shows up here as it is made.','mind.hint':'Every decision the agent makes and why. Full view with replay: /mind','mind.turn':'turn','pane.commands':'Commands','pane.filter':'Filter…',
   'status.version':'Version','status.provider':'Provider','status.model':'Model','status.policy':'Policy','status.maxTokens':'Max tokens','status.session':'Session','status.cost':'Session cost','status.requests':'Requests','status.tokens':'Tokens','status.daily':'Today','status.budgetBlocked':'Budget hard stop active','status.none':'none',
   'perm.title':'Permission requested','perm.deny_always':'Deny always','perm.deny_once':'Deny','perm.allow_always':'Allow always','perm.allow_once':'Allow once',
   'work.thinking':'Thinking…','work.tool':'Running {name}…','work.waiting':'Waiting for the model…',
@@ -1349,7 +1364,42 @@ $('#btnDrawerClose').addEventListener('click', () => $('#app').classList.remove(
 $$('#drawerTabs button[data-pane]').forEach(b => b.addEventListener('click', () => {
   $$('#drawerTabs button[data-pane]').forEach(x => x.classList.toggle('on', x === b));
   $$('.pane').forEach(p => p.classList.toggle('on', p.dataset.pane === b.dataset.pane));
+  if (b.dataset.pane === 'mind') refreshMind();
 }));
+
+// ---------- mind: why the agent did what it did ----------
+// The pane polls only while it is the one on screen. Decisions and their
+// vocabulary come from the server; a language switch asks for both again.
+const mind = { since: 0, lang: '', phrases: {}, list: [], busy: false };
+const MIND_STRUCTURE = { subject:1, verdict:1, reason:1, turn:1 };
+const MIND_VERDICTS = ['used','skipped','reduced','dropped','blocked','changed'];
+const mindOnScreen = () => !!document.querySelector('.pane.on[data-pane="mind"]') && !document.hidden;
+function renderMind() {
+  const say = (family, tag) => mind.phrases[family + '.' + tag] || String(tag || '').replace(/_/g, ' ');
+  const rows = mind.list.filter(d => d.area !== 'state').slice(-200).reverse();
+  $('#mindList').innerHTML = rows.length ? rows.map(d => {
+    const a = d.attrs || {};
+    const evid = Object.keys(a).filter(k => !MIND_STRUCTURE[k]).sort().map(k => esc(k.replace(/_/g, ' ')) + ' ' + esc(a[k])).join(' · ');
+    return '<div class="dec ' + (MIND_VERDICTS.includes(a.verdict) ? a.verdict : '') + '"><div class="meta"><span class="area">' + esc(say('area', d.area)) + '</span>' +
+      (d.agent ? '<span>' + esc(d.agent) + '</span>' : '') + (a.turn ? '<span>' + esc(t('mind.turn')) + ' ' + esc(a.turn) + '</span>' : '') +
+      '<span>' + esc(new Date(d.at).toLocaleTimeString()) + '</span></div><div><span class="subject">' + esc(a.subject || '') + '</span>' +
+      (a.verdict ? '<span class="verdict">' + esc(say('verdict', a.verdict)) + '</span>' : '') + esc(say('reason', a.reason)) + '</div>' +
+      (evid ? '<div class="evid">' + evid + '</div>' : '') + '</div>';
+  }).join('') : '<div class="item"><p>' + esc(t('mind.empty')) + '</p></div>';
+}
+async function refreshMind() {
+  if (mind.busy || !mindOnScreen()) return;
+  mind.busy = true;
+  try {
+    if (mind.lang !== BOOT.lang) { mind.since = 0; mind.list = []; mind.lang = BOOT.lang; }
+    const j = await api('mind?since=' + mind.since + '&lang=' + encodeURIComponent(mind.lang));
+    if (j.phrases) mind.phrases = j.phrases;
+    if ((j.decisions || []).length || !mind.since) { mind.list = mind.list.concat(j.decisions || []).slice(-400); renderMind(); }
+    mind.since = j.next || mind.since;
+  } catch { /* the next poll tries again */ }
+  mind.busy = false;
+}
+setInterval(refreshMind, 2000);
 
 // ---------- panels ----------
 function renderStatus() {

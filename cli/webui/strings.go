@@ -51,6 +51,7 @@ var uiKeys = []string{
 	"team.agent.save", "team.agent.delete", "team.agent.deleteConfirm", "team.agent.saved", "team.agent.deleted", "team.agent.builtin", "team.agent.project", "team.card.new",
 	"team.card.title", "team.card.description", "team.card.assignee", "team.card.nobody", "team.card.column", "team.card.note", "team.card.talk", "team.card.create",
 	"team.card.saved", "team.card.created",
+	"pane.mind", "mind.empty", "mind.hint", "mind.turn",
 }
 
 // UILanguages are the languages the page can switch between at runtime.

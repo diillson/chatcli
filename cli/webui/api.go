@@ -108,6 +108,7 @@ var routes = []apiRoute{
 	}},
 	{http.MethodPost, "session", 0, func(s *Server, w http.ResponseWriter, r *http.Request, _ []string) { s.handleSessionAction(w, r) }},
 	{http.MethodGet, "history", 0, func(s *Server, w http.ResponseWriter, r *http.Request, _ []string) { s.handleHistory(w, r) }},
+	{http.MethodGet, "mind", 0, func(s *Server, w http.ResponseWriter, r *http.Request, _ []string) { s.handleMind(w, r) }},
 	{http.MethodGet, "tools", 0, func(s *Server, w http.ResponseWriter, _ *http.Request, _ []string) {
 		writeJSON(w, http.StatusOK, map[string]interface{}{"tools": s.opts.Backend.Tools()})
 	}},

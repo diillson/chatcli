@@ -107,6 +107,9 @@ ChatCLI has no backend of its own. Your prompts, the files it reads and the answ
 - **No telemetry by default.**
   - Metrics leave the machine only when you set `OTEL_EXPORTER_OTLP_ENDPOINT` to your own collector.
   - ChatCLI checks the GitHub API for a newer release; `CHATCLI_DISABLE_VERSION_CHECK=true` turns that check off.
+- **The live views record metadata, and only while you watch.**
+  - `/dash` and `/mind` read a local spool that processes write only while one of those pages is open (or `CHATCLI_DASH=1` is set). It holds names, counts, timings and reason tags: never prompts, tool arguments, tool output or the text retrieved from memory and knowledge bases. The pages are served on `127.0.0.1` with a one-time token and a read-only API.
+  - The model's reasoning text and the names you gave to knowledge bases and attachments are content. They are recorded only after you type `/mind thoughts on` at the interactive terminal (or start `chatcli mind --thoughts`); no page, tool, environment variable or headless surface can turn that on. While on, they are sealed with the at-rest key before reaching the spool, shown only by the decisions page of the server you asked, and never by the dashboard or the `@dash` tool. `/mind thoughts off` or closing the page ends it within 30 seconds.
 - **Local data is encrypted at rest by default** (AES-256-GCM, with every key derived by HKDF-SHA512: the symmetric suite of CNSA 2.0, which is what protects stored data against a quantum computer). This covers:
   - sessions, transcripts and prompt history;
   - long-term memory, knowledge contexts and their vectors;
