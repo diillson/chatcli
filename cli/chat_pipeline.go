@@ -43,6 +43,7 @@ import (
 	"github.com/diillson/chatcli/llm/client"
 	"github.com/diillson/chatcli/models"
 	"github.com/diillson/chatcli/pkg/persona"
+	"github.com/diillson/chatcli/pkg/pulse"
 	"github.com/diillson/chatcli/pkg/textfold"
 	"go.uber.org/zap"
 )
@@ -176,7 +177,8 @@ func (cli *ChatCLI) assembleChatSystemPrompt(
 	if skillBudget < skillInjectBudget() && len(pinned)+len(autoActivated) > 0 {
 		budget.noteDegraded("skills")
 	}
-	if block, ok := pinnedSkillBlockLimited(pinned, skillBudget); ok { // Part 2
+	skillsFor := skillDelivery{Parent: pulse.ParentFrom(ctx), Turn: -1, At: skillAtChatTurn, FixedWhy: skillWhyPinned}
+	if block, ok := pinnedSkillBlockObserved(pinned, skillBudget, skillsFor.observer()); ok { // Part 2
 		out.add("skills_pinned", block)
 		budget.spend(len(block.Text))
 	}
@@ -199,11 +201,16 @@ func (cli *ChatCLI) assembleChatSystemPrompt(
 	// poison for every block after it.
 	out.addTurn("retrieved", cli.retrievedContextParts(ctx, userInput)...)
 	if manualSkill != nil { // Part 5
+		decideSkillUsed(skillsFor.Parent, -1, skillAtChatTurn, skillWhyManual, manualSkill)
 		if block := renderManualSkillBlock(manualSkill, manualSkillArgs); block != "" {
 			out.addTurn("skill_manual", models.ContentBlock{Type: "text", Text: block})
 		}
 	}
-	if block, inlined := autoSkillBlockCurated(autoActivated, cli.chatSkillCuration(skillBudget)); block.Text != "" { // Part 6
+	autoCuration := cli.chatSkillCuration(skillBudget)
+	skillsFor.FixedWhy = skillWhyMatched
+	skillsFor.Why = func(s *persona.Skill) (string, map[string]string) { return skillMatch(s, userInput, filePaths) }
+	autoCuration.Observe = skillsFor.observer()
+	if block, inlined := autoSkillBlockCurated(autoActivated, autoCuration); block.Text != "" { // Part 6
 		out.addTurn("skills_auto", block)
 		cli.rememberInjectedSkillBodies(inlined)
 	}
@@ -551,10 +558,16 @@ func pinnedSkillBlock(pinned []*persona.Skill) (models.ContentBlock, bool) {
 
 // pinnedSkillBlockLimited is pinnedSkillBlock under an explicit body budget.
 func pinnedSkillBlockLimited(pinned []*persona.Skill, budget int) (models.ContentBlock, bool) {
+	return pinnedSkillBlockObserved(pinned, budget, nil)
+}
+
+// pinnedSkillBlockObserved is pinnedSkillBlockLimited that reports how each
+// skill was delivered.
+func pinnedSkillBlockObserved(pinned []*persona.Skill, budget int, observe func(skillRendering)) (models.ContentBlock, bool) {
 	if len(pinned) == 0 {
 		return models.ContentBlock{}, false
 	}
-	block := buildPinnedSkillInjectionBlockLimited(pinned, budget)
+	block, _ := buildPinnedSkillInjectionBlockCurated(pinned, skillCuration{Budget: budget, Observe: observe})
 	if block == "" {
 		return models.ContentBlock{}, false
 	}

@@ -23,12 +23,14 @@ package cli
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/diillson/chatcli/i18n"
 	"github.com/diillson/chatcli/llm/catalog"
 	llmclient "github.com/diillson/chatcli/llm/client"
 	"github.com/diillson/chatcli/models"
+	"github.com/diillson/chatcli/pkg/pulse"
 	"github.com/diillson/chatcli/utils"
 	"go.uber.org/zap"
 )
@@ -83,6 +85,8 @@ func (a *AgentMode) nudgeAfterRefusal(err error, turnHistory *[]models.Message) 
 		if a.logger != nil {
 			a.logger.Warn("agent turn: refused again and no fallback model, giving up", zap.Int("retries", agentRefusalMaxRetries), zap.Error(err))
 		}
+		a.decide(pulse.AreaLoop, "run", pulse.VerdictBlocked, loopReasonRefusedNoFallback,
+			map[string]string{"retries": strconv.Itoa(agentRefusalMaxRetries), "category": refusal.Category()})
 		return false
 	}
 	nudge := models.Message{Role: "user", Content: refusalNudge}
@@ -95,6 +99,10 @@ func (a *AgentMode) nudgeAfterRefusal(err error, turnHistory *[]models.Message) 
 	if fallback != "" {
 		notice = a.armRefusalFallback(fallback)
 	}
+	a.decide(pulse.AreaLoop, "turn", pulse.VerdictChanged, loopReasonRefusedRetry, map[string]string{
+		"attempt": strconv.Itoa(a.refusalRetries), "max": strconv.Itoa(agentRefusalMaxRetries),
+		"category": refusal.Category(), "fallback": fallback, "sticky": pulseBool(a.refusalSticky),
+	})
 	if a.logger != nil {
 		a.logger.Warn("agent turn: provider refused the reply, resending",
 			zap.Int("attempt", a.refusalRetries), zap.String("fallback", fallback), zap.Bool("sticky", a.refusalSticky),
