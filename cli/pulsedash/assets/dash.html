@@ -12,7 +12,7 @@
     --amber:#FFB454; --cyan:#4FC3E8; --violet:#C79BFF; --green:#7FD962; --red:#E06C75;
     --accent:var(--cyan); --brand:var(--amber); --ok:var(--green); --err:var(--red); --warn:var(--amber);
     --k-session:#FFB454; --k-agent:#C79BFF; --k-llm:#4FC3E8; --k-tool:#7FD962; --k-skill:#F2D66B;
-    --k-mcp:#FF8C69; --k-pattern:#F27DB5; --k-background:#8FA1B8; --k-conn:#4FD1C5; --k-rpc:#B8E05A; --k-turn:#8B9CFF;
+    --k-mcp:#FF8C69; --k-pattern:#F27DB5; --k-background:#8FA1B8; --k-conn:#4FD1C5; --k-rpc:#B8E05A; --k-turn:#8B9CFF; --k-decision:#E8A0FF;
     --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,"Cascadia Code",Consolas,monospace;
     --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
     --ctl:var(--border);
@@ -216,7 +216,7 @@ const SKIN_VARS = {"--bg": "background", "--panel": "surface", "--panel2": "surf
   "--amber": "primary", "--cyan": "primary", "--violet": "primary", "--green": "success", "--red": "danger", "--ctl": "control"};
 // A monochrome theme has no eleven hues to tell the kinds apart; the column
 // headers and the legend already name them, so every kind takes one gray.
-for (const k of ["session","agent","turn","llm","tool","skill","mcp","pattern","background","conn","rpc"]) SKIN_VARS["--k-" + k] = "secondary";
+for (const k of ["session","agent","turn","llm","tool","skill","mcp","pattern","background","conn","rpc","decision"]) SKIN_VARS["--k-" + k] = "secondary";
 let webTheme = BOOT.web_theme || {active: "", themes: {}};
 let skinChoice = "terminal";
 try { skinChoice = localStorage.getItem(SKIN_KEY) || "terminal"; } catch (_) { /* storage blocked: follow the terminal */ }
@@ -271,14 +271,14 @@ try {
   else TOKEN = sessionStorage.getItem(TOKEN_KEY) || "";
 } catch (_) { /* storage blocked: the token stays where it is */ }
 
-const KINDS = ["session","agent","turn","llm","tool","skill","mcp","pattern","background","conn","rpc"];
+const KINDS = ["session","agent","turn","llm","tool","skill","mcp","pattern","background","conn","rpc","decision"];
 // Resource kinds share columns instead of one each: a graph ten columns wide
 // only fits the screen at a zoom nobody can read. The columns read left to
 // right the way a request flows: what came in (a turn, an RPC), the agents
 // it started, the patterns and background work around them, the tools they
 // called, and the models and hosts at the far end.
 const ENTRY = ["turn","rpc"];
-const GROUPS = [["pattern","background"], ["tool","mcp","skill"], ["llm","conn"]];
+const GROUPS = [["pattern","background","decision"], ["tool","mcp","skill"], ["llm","conn"]];
 const NODE_W = 188, NODE_H = 54, GAP_X = 62, GAP_Y = 14, GROUP_GAP = 34, HEAD_H = 20, BAND_PAD = 56, MIN_FIT = .72, DONE_TTL = 45000, FEED_MAX = 250, SPAN_MAX = 20000;
 
 $("title").textContent = S("title", "chatcli — live");
@@ -629,6 +629,7 @@ function subline(n) {
     return parts.join(" · ") || (a.run_kind || "");
   }
   const parts = [];
+  if (n.kind === "decision" && n.attrs.verdict) parts.push([n.attrs.verdict, n.attrs.subject].filter(Boolean).join(" "));   // the last choice made in this area
   if (n.attrs.state) parts.push(n.attrs.state);   // MCP lifecycle, skill aging: state over counters
   if (n.calls || !n.attrs.state) parts.push(n.calls + "×");
   if (n.active) parts.push(n.active + " " + S("active", "active"));
@@ -835,7 +836,8 @@ function pushFeed(ev) {
   }
   const row = feedRow(ev.kind, ev.status === "error" ? "err" : "", ev.ts);
   const name = document.createElement("span"); name.className = "n"; name.textContent = (ev.name || ev.id) + " ";
-  const small = document.createElement("small"); small.textContent = ev.phase + (ev.status && ev.phase !== "start" ? " · " + ev.status : ""); name.appendChild(small);
+  const a = ev.attrs || {}, why = ev.kind === "decision" ? [a.verdict, a.subject, a.reason].filter(Boolean).join(" · ") : "";   // a decision reads as what was chosen and why
+  const small = document.createElement("small"); small.textContent = why || (ev.phase + (ev.status && ev.phase !== "start" ? " · " + ev.status : "")); name.appendChild(small);
   const dur = document.createElement("span"); dur.className = "d"; dur.textContent = ev.dur_ms ? ms(ev.dur_ms) : "";
   row.append(name, dur);
   lastFeed = sig ? {sig, small, count:1} : null;

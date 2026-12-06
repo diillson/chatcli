@@ -58,6 +58,7 @@
   "dash.ui.kind.background": "background",
   "dash.ui.kind.conn": "conexão",
   "dash.ui.kind.rpc": "rpc",
+  "dash.ui.kind.decision": "decisão",
   "dash.ui.reset": "Reorganizar",
   "dash.ui.reset_hint": "Arraste uma janela pela barra de título para mover o processo inteiro; arraste um card para posicioná-lo, ou um cabeçalho de tipo (ou Shift+arrastar um card) para mover o tipo inteiro. Duplo clique em qualquer um devolve ao layout automático; este botão faz isso com tudo.",
   "storage.policy.dead-process": "removido quando o processo dono já não existe",

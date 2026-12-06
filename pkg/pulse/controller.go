@@ -167,6 +167,7 @@ func (c *Controller) run(ctx context.Context) {
 		if spool == nil {
 			return
 		}
+		c.bus.SetContentShared(false)
 		c.bus.SetEnabled(false)
 		unsub()
 		// Drain what the pump already delivered so the tail of the run is
@@ -181,7 +182,12 @@ func (c *Controller) run(ctx context.Context) {
 	defer stop()
 
 	reconcile := func() {
-		want := c.opts.Forced || (c.opts.ForcedFn != nil && c.opts.ForcedFn()) || LeaseActive(c.opts.Root, time.Now())
+		now := time.Now()
+		want := c.opts.Forced || (c.opts.ForcedFn != nil && c.opts.ForcedFn()) || LeaseActive(c.opts.Root, now)
+		// Reasoning text is shared only while a viewer is asking for it.
+		// Forcing recording on (an env, for surfaces with no prompt) never
+		// grants it: content leaves the process on a person's request.
+		c.bus.SetContentShared(want && LeaseContent(c.opts.Root, now))
 		switch {
 		case want && spool == nil:
 			meta := c.opts.Meta

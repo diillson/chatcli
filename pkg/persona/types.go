@@ -149,8 +149,16 @@ type Skill struct {
 // "message"). Both sides are tokenized and stemmed the same way, so trigger
 // words carrying punctuation ("unit-tests") match texts the same way.
 func (s *Skill) MatchesTrigger(text string) bool {
+	_, ok := s.MatchedTrigger(text)
+	return ok
+}
+
+// MatchedTrigger is MatchesTrigger that also names the trigger that fired,
+// as it is written in the skill's frontmatter. It answers "why did this
+// skill activate?" for surfaces that explain the engine's choices.
+func (s *Skill) MatchedTrigger(text string) (string, bool) {
 	if len(s.Triggers) == 0 {
-		return false
+		return "", false
 	}
 	textNorm := normalizeTriggerText(text)
 	var textStems map[string]bool // built lazily, only when a tier-2 check runs
@@ -160,7 +168,7 @@ func (s *Skill) MatchesTrigger(text string) bool {
 			continue // an empty trigger is a substring of every text
 		}
 		if strings.Contains(textNorm, triggerNorm) {
-			return true
+			return trigger, true
 		}
 		words := splitTriggerTokens(triggerNorm)
 		if len(words) == 0 || (len(words) == 1 && words[0] != triggerNorm) {
@@ -176,10 +184,10 @@ func (s *Skill) MatchesTrigger(text string) bool {
 			}
 		}
 		if allStemsPresent(textStems, words) {
-			return true
+			return trigger, true
 		}
 	}
-	return false
+	return "", false
 }
 
 // normalizeTriggerText lowercases and folds diacritics, the form both
@@ -218,25 +226,30 @@ func allStemsPresent(textStems map[string]bool, words []string) bool {
 // Matching is tried against both the full forward-slash path and the basename,
 // so a pattern like "*_test.go" still matches "pkg/foo/bar_test.go".
 func (s *Skill) MatchesPath(filePaths []string) bool {
+	_, ok := s.MatchedPath(filePaths)
+	return ok
+}
+
+// MatchedPath is MatchesPath that also names the `paths:` glob that
+// matched, as it is written in the skill's frontmatter. The glob is the
+// skill's own metadata; the file path that matched it is not returned.
+func (s *Skill) MatchedPath(filePaths []string) (string, bool) {
 	if len(s.Paths) == 0 || len(filePaths) == 0 {
-		return false
+		return "", false
 	}
-	for _, pattern := range s.Paths {
-		pattern = normalizeSlashes(strings.TrimSpace(pattern))
+	for _, raw := range s.Paths {
+		pattern := normalizeSlashes(strings.TrimSpace(raw))
 		if pattern == "" {
 			continue
 		}
 		for _, fp := range filePaths {
 			fp = normalizeSlashes(fp)
-			if globMatch(pattern, fp) {
-				return true
-			}
-			if globMatch(pattern, filepath.Base(fp)) {
-				return true
+			if globMatch(pattern, fp) || globMatch(pattern, filepath.Base(fp)) {
+				return strings.TrimSpace(raw), true
 			}
 		}
 	}
-	return false
+	return "", false
 }
 
 // normalizeSlashes converts OS-specific path separators to forward slashes

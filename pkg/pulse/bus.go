@@ -48,6 +48,7 @@ type Bus struct {
 	instance string
 
 	enabled     atomic.Bool
+	content     atomic.Bool
 	seq         atomic.Uint64
 	published   atomic.Uint64
 	dropped     atomic.Uint64
@@ -60,6 +61,9 @@ type Bus struct {
 	subs         map[uint64]*subscriber
 	nextSub      uint64
 	snapshotters map[string]func() []Event
+
+	journal journal
+	sealer  atomic.Pointer[ContentSealer]
 }
 
 // New builds a disabled bus. An empty instance gets a random token, so two
@@ -131,6 +135,9 @@ func (b *Bus) SetEnabled(on bool) {
 	for _, ev := range b.Snapshot() {
 		b.Emit(ev.With("snapshot", "true"))
 	}
+	// After the snapshot, so the runs the decisions hang from are already
+	// on the page when the decisions arrive.
+	b.replayJournal()
 }
 
 // Emit publishes an event. It never blocks: with the bus off it returns

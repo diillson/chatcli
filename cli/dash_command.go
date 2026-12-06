@@ -264,7 +264,7 @@ var dashStringKeys = []string{
 	"export", "export_hint", "errors_only", "alerts", "search", "keys", "cache", "req", "mark", "all_kinds",
 	"tile.cost", "tile.requests", "tile.active", "tile.ctx", "tile.errors", "recent_min", "brand_sub", "processes",
 	"kind.session", "kind.agent", "kind.turn", "kind.llm", "kind.tool", "kind.skill", "kind.mcp", "kind.pattern",
-	"kind.background", "kind.conn", "kind.rpc",
+	"kind.background", "kind.conn", "kind.rpc", "kind.decision",
 	"skin", "skin.terminal", "skin.default",
 }
 

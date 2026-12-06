@@ -260,10 +260,9 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unknown instance", http.StatusNotFound)
 		return
 	}
-	if events == nil {
-		events = []pulse.Event{}
-	}
-	writeJSON(w, map[string]interface{}{"events": events, "next": next})
+	// The dashboard is the metadata view: content another viewer asked for
+	// is not shown here.
+	writeJSON(w, map[string]interface{}{"events": pulse.MetadataOnly(events), "next": next})
 }
 
 func writeJSON(w http.ResponseWriter, v interface{}) {

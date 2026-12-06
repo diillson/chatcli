@@ -63,7 +63,7 @@ const summaryErrorsKept = 10
 // kindRank orders kinds the way the dashboard lays them out.
 var kindRank = map[Kind]int{
 	KindSession: 0, KindAgent: 1, KindTurn: 2, KindLLM: 3, KindTool: 4, KindSkill: 5,
-	KindMCP: 6, KindPattern: 7, KindBackground: 8, KindConn: 9, KindRPC: 10,
+	KindMCP: 6, KindPattern: 7, KindBackground: 8, KindConn: 9, KindRPC: 10, KindDecision: 11,
 }
 
 // Summarize reduces events, oldest first, into the graph they describe.
