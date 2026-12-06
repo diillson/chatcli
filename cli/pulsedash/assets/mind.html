@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ChatCLI · Mind</title>
+<style>
+  /* The dashboard's tokens: one deliberate look, a dark terminal. The
+     terminal theme overrides them the same way it does there. */
+  :root {
+    --bg:#0B0E14; --panel:#10141C; --panel2:#151B26; --border:#1E2634; --text:#DCE3EB; --strong:#FFFFFF; --muted:#7D8798; --faint:#556070;
+    --amber:#FFB454; --cyan:#4FC3E8; --violet:#C79BFF; --green:#7FD962; --red:#E06C75;
+    --accent:var(--cyan); --brand:var(--amber); --ok:var(--green); --err:var(--red); --warn:var(--amber);
+    --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,"Cascadia Code",Consolas,monospace;
+  }
+  * { box-sizing:border-box; }
+  html,body { height:100%; margin:0; background:var(--bg); color:var(--text); font:12.5px/1.5 var(--mono); }
+  ::selection { background:#ffb45433; }
+  #app { display:grid; grid-template-rows:auto 1fr; grid-template-columns:300px minmax(0,1fr); height:100%; }
+  header { grid-column:1 / 3; display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding:8px 14px; background:var(--panel); border-bottom:1px solid var(--border); }
+  h1 { font-size:12px; font-weight:600; margin:0; display:flex; align-items:center; gap:10px; }
+  h1 .sub { color:var(--muted); font-weight:400; }
+  #beat { width:8px; height:8px; border-radius:50%; background:var(--faint); transition:background .2s, box-shadow .2s; }
+  #beat.on { background:var(--ok); box-shadow:0 0 10px var(--ok); }
+  .grow { flex:1; }
+  .chips { display:flex; gap:6px; flex-wrap:wrap; }
+  .chip, .ctl { border:1px solid var(--border); border-radius:4px; padding:2px 9px; cursor:pointer; user-select:none; text-decoration:none;
+    background:transparent; color:var(--text); font:inherit; font-size:11px; display:inline-flex; align-items:center; gap:6px; }
+  .chip:hover, .ctl:hover { border-color:var(--muted); }
+  .chip.off { opacity:.38; }
+  .chip .dot { width:7px; height:7px; border-radius:50%; background:var(--faint); }
+  .chip.live .dot { background:var(--ok); box-shadow:0 0 6px var(--ok); }
+  .chip.self { border-color:var(--brand); }
+  .chip:focus-visible, .ctl:focus-visible, #search:focus-visible { outline:2px solid var(--cyan); outline-offset:2px; }
+  #thoughts { cursor:help; color:var(--muted); }
+  #thoughts.on { color:var(--bg); background:var(--warn); border-color:var(--warn); }
+  #search { background:var(--panel2); color:var(--text); border:1px solid var(--border); border-radius:4px; padding:3px 9px; font:inherit; font-size:11px; width:170px; }
+  #search::placeholder { color:var(--faint); }
+  aside { border-right:1px solid var(--border); background:var(--panel); overflow:auto; padding:12px 14px; }
+  aside h2, main h2 { font-size:10px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin:0 0 8px; font-weight:600; }
+  .run { border:1px solid var(--border); border-radius:6px; padding:8px 10px; margin-bottom:8px; cursor:pointer; background:var(--panel2); }
+  .run.sel { border-color:var(--accent); }
+  .run.done { opacity:.55; }
+  .run .who { display:flex; align-items:center; gap:7px; color:var(--strong); font-weight:600; }
+  .run .who .dot { width:7px; height:7px; border-radius:50%; background:var(--faint); flex:none; }
+  .run.live .who .dot { background:var(--ok); box-shadow:0 0 6px var(--ok); }
+  .run .n { margin-left:auto; color:var(--muted); font-weight:400; font-size:11px; }
+  .kv { display:grid; grid-template-columns:104px minmax(0,1fr); gap:2px 10px; margin-top:6px; font-size:11px; }
+  .kv dt { color:var(--muted); } .kv dd { margin:0; overflow-wrap:anywhere; }
+  .meter { height:3px; background:var(--border); border-radius:2px; margin-top:3px; }
+  .meter i { display:block; height:100%; background:var(--accent); border-radius:2px; }
+  main { overflow:auto; padding:0 16px 40px; scroll-behavior:smooth; }
+  #bar { position:sticky; top:0; z-index:1; background:var(--bg); padding:12px 0 8px; }
+  .sep { display:flex; align-items:center; gap:10px; margin:16px 0 6px; color:var(--muted); font-size:11px; }
+  .sep::after { content:""; flex:1; border-top:1px solid var(--border); }
+  .sep b { color:var(--strong); }
+  .row { display:grid; grid-template-columns:62px 96px minmax(0,1fr); gap:10px; padding:5px 8px; border-radius:4px; border-left:2px solid transparent; }
+  .row:hover { background:var(--panel); }
+  .row.replay { opacity:.72; }
+  .row .t { color:var(--faint); font-variant-numeric:tabular-nums; }
+  .row .a { color:var(--muted); text-transform:uppercase; font-size:10px; letter-spacing:.06em; padding-top:2px; }
+  .row .what { min-width:0; overflow-wrap:anywhere; }
+  .row .subject { color:var(--strong); font-weight:600; }
+  .v { font-size:10px; letter-spacing:.05em; text-transform:uppercase; border-radius:3px; padding:0 6px; margin:0 6px; border:1px solid currentColor; white-space:nowrap; }
+  .row.used { border-left-color:var(--ok); } .row.used .v { color:var(--ok); }
+  .row.skipped { border-left-color:var(--faint); } .row.skipped .v { color:var(--muted); }
+  .row.reduced { border-left-color:var(--warn); } .row.reduced .v { color:var(--warn); }
+  .row.dropped { border-left-color:var(--violet); } .row.dropped .v { color:var(--violet); }
+  .row.blocked { border-left-color:var(--err); } .row.blocked .v { color:var(--err); }
+  .row.changed { border-left-color:var(--accent); } .row.changed .v { color:var(--accent); }
+  .why { color:var(--text); }
+  .ev { display:flex; gap:5px; flex-wrap:wrap; margin-top:3px; }
+  .ev span { font-size:10.5px; color:var(--muted); background:var(--panel2); border:1px solid var(--border); border-radius:3px; padding:0 6px; }
+  .ev span b { color:var(--text); font-weight:400; }
+  .ev span.late { color:var(--warn); border-color:var(--warn); cursor:help; }
+  .row.thought { border-left-color:var(--warn); }
+  .row.thought .what { white-space:pre-wrap; color:var(--muted); font-style:italic; }
+  #empty { color:var(--muted); padding:40px 0; text-align:center; max-width:520px; margin:0 auto; }
+  #err { color:var(--err); font-size:11px; }
+  @media (max-width:820px) { #app { grid-template-columns:1fr; grid-template-rows:auto auto 1fr; } header { grid-column:1; } aside { border-right:0; border-bottom:1px solid var(--border); max-height:34vh; } }
+  @media (prefers-reduced-motion:reduce) { main { scroll-behavior:auto; } #beat { transition:none; } }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1><span id="beat"></span><span id="title">chatcli — mind</span><span class="sub" id="subtitle"></span></h1>
+    <div class="chips" id="instances"></div>
+    <span class="grow"></span>
+    <span id="err" role="status"></span>
+    <span class="chip" id="thoughts" tabindex="0"></span>
+    <input id="search" type="search" autocomplete="off" spellcheck="false">
+    <button class="ctl" id="bFollow" aria-pressed="true"></button>
+    <a class="ctl" id="aDash" href="/"></a>
+  </header>
+  <aside>
+    <h2 id="hNow"></h2>
+    <div id="runs"></div>
+    <div id="nowEmpty" class="sub"></div>
+  </aside>
+  <main id="main">
+    <div id="bar">
+      <h2 id="hTimeline"></h2>
+      <div class="chips" id="areas"></div>
+    </div>
+    <div id="rows" aria-live="polite"></div>
+    <div id="empty"></div>
+  </main>
+</div>
+<script>
+"use strict";
+const BOOT = __PULSE_BOOT__;
+const $ = id => document.getElementById(id);
+const S = (k, fb) => (BOOT.strings && BOOT.strings[k]) || fb;
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
+document.documentElement.lang = BOOT.lang || "en";
+
+// ─── theme: follow the terminal, as the dashboard does by default ────────
+const ROLE = {"--bg": "background", "--panel": "surface", "--panel2": "surface2", "--border": "border", "--text": "text", "--strong": "text_strong",
+  "--muted": "muted", "--faint": "muted", "--accent": "primary", "--brand": "primary", "--ok": "success", "--err": "danger", "--warn": "warning", "--violet": "secondary"};
+function applyTheme(web, chrome) {
+  const root = document.documentElement, th = web && web.themes && web.themes[web.active];
+  for (const [prop, role] of Object.entries(ROLE)) {
+    if (th && th.roles[role]) root.style.setProperty(prop, th.roles[role]);
+    else if (chrome && chrome[prop]) root.style.setProperty(prop, chrome[prop]);
+    else root.style.removeProperty(prop);
+  }
+  root.style.colorScheme = th ? th.variant : "";
+}
+applyTheme(BOOT.web_theme, BOOT.theme);
+
+// The token arrives in the URL once and then lives in sessionStorage, under
+// the dashboard's key: both pages are one server, so the link between them
+// needs no token in the address.
+const TOKEN_KEY = "chatcli.dash.token";
+let TOKEN = new URLSearchParams(location.search).get("t") || "";
+try {
+  if (TOKEN) { sessionStorage.setItem(TOKEN_KEY, TOKEN); history.replaceState(null, "", location.pathname); }
+  else TOKEN = sessionStorage.getItem(TOKEN_KEY) || "";
+} catch (_) { /* storage blocked: the token stays where it is */ }
+
+const AREAS = ["skill","knowledge","memory","context","delegate","route","model","tool","loop","thought"];
+const VERDICTS = ["used","skipped","reduced","dropped","blocked","changed"];
+const MAX_ROWS = 3000;
+// Evidence shown as chips; everything else on a decision is structure.
+const STRUCTURE = new Set(["subject","verdict","reason","turn","replay","named","text","sealed","clipped"]);
+const state = {
+  instances: new Map(),   // token -> {meta, alive, cursor, shown}
+  nodes: new Map(),       // instance|id -> {kind, name, parent, live}
+  runs: new Map(),        // instance|run id -> {key, name, parent, live, count, now, lastTurn}
+  seen: new Set(),        // instance|decision id: a replayed decision arrives twice
+  decisions: [],          // rendered decisions, oldest first
+  hidden: new Set(),      // areas filtered out
+  query: "", onlyRun: "", follow: true, content: false, lastRun: "", lastTurn: "",
+};
+
+$("title").textContent = "chatcli — " + S("title", "agent decisions");
+$("subtitle").textContent = S("brand_sub", "why it did what it did");
+$("hNow").textContent = S("now", "Now");
+$("hTimeline").textContent = S("timeline", "Decisions");
+$("nowEmpty").textContent = S("now_empty", "No agent run has reported its state yet.");
+$("empty").textContent = S("empty", "Nothing decided yet.");
+$("search").placeholder = S("search", "Filter…");
+$("bFollow").textContent = S("follow", "Follow"); $("bFollow").title = S("follow_hint", "Keep the newest decision in view");
+$("aDash").textContent = S("dash", "Dashboard");
+document.title = "ChatCLI · " + S("title", "agent decisions");
+
+// ─── model ────────────────────────────────────────────────────────────────
+// runOf walks up from a parent id to the agent run it belongs to. A chat
+// turn has no run: its decisions belong to the session.
+function runOf(inst, parent) {
+  for (let id = parent, hops = 0; id && hops < 12; hops++) {
+    const n = state.nodes.get(inst + "|" + id);
+    // A run that ended before this page opened has no node here, only its
+    // replayed decisions: its id is still what groups them.
+    if (!n) return state.runs.has(inst + "|" + id) || id.startsWith("run-") ? inst + "|" + id : "";
+    if (n.kind === "agent") return inst + "|" + id;
+    id = n.parent;
+  }
+  return "";
+}
+function runFor(key, inst) {
+  let r = state.runs.get(key);
+  if (!r) {
+    const node = state.nodes.get(key);
+    r = {key, inst, name: node ? node.name : "", parent: node ? node.parent : "", live: node ? node.live : false, count: 0, now: null, lastTurn: ""};
+    state.runs.set(key, r);
+  }
+  return r;
+}
+function apply(ev) {
+  const inst = ev.instance || "", key = inst + "|" + ev.id;
+  if (ev.kind === "agent" || ev.kind === "turn" || ev.kind === "session" || ev.kind === "rpc") {
+    const node = state.nodes.get(key) || {kind: ev.kind, name: "", parent: "", live: true};
+    if (ev.name) node.name = ev.name;
+    if (ev.parent) node.parent = ev.parent;
+    node.live = ev.phase !== "end";
+    state.nodes.set(key, node);
+    const run = state.runs.get(key);
+    if (run) { run.live = node.live; if (node.name) run.name = node.name; run.parent = node.parent; }
+    return;
+  }
+  if (ev.kind !== "decision" || state.seen.has(key)) return;
+  state.seen.add(key);
+  const a = ev.attrs || {}, runKey = runOf(inst, ev.parent), run = runFor(runKey || inst + "|", inst);
+  if (ev.name === "state") { run.now = a; if (a.turn) run.lastTurn = a.turn; return; }
+  run.count++; if (a.turn) run.lastTurn = a.turn;
+  const d = {ev, a, run, area: ev.name, at: new Date(ev.ts)};
+  // A replayed decision carries the time it was made, not the time it was
+  // recorded, so it belongs before what was recorded live.
+  let i = state.decisions.length;
+  while (i > 0 && state.decisions[i - 1].at > d.at) i--;
+  state.decisions.splice(i, 0, d);
+  if (i === state.decisions.length - 1 && !state.dirty) appendRow(d); else state.dirty = true;
+}
+
+// ─── rendering ────────────────────────────────────────────────────────────
+const two = n => String(n).padStart(2, "0");
+const clock = d => two(d.getHours()) + ":" + two(d.getMinutes()) + ":" + two(d.getSeconds());
+const runLabel = run => run.name || (run.key.endsWith("|") ? S("session", "session") : run.key.split("|")[1]);
+function visible(d) {
+  if (state.hidden.has(d.area)) return false;
+  if (state.onlyRun && d.run.key !== state.onlyRun) return false;
+  if (!state.query) return true;
+  const hay = [d.area, d.a.subject, d.a.named, d.a.verdict, d.a.reason, S("reason." + d.a.reason, ""), runLabel(d.run), d.a.text].concat(Object.values(d.a)).join(" ").toLowerCase();
+  return hay.includes(state.query);
+}
+function appendRow(d) {
+  if (!visible(d)) return;
+  const rows = $("rows"), turn = d.a.turn || "";
+  if (d.run.key !== state.lastRun || turn !== state.lastTurn) {
+    const sep = el("div", "sep"); sep.appendChild(el("b", "", runLabel(d.run)));
+    if (turn) sep.appendChild(el("span", "", S("turn", "turn") + " " + turn));
+    rows.appendChild(sep); state.lastRun = d.run.key; state.lastTurn = turn;
+  }
+  const row = el("div", "row " + (d.area === "thought" ? "thought" : (VERDICTS.includes(d.a.verdict) ? d.a.verdict : "")) + (d.a.replay ? " replay" : ""));
+  row.appendChild(el("span", "t", clock(d.at)));
+  row.appendChild(el("span", "a", S("area." + d.area, d.area)));
+  const what = el("div", "what");
+  if (d.area === "thought") {
+    what.textContent = d.a.text || "";
+    if (d.a.clipped) what.appendChild(el("span", "v", S("clipped", "cut")));
+  } else {
+    const line = el("div");
+    line.appendChild(el("span", "subject", d.a.named ? d.a.named : (d.a.subject || "")));
+    if (d.a.verdict) line.appendChild(el("span", "v", S("verdict." + d.a.verdict, d.a.verdict)));
+    if (d.a.reason) line.appendChild(el("span", "why", S("reason." + d.a.reason, d.a.reason.replace(/_/g, " "))));
+    what.appendChild(line);
+    const chips = el("div", "ev");
+    if (d.a.named && d.a.subject) chips.appendChild(el("span", "", d.a.subject));
+    for (const k of Object.keys(d.a).sort()) {
+      if (STRUCTURE.has(k)) continue;
+      const c = el("span", "", k.replace(/_/g, " ") + " "); c.appendChild(el("b", "", d.a[k])); chips.appendChild(c);
+    }
+    if (d.a.replay) { const late = el("span", "late", S("replayed", "before you opened")); late.title = S("replayed_hint", ""); chips.appendChild(late); }
+    if (chips.childNodes.length) what.appendChild(chips);
+  }
+  row.appendChild(what); rows.appendChild(row);
+  while (rows.childNodes.length > MAX_ROWS) rows.removeChild(rows.firstChild);
+}
+function redraw() {
+  $("rows").textContent = ""; state.lastRun = ""; state.lastTurn = ""; state.dirty = false;
+  if (state.decisions.length > MAX_ROWS) state.decisions.splice(0, state.decisions.length - MAX_ROWS);
+  state.decisions.forEach(appendRow);
+}
+function renderAreas() {
+  const box = $("areas"); box.textContent = "";
+  const counts = {}; for (const d of state.decisions) counts[d.area] = (counts[d.area] || 0) + 1;
+  for (const area of AREAS) {
+    if (area === "thought" && !state.content && !counts.thought) continue;
+    const chip = el("button", "chip" + (state.hidden.has(area) ? " off" : ""), S("area." + area, area) + " " + (counts[area] || 0));
+    chip.setAttribute("aria-pressed", String(!state.hidden.has(area)));
+    chip.onclick = () => { if (state.hidden.has(area)) state.hidden.delete(area); else state.hidden.add(area); renderAreas(); redraw(); };
+    box.appendChild(chip);
+  }
+}
+function renderRuns() {
+  const box = $("runs"); box.textContent = "";
+  const runs = [...state.runs.values()].filter(r => r.count || r.now).sort((a, b) => (b.live - a.live) || (b.count - a.count));
+  $("nowEmpty").style.display = runs.length ? "none" : "";
+  for (const run of runs.slice(0, 40)) {
+    const card = el("div", "run" + (run.live ? " live" : " done") + (state.onlyRun === run.key ? " sel" : ""));
+    card.tabIndex = 0; card.setAttribute("role", "button"); card.setAttribute("aria-pressed", String(state.onlyRun === run.key));
+    const pick = () => { state.onlyRun = state.onlyRun === run.key ? "" : run.key; renderRuns(); redraw(); };
+    card.onclick = pick; card.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } };
+    const who = el("div", "who"); who.appendChild(el("span", "dot"));
+    who.appendChild(el("span", "", runLabel(run)));
+    who.appendChild(el("span", "n", (run.lastTurn ? S("turn", "turn") + " " + run.lastTurn + " · " : "") + run.count + " " + S("counts", "decisions")));
+    card.appendChild(who);
+    if (run.now) {
+      const kv = el("dl", "kv"), now = run.now;
+      const put = (key, value) => { kv.appendChild(el("dt", "", S("state." + key, key))); const dd = el("dd", "", value || S("state.none", "none")); kv.appendChild(dd); return dd; };
+      for (const key of ["mode", "team", "model", "effort", "skills_active", "skills_cooldown"]) if (now[key] || key.startsWith("skills")) put(key, now[key]);
+      const used = Number(now.skill_chars) || 0, budget = Number(now.skill_budget) || 0;
+      if (budget > 0) {
+        const dd = put("skill_budget", Math.round(100 * used / budget) + "%");
+        const meter = el("div", "meter"), fill = el("i"); fill.style.width = Math.min(100, 100 * used / budget) + "%"; meter.appendChild(fill); dd.appendChild(meter);
+      }
+      if (Number(now.agents_launched) > 0) put("agents_launched", now.agents_launched);
+      card.appendChild(kv);
+    }
+    box.appendChild(card);
+  }
+}
+function renderChips() {
+  const box = $("instances"); box.textContent = "";
+  for (const [tok, inst] of state.instances) {
+    const chip = el("button", "chip" + (inst.alive ? " live" : "") + (inst.shown ? "" : " off") + (tok === BOOT.self ? " self" : ""));
+    chip.appendChild(el("span", "dot")); chip.appendChild(el("span", "", (inst.meta.surface || "chatcli") + " · " + inst.meta.pid));
+    chip.setAttribute("aria-pressed", String(inst.shown));
+    chip.onclick = () => { inst.shown = !inst.shown; renderChips(); };
+    box.appendChild(chip);
+  }
+}
+function renderThoughts() {
+  const t = $("thoughts");
+  t.className = "chip" + (state.content ? " on" : "");
+  t.textContent = state.content ? S("thoughts_on", "reasoning text on") : S("thoughts_off", "reasoning text off");
+  t.title = S("thoughts_hint", "Turn it on from the terminal: /mind thoughts on");
+}
+
+$("search").oninput = e => { state.query = e.target.value.trim().toLowerCase(); redraw(); };
+$("bFollow").onclick = () => { state.follow = !state.follow; $("bFollow").setAttribute("aria-pressed", String(state.follow)); $("bFollow").classList.toggle("off", !state.follow); };
+// Scrolling up to read stops the follow; reaching the end resumes it.
+$("main").addEventListener("scroll", () => {
+  const m = $("main"), atEnd = m.scrollHeight - m.scrollTop - m.clientHeight < 40;
+  if (atEnd !== state.follow) { state.follow = atEnd; $("bFollow").setAttribute("aria-pressed", String(atEnd)); $("bFollow").classList.toggle("off", !atEnd); }
+}, {passive: true});
+
+// ─── polling ──────────────────────────────────────────────────────────────
+async function api(path) {
+  const res = await fetch(path, {headers: {"X-Pulse-Token": TOKEN}, cache: "no-store"});
+  if (!res.ok) throw new Error(String(res.status));
+  return res.json();
+}
+async function tick() {
+  try {
+    const list = await api("/api/instances");
+    applyTheme(list.theme, list.chrome);
+    const live = new Set();
+    for (const row of list.instances) {
+      live.add(row.instance);
+      let inst = state.instances.get(row.instance);
+      if (!inst) { inst = {meta: row, alive: row.alive, cursor: 0, shown: row.alive}; state.instances.set(row.instance, inst); }
+      inst.meta = row; inst.alive = row.alive;
+    }
+    for (const tok of [...state.instances.keys()]) if (!live.has(tok)) state.instances.delete(tok);
+    renderChips();
+    const before = state.decisions.length;
+    let got = 0;
+    for (const [tok, inst] of state.instances) {
+      if (!inst.shown) continue;
+      const out = await api("/api/mind/events?instance=" + encodeURIComponent(tok) + "&since=" + inst.cursor);
+      for (const ev of out.events) { if (!ev.instance) ev.instance = tok; apply(ev); }
+      got += out.events.length; inst.cursor = out.next; state.content = !!out.content;
+    }
+    if (state.dirty) redraw();
+    $("beat").classList.toggle("on", got > 0);
+    $("empty").style.display = state.decisions.length ? "none" : "";
+    renderAreas(); renderRuns(); renderThoughts();
+    if (state.follow && state.decisions.length !== before) $("main").scrollTop = $("main").scrollHeight;
+    $("err").textContent = "";
+  } catch (err) {
+    $("err").textContent = err.message === "403" ? S("forbidden", "This address is no longer valid. Run /mind again.") : S("offline", "The process stopped answering.");
+    $("beat").classList.remove("on");
+  }
+  setTimeout(tick, 1000);
+}
+renderAreas(); renderThoughts(); tick();
+</script>
+</body>
+</html>

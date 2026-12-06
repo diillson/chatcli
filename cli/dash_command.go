@@ -203,6 +203,10 @@ func dashOptions(root, holder string) pulsedash.Options {
 		// Asked per request: /dash stays open across /config ui theme.
 		ThemeFunc: func() map[string]string { return dashThemeVars(theme.Active()) },
 		Strings:   dashStrings(),
+		// The decisions page shares the server; content it shows was
+		// sealed by the recording process and opens with the same key.
+		MindStrings: mindStrings(),
+		Open:        openPulseContent,
 	}
 }
 

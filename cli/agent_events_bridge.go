@@ -29,6 +29,7 @@ import (
 	"github.com/diillson/chatcli/cli/plugins"
 	"github.com/diillson/chatcli/i18n"
 	"github.com/diillson/chatcli/models"
+	"github.com/diillson/chatcli/pkg/pulse"
 	"go.uber.org/zap"
 )
 
@@ -141,10 +142,16 @@ func (a *AgentMode) nextEventCallID() string {
 
 // emitThought forwards reasoning/explanation text to the sink, if any.
 func (a *AgentMode) emitThought(text string) {
-	if a.events == nil || strings.TrimSpace(text) == "" {
+	text = strings.TrimSpace(text)
+	if text == "" {
 		return
 	}
-	a.events.Thought(strings.TrimSpace(text))
+	// Recorded only while the user asked a viewer for reasoning text; the
+	// bus drops it otherwise.
+	pulse.Thought(a.orchRun.ID(), a.runTurns, text)
+	if a.events != nil {
+		a.events.Thought(text)
+	}
 }
 
 // emitMessage forwards assistant prose to the sink, if any.

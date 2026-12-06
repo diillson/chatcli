@@ -133,6 +133,7 @@ var rootCommands = []RootCommand{
 	{"/taskgraph", CatAgent, "help.command.taskgraph", ""},
 	{"/proc", CatAgent, "help.command.proc", ""},
 	{"/dash", CatSystem, "help.command.dash", ""},
+	{"/mind", CatAgent, "help.command.mind", ""},
 	{"/web", CatSystem, "help.command.web", ""},
 	{"/agent", CatAgent, "complete.root.agent", ""},
 	{"/coder", CatAgent, "complete.root.coder", ""},

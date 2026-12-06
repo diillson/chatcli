@@ -63,7 +63,7 @@ var acpCommandAllow = map[string]bool{
 	"/mcp": true, "/websearch": true, "/skill": true, "/plugin": true, "/policy": true,
 	"/cost": true, "/storage": true, "/metrics": true, "/ratelimit": true,
 	"/version": true, "/help": true, "/agents": true, "/board": true, "/mail": true,
-	"/taskgraph": true, "/dash": true,
+	"/taskgraph": true, "/dash": true, "/mind": true,
 	// /proc reads the process table or requests the stop of one entry: no
 	// stdin, and stop returns at once (the supervisor does the TERM→KILL).
 	// Each session gets its own table: the backend marks the command's
