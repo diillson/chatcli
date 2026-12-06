@@ -928,6 +928,7 @@ func (m *Manager) BuildRetrievedContextMessages(ctx context.Context, sessionID, 
 	if engine == nil || len(wanted) == 0 || strings.TrimSpace(query) == "" {
 		return nil, nil
 	}
+	turnCtx := ctx
 	ctx, span := pulse.BeginCtx(ctx, pulse.KindBackground, pulseContextRetrieveNode, "")
 	var (
 		messages                []models.Message
@@ -962,6 +963,7 @@ func (m *Manager) BuildRetrievedContextMessages(ctx context.Context, sessionID, 
 		}
 		if used >= budget {
 			exhausted = true
+			decideRetrieval(turnCtx, fc, pulse.VerdictDropped, reasonRetrievalBudget, map[string]string{"budget_chars": itoa(budget)})
 			m.logger.Info("retrieved block budget exhausted; skipping attachment", zap.String("context", fc.Name), zap.Int("budget_chars", budget))
 			break
 		}
@@ -973,24 +975,31 @@ func (m *Manager) BuildRetrievedContextMessages(ctx context.Context, sessionID, 
 			if err != nil {
 				m.logger.Warn("knowledge retrieval failed; skipping",
 					zap.String("context", fc.Name), zap.Error(err))
+				decideRetrieval(turnCtx, fc, pulse.VerdictSkipped, reasonRetrievalFailed, nil)
 				skipped++
 				continue
 			}
 		} else {
 			if !engine.Enabled() {
-				continue // --rag sem provider: degradou para conteúdo inteiro no prefixo
+				// --rag sem provider: degradou para conteúdo inteiro no prefixo
+				decideRetrieval(turnCtx, fc, pulse.VerdictSkipped, reasonNoEmbeddings, nil)
+				continue
 			}
 			segs, err = engine.Retrieve(ctx, fc, query, a.RetrievalTopK)
 			if err != nil {
 				m.logger.Warn("context semantic retrieval failed; skipping",
 					zap.String("context", fc.Name), zap.Error(err))
+				decideRetrieval(turnCtx, fc, pulse.VerdictSkipped, reasonRetrievalFailed, nil)
 				skipped++
 				continue
 			}
 		}
+		found := len(segs)
 		segs = dedupSegments(segs, seen)
+		fresh := len(segs)
 		segs = fitSegments(segs, budget-used)
 		if len(segs) == 0 {
+			decideRetrieval(turnCtx, fc, pulse.VerdictSkipped, reasonNoPassages, map[string]string{"found": itoa(found), "new": itoa(fresh)})
 			continue
 		}
 		var block string
@@ -1014,6 +1023,14 @@ func (m *Manager) BuildRetrievedContextMessages(ctx context.Context, sessionID, 
 		}
 		used += len(block)
 		passages += len(segs)
+		verdict := pulse.VerdictUsed
+		if len(segs) < found {
+			verdict = pulse.VerdictReduced
+		}
+		decideRetrieval(turnCtx, fc, verdict, reasonRetrieved, map[string]string{
+			"found": itoa(found), "duplicates": itoa(found - fresh), "over_budget": itoa(fresh - len(segs)),
+			"passages": itoa(len(segs)), "chars": itoa(len(block)),
+		})
 		messages = append(messages, models.Message{Role: "system", Content: block})
 	}
 	return messages, nil

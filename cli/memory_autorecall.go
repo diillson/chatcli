@@ -27,10 +27,11 @@ package cli
 
 import (
 	"context"
-	"github.com/diillson/chatcli/cli/workspace/memory"
 	"os"
 	"strconv"
 	"strings"
+
+	"github.com/diillson/chatcli/cli/workspace/memory"
 
 	"github.com/diillson/chatcli/pkg/knowledge"
 	"github.com/diillson/chatcli/pkg/pulse"
@@ -126,9 +127,15 @@ func autoRecallEpisodeLine(e *memory.Episode) string {
 }
 
 func (cli *ChatCLI) memoryAutoRecallBlockCtx(ctx context.Context, hints []string, query string) string {
-	if !memoryAutoRecallEnabled() || len(hints) == 0 {
+	if !memoryAutoRecallEnabled() {
+		decideRecall(ctx, recallSubjectMemory, pulse.VerdictSkipped, recallReasonOff, nil)
 		return ""
 	}
+	if len(hints) == 0 {
+		decideRecall(ctx, recallSubjectMemory, pulse.VerdictSkipped, recallReasonNoHints, nil)
+		return ""
+	}
+	turnCtx := ctx
 	ctx, span := pulse.BeginCtx(ctx, pulse.KindBackground, pulseAutoRecallNode, "")
 	var st autoRecallStats
 	block := ""
@@ -147,6 +154,7 @@ func (cli *ChatCLI) memoryAutoRecallBlockCtx(ctx context.Context, hints []string
 		}
 	}
 	st.report(span, len(hints), len(block))
+	st.decide(turnCtx, len(block))
 	return block
 }
 

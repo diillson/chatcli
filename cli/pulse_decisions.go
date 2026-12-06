@@ -7,11 +7,14 @@
 package cli
 
 import (
+	"context"
 	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/diillson/chatcli/cli/agent"
+	"github.com/diillson/chatcli/cli/agent/quality"
+	"github.com/diillson/chatcli/cli/agent/workers"
 	llmclient "github.com/diillson/chatcli/llm/client"
 	"github.com/diillson/chatcli/pkg/persona"
 	"github.com/diillson/chatcli/pkg/pulse"
@@ -86,6 +89,61 @@ const (
 // Why delegation did not happen as asked.
 const (
 	delegateReasonMalformed = "malformed_call" // the dispatch could not be parsed
+)
+
+// Why a request took the path it took.
+const (
+	routeReasonTrivial         = "trivial_question" // a conversational question was sent to chat instead
+	routeReasonHintOnly        = "hint_only"        // it looked conversational; the user was told, nothing was rerouted
+	routeReasonTaskGraphAsked  = "taskgraph_asked"  // the request named the task graph; plan-first stands aside
+	routeReasonBelowComplexity = "below_complexity" // not complex enough to plan first
+	routeReasonPlanFirstOff    = "plan_first_off"   // planning first is turned off
+	routeReasonComplexTask     = "complex_task"     // complex enough to route to the verified task graph
+	routeReasonNoPlanner       = "no_planner"       // no planner agent is registered
+	routeReasonPlanForced      = "plan_forced"      // the user asked for a plan
+	routeReasonPlanDryRun      = "plan_dry_run"     // the user asked for a plan preview
+	routeReasonPlanAuto        = "plan_auto"        // the task was complex enough to plan first
+	routeReasonHandoffProposed = "handoff_proposed" // chat proposed moving the task to coder
+	routeReasonHandoffAccepted = "handoff_accepted" // the user accepted the move to coder
+	routeReasonHandoffDeclined = "handoff_declined" // the user declined it
+	routeReasonHandoffIgnored  = "handoff_ignored"  // the user kept chatting; the proposal lapsed
+	routeReasonCommandMode     = "command_mode"     // the slash command declares coder mode
+	routeReasonAutorouteOff    = "autoroute_off"    // routing by command mode is turned off
+	routeReasonBusy            = "busy"             // another turn is running
+	routeReasonTrivialPrompt   = "trivial_prompt"   // a trivial prompt gets low reasoning effort
+)
+
+// More reasons a tool call did not run, or the catalog shrank.
+const (
+	toolReasonNoMatch         = "no_match"         // the tool index holds nothing for that search
+	toolReasonSearched        = "searched"         // the model searched the index and loaded tools
+	toolReasonWindowThreshold = "window_threshold" // the catalog would not fit; the rest waits in an index
+)
+
+// More reasons the run loop stopped.
+const (
+	loopReasonBudget = "spend_ceiling" // the spending limit was reached; the run is parked
+)
+
+// Why attached material or recalled memory did or did not reach the model.
+const (
+	contextReasonPrefixBudget   = "prefix_budget"           // the prompt's fixed part was full: the item shrank to an index card
+	contextReasonAlreadyRead    = "already_in_conversation" // the same block is still in the conversation
+	recallReasonOff             = "auto_recall_off"         // automatic recall is turned off
+	recallReasonNoHints         = "no_hints"                // the turn gave nothing to search for
+	recallReasonNothingRelevant = "nothing_relevant"        // the search found nothing
+	recallReasonBelowFloor      = "below_floor"             // what was found did not match strongly enough
+	recallReasonSearchFailed    = "search_failed"           // the search failed; the turn went on without it
+	recallReasonRecalled        = "recalled"                // matching items were injected
+	recallReasonIndexNeedsTool  = "index_needs_tool"        // index mode needs the memory tool, which is off: the whole memory is sent
+	recallSubjectMemory         = "auto-recall"
+	recallSubjectSessions       = "earlier sessions"
+	toolReasonRoundCap          = "round_cap" // the turn already used its rounds of this tool
+)
+
+// Why work was handed to other agents.
+const (
+	delegateReasonAgentCall = "agent_call" // the model dispatched the task to a squad agent
 )
 
 // Where a turn's model or effort came from.
@@ -418,4 +476,125 @@ func (a *AgentMode) compactionDeferred(cfg CompactConfig) bool {
 	}
 	a.lastCompactionDefer = deferred
 	return deferred
+}
+
+// decideSession reports a decision that belongs to no run: it hangs from
+// the session.
+func decideSession(area, subject, verdict, reason string, evidence map[string]string) {
+	pulse.Decide(pulse.Decision{Area: area, Subject: subject, Verdict: verdict, Reason: reason, Evidence: evidence})
+}
+
+// decideDispatch reports the agents a turn handed work to, and whether they
+// run side by side or one after the other.
+func (a *AgentMode) decideDispatch(calls []workers.AgentCall) {
+	mode := "parallel"
+	if len(calls) == 1 {
+		mode = "sequential"
+	}
+	for i, call := range calls {
+		a.decide(pulse.AreaDelegate, string(call.Agent), pulse.VerdictUsed, delegateReasonAgentCall, map[string]string{
+			"call": strconv.Itoa(i + 1), "of": strconv.Itoa(len(calls)), "mode": mode,
+		})
+	}
+}
+
+// decidePlanFirstSkipped says why a run did not plan first: the feature is
+// off, or the task did not score as complex enough.
+func (a *AgentMode) decidePlanFirstSkipped(userQuery string) {
+	cfg := a.qualityConfig.PlanFirst
+	if strings.EqualFold(strings.TrimSpace(cfg.Mode), "off") {
+		a.decide(pulse.AreaRoute, "plan-first", pulse.VerdictSkipped, routeReasonPlanFirstOff, nil)
+		return
+	}
+	a.decide(pulse.AreaRoute, "plan-first", pulse.VerdictSkipped, routeReasonBelowComplexity, map[string]string{
+		"complexity": strconv.Itoa(quality.ComplexityScore(userQuery)), "threshold": strconv.Itoa(cfg.ComplexityThreshold),
+	})
+}
+
+// planFirstReason names why the planner runs.
+func planFirstReason(forced, dryRun bool) string {
+	switch {
+	case dryRun:
+		return routeReasonPlanDryRun
+	case forced:
+		return routeReasonPlanForced
+	}
+	return routeReasonPlanAuto
+}
+
+// decideChatEffort reports the one case where the engine lowers a chat
+// turn's reasoning effort on its own: a trivial prompt with no effort
+// chosen. It returns routed unchanged.
+func decideChatEffort(ctx context.Context, base, routed llmclient.SkillEffort) llmclient.SkillEffort {
+	if routed != base {
+		pulse.Decide(pulse.Decision{
+			Area: pulse.AreaModel, Subject: "effort", Verdict: pulse.VerdictChanged, Reason: routeReasonTrivialPrompt,
+			Parent: pulse.ParentFrom(ctx), Evidence: map[string]string{"effort": string(routed)},
+		})
+	}
+	return routed
+}
+
+// decideRecall reports a memory decision of the turn carried by ctx.
+func decideRecall(ctx context.Context, subject, verdict, reason string, evidence map[string]string) {
+	area := pulse.AreaMemory
+	if reason == contextReasonAlreadyRead {
+		area = pulse.AreaContext
+	}
+	pulse.Decide(pulse.Decision{
+		Area: area, Subject: subject, Verdict: verdict, Reason: reason,
+		Parent: pulse.ParentFrom(ctx), Evidence: evidence,
+	})
+}
+
+// decide reports what one auto-recall did: injected facts, or found
+// nothing that cleared the floors. Counts only.
+func (st autoRecallStats) decide(ctx context.Context, chars int) {
+	evidence := map[string]string{
+		"ranked": strconv.Itoa(st.ranked), "facts": strconv.Itoa(st.facts), "episodes": strconv.Itoa(st.episodes),
+		"semantic": strconv.FormatBool(st.semantic), "external": strconv.FormatBool(st.external), "chars": strconv.Itoa(chars),
+	}
+	if chars == 0 {
+		decideRecall(ctx, recallSubjectMemory, pulse.VerdictSkipped, recallReasonNothingRelevant, evidence)
+		return
+	}
+	decideRecall(ctx, recallSubjectMemory, pulse.VerdictUsed, recallReasonRecalled, evidence)
+}
+
+// decideFolded reports the attachments that shrank to an index card
+// because the fixed part of the prompt was full. Their names are given by
+// the user and travel only as content.
+func decideFolded(parent string, turn int, names []string) {
+	for _, name := range names {
+		pulse.Decide(pulse.Decision{
+			Area: pulse.AreaContext, Subject: "attached context", Named: name,
+			Verdict: pulse.VerdictReduced, Reason: contextReasonPrefixBudget, Parent: parent, Turn: turn,
+		})
+	}
+}
+
+// decideChatRoundCaps reports the tool calls of a chat reply that did not
+// run because the turn had already used its rounds of that tool. It is
+// called after every tool that still had rounds has run, so a call still
+// pending here was refused by its cap.
+func decideChatRoundCaps(ctx context.Context, calls chatExceptionCalls) {
+	pending := []struct{ args, tool string }{
+		{calls.kb, "knowledge"}, {calls.mem, "memory"}, {calls.gv, "graphview"}, {calls.pull, "context_pull"},
+	}
+	for _, p := range pending {
+		if p.args != "" {
+			pulse.Decide(pulse.Decision{
+				Area: pulse.AreaTool, Subject: p.tool, Verdict: pulse.VerdictBlocked, Reason: toolReasonRoundCap,
+				Parent: pulse.ParentFrom(ctx),
+			})
+		}
+	}
+}
+
+// decideMemoryMode reports that index mode could not be honored in chat
+// and the whole memory is sent instead.
+func decideMemoryMode(ctx context.Context, configured, effective string) {
+	if configured == memModeIndex && effective != memModeIndex {
+		decideRecall(ctx, "mode", pulse.VerdictChanged, recallReasonIndexNeedsTool, map[string]string{"mode": effective})
+	}
 }

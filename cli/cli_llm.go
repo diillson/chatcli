@@ -70,6 +70,9 @@ func (cli *ChatCLI) processLLMRequest(parentCtx context.Context, in string) {
 	// only spends window. Anything that actually changed travels.
 	turnCtx := assembly.turnContext
 	if turnContextIsRedundant(cli.Provider, cli.Model, cli.history, turnContextText(turnCtx)) {
+		if strings.TrimSpace(turnContextText(turnCtx)) != "" {
+			decideRecall(ctx, "turn context", pulse.VerdictSkipped, contextReasonAlreadyRead, nil)
+		}
 		turnCtx = nil
 	}
 	tempHistory := cli.buildChatTempHistoryWithContext(assembly.parts, turnCtx, userInput, additionalContext, images, docs...)
@@ -83,7 +86,7 @@ func (cli *ChatCLI) processLLMRequest(parentCtx context.Context, in string) {
 	resolution := cli.resolveSkillClient(assembly.modelHint)
 	cli.noticeSkillResolution(resolution)
 	cli.pulseNoteResolvedRoute(resolution, pulseRouteSkill, "chat turn")
-	ctx = cli.applyChatEffortHint(ctx, routeEffortForPrompt(userInput, assembly.effort))
+	ctx = cli.applyChatEffortHint(ctx, decideChatEffort(ctx, assembly.effort, routeEffortForPrompt(userInput, assembly.effort)))
 
 	turnStart := time.Now()
 	aiResponse, llmErr := cli.executeLLMTurn(

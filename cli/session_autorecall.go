@@ -159,10 +159,12 @@ func (cli *ChatCLI) sessionAutoRecallBlockWithHeader(hints []string, lastUserMsg
 	span.With("hits", strconv.Itoa(len(hits)))
 	if err != nil {
 		span.EndErr(err)
+		decideSession(pulse.AreaMemory, recallSubjectSessions, pulse.VerdictSkipped, recallReasonSearchFailed, nil)
 		return ""
 	}
 	if len(hits) == 0 {
 		span.Outcome(pulse.StatusOK, "nothing relevant")
+		decideSession(pulse.AreaMemory, recallSubjectSessions, pulse.VerdictSkipped, recallReasonNothingRelevant, nil)
 		return ""
 	}
 	referential = referential || temporal
@@ -205,8 +207,14 @@ func (cli *ChatCLI) sessionAutoRecallBlockWithHeader(hints []string, lastUserMsg
 	span.With("sessions", strconv.Itoa(written))
 	if written == 0 {
 		span.Outcome(pulse.StatusOK, "nothing relevant")
+		decideSession(pulse.AreaMemory, recallSubjectSessions, pulse.VerdictSkipped, recallReasonBelowFloor,
+			map[string]string{"hits": strconv.Itoa(len(hits))})
 		return ""
 	}
+	decideSession(pulse.AreaMemory, recallSubjectSessions, pulse.VerdictUsed, recallReasonRecalled, map[string]string{
+		"hits": strconv.Itoa(len(hits)), "sessions": strconv.Itoa(written),
+		"referential": strconv.FormatBool(referential), "temporal": strconv.FormatBool(temporal),
+	})
 	out := strings.TrimRight(b.String(), "\n")
 	span.With("chars", strconv.Itoa(len(out))).Outcome(pulse.StatusOK, "injected")
 	return out

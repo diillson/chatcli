@@ -43,6 +43,8 @@ type validatedTC struct {
 	rtc     resolvedToolCall
 	blocked bool
 	msg     string
+	// reason is the stable tag of the rule that blocked the call.
+	reason string
 }
 
 // execResult is the outcome of executing a single (possibly blocked) tool call.
@@ -129,7 +131,7 @@ func RunWorkerReAct(
 			zap.String("callID", callID))
 	}
 
-	systemPrompt := buildWorkerSystemPrompt(config, useNativeTools, task)
+	systemPrompt := buildWorkerSystemPrompt(ctx, config, useNativeTools, task)
 
 	history := []models.Message{
 		{Role: "system", Content: systemPrompt},
@@ -278,6 +280,7 @@ func RunWorkerReAct(
 
 		// --- Pre-validate and classify ---
 		validated, classifyRecords := classifyToolCalls(resolved, allowed, blockedCmds, config)
+		decideBlockedTools(ctx, validated)
 		allToolCalls = append(allToolCalls, classifyRecords...)
 
 		var runnable []validatedTC
@@ -489,7 +492,7 @@ func buildWorkerToolDefs(config WorkerReActConfig) []models.ToolDefinition {
 // buildWorkerSystemPrompt composes the worker's effective system prompt:
 // mode-appropriate charter + context-navigation guidance + the proactive
 // recall block for this task (best-effort, "" when nothing matched).
-func buildWorkerSystemPrompt(config WorkerReActConfig, useNativeTools bool, task string) string {
+func buildWorkerSystemPrompt(ctx context.Context, config WorkerReActConfig, useNativeTools bool, task string) string {
 	systemPrompt := config.SystemPrompt
 	if useNativeTools {
 		systemPrompt = nativeToolSystemPrompt(config)
@@ -508,8 +511,12 @@ func buildWorkerSystemPrompt(config WorkerReActConfig, useNativeTools bool, task
 	// Proactive recall: give the worker the same [MEMORY AUTO-RECALL] /
 	// [SESSION RECALL] surfaces the orchestrator gets, keyed off its task.
 	if provider := currentWorkerContextProvider(); provider != nil {
-		if block := provider(task); strings.TrimSpace(block) != "" {
+		block := provider(task)
+		if strings.TrimSpace(block) != "" {
 			systemPrompt += "\n\n## SESSION CONTEXT (proactive recall)\n" + block
+			decide(ctx, pulse.AreaContext, subjectSessionContext, pulse.VerdictUsed, reasonTaskMatched, map[string]string{"chars": strconv.Itoa(len(block))})
+		} else {
+			decide(ctx, pulse.AreaContext, subjectSessionContext, pulse.VerdictSkipped, reasonNothingRelevant, nil)
 		}
 	}
 	return systemPrompt
@@ -936,19 +943,19 @@ func classifyToolCalls(resolved []resolvedToolCall, allowed map[string]bool, blo
 	for i, rtc := range resolved {
 		if blockedCmds[rtc.Subcmd] >= maxBlockedRetries {
 			records = append(records, ToolCallRecord{Name: rtc.Subcmd, Args: rtc.RawArgs, Error: fmt.Errorf("command %q permanently blocked after %d failed attempts", rtc.Subcmd, maxBlockedRetries)})
-			validated = append(validated, validatedTC{index: i, rtc: rtc, blocked: true, msg: fmt.Sprintf("[PERMANENTLY BLOCKED] Command %q has failed %d times. You MUST use a completely different approach.", rtc.Subcmd, maxBlockedRetries)})
+			validated = append(validated, validatedTC{index: i, rtc: rtc, blocked: true, reason: reasonPermanentlyBlocked, msg: fmt.Sprintf("[PERMANENTLY BLOCKED] Command %q has failed %d times. You MUST use a completely different approach.", rtc.Subcmd, maxBlockedRetries)})
 			continue
 		}
 
 		if !allowed[rtc.Subcmd] {
 			records = append(records, ToolCallRecord{Name: rtc.Subcmd, Args: rtc.RawArgs, Error: fmt.Errorf("command %q not allowed for this agent", rtc.Subcmd)})
-			validated = append(validated, validatedTC{index: i, rtc: rtc, blocked: true, msg: fmt.Sprintf("[BLOCKED] Command %q is not allowed. Allowed: %v", rtc.Subcmd, config.AllowedCommands)})
+			validated = append(validated, validatedTC{index: i, rtc: rtc, blocked: true, reason: reasonNotAllowed, msg: fmt.Sprintf("[BLOCKED] Command %q is not allowed. Allowed: %v", rtc.Subcmd, config.AllowedCommands)})
 			blockedCmds[rtc.Subcmd]++
 			continue
 		}
 		if config.ReadOnly && isWriteCommand(rtc.Subcmd) {
 			records = append(records, ToolCallRecord{Name: rtc.Subcmd, Args: rtc.RawArgs, Error: fmt.Errorf("write command %q blocked for read-only agent", rtc.Subcmd)})
-			validated = append(validated, validatedTC{index: i, rtc: rtc, blocked: true, msg: fmt.Sprintf("[BLOCKED] This agent is read-only and cannot execute %q", rtc.Subcmd)})
+			validated = append(validated, validatedTC{index: i, rtc: rtc, blocked: true, reason: reasonReadOnly, msg: fmt.Sprintf("[BLOCKED] This agent is read-only and cannot execute %q", rtc.Subcmd)})
 			blockedCmds[rtc.Subcmd]++
 			continue
 		}
