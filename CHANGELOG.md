@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.234.0](https://github.com/diillson/chatcli/compare/v1.233.0...v1.234.0) (2026-12-06)
+
+
+### Features
+
+* **agent:** explain delegation, routing, memory and context decisions ([#2034](https://github.com/diillson/chatcli/issues/2034)) ([76da47b](https://github.com/diillson/chatcli/commit/76da47b9a018f9b9ad14a3561381ed671fe20a13))
+* **agent:** explain skill, model and loop decisions as they happen ([#2033](https://github.com/diillson/chatcli/issues/2033)) ([597aa94](https://github.com/diillson/chatcli/commit/597aa946b341d34200f98240dce8b1d891555b71))
+* **agent:** share reasoning from workers and chat with the decisions page ([#2037](https://github.com/diillson/chatcli/issues/2037)) ([f08d573](https://github.com/diillson/chatcli/commit/f08d5731ebfd64b67cb8cb590e1d7be851853e99))
+* **cli:** add /mind to watch a running agent decide ([#2035](https://github.com/diillson/chatcli/issues/2035)) ([52c3ddb](https://github.com/diillson/chatcli/commit/52c3ddb4e905fe0009d3a8c0092333bd38a68922))
+* **pulse:** record why the engine decided, not only what ran ([#2032](https://github.com/diillson/chatcli/issues/2032)) ([aff43f3](https://github.com/diillson/chatcli/commit/aff43f3f9592a6d2c583aa8d82ea9ab083cf4652))
+* **web:** show agent decisions in the web UI and to the dash tool ([#2036](https://github.com/diillson/chatcli/issues/2036)) ([3c81545](https://github.com/diillson/chatcli/commit/3c81545cebbfd9e77c5767db6f1301a94a3ddc60))
+
 ## [1.233.0](https://github.com/diillson/chatcli/compare/v1.232.1...v1.233.0) (2026-12-05)
 
 
