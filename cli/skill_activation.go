@@ -191,6 +191,44 @@ type skillCuration struct {
 	// context_pull). Empty when the surface has file tools of its own and
 	// the source path is instruction enough.
 	Recovery string
+	// Observe, when set, is told how each skill was delivered. It is how
+	// the surfaces that explain the engine's choices learn that a skill
+	// activated but its body was held back, and why.
+	Observe func(skillRendering)
+}
+
+// skillBodyForm is how much of a skill reached the model.
+type skillBodyForm string
+
+const (
+	// skillBodyInline: the whole body was written into the block.
+	skillBodyInline skillBodyForm = "inline"
+	// skillBodyPointer: the body did not fit the budget; the model got the
+	// header and a pointer to read the rest on demand.
+	skillBodyPointer skillBodyForm = "pointer"
+	// skillBodyRepeat: the conversation already carries this exact body;
+	// the model was pointed at that copy.
+	skillBodyRepeat skillBodyForm = "repeat"
+	// skillBodyNone: the skill has no body, only its header.
+	skillBodyNone skillBodyForm = "none"
+)
+
+// skillRendering is one skill's delivery, as reported to Observe.
+type skillRendering struct {
+	Skill     *persona.Skill
+	Form      skillBodyForm
+	BodyChars int
+	Budget    int  // body budget of the block; 0 means unlimited
+	Spent     int  // body characters already inlined in the block
+	DeferAll  bool // the whole block was deferred (per-run budget spent)
+}
+
+// observe reports one delivery when someone is listening.
+func (c skillCuration) observe(skill *persona.Skill, form skillBodyForm, bodyChars, spent int) {
+	if c.Observe == nil {
+		return
+	}
+	c.Observe(skillRendering{Skill: skill, Form: form, BodyChars: bodyChars, Budget: c.Budget, Spent: spent, DeferAll: c.DeferAll})
 }
 
 // skillBodyFingerprint identifies the exact body text that was inlined, so
@@ -226,20 +264,24 @@ func renderSkillEntriesCurated(b *strings.Builder, skills []*persona.Skill, cur 
 		}
 		body := strings.TrimSpace(skill.Content)
 		if body == "" {
+			cur.observe(skill, skillBodyNone, 0, spent)
 			continue
 		}
 		fingerprint := skillBodyFingerprint(skill)
 		if prev, ok := cur.Injected[skill.Name]; ok && prev == fingerprint &&
 			(cur.StillVisible == nil || cur.StillVisible(skill)) {
 			b.WriteString(renderSkillBodyRepeat(cur.Recovery))
+			cur.observe(skill, skillBodyRepeat, len(body), spent)
 			continue
 		}
 		if deferAll || (budget > 0 && spent+len(body) > budget) {
 			b.WriteString(renderSkillBodyPointerWithRecovery(skill, cur.Recovery))
+			cur.observe(skill, skillBodyPointer, len(body), spent)
 			continue
 		}
 		b.WriteString(body)
 		b.WriteString("\n\n")
+		cur.observe(skill, skillBodyInline, len(body), spent)
 		spent += len(body)
 		if inlined == nil {
 			inlined = map[string]string{}

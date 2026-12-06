@@ -23,6 +23,7 @@ package cli
 import (
 	"os"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/diillson/chatcli/cli/agent"
@@ -58,44 +59,50 @@ func skillRescanEnabled() bool {
 // the drip cadence.
 const maxSkillsPerMidLoopInjection = 3
 
-// rescanNewSkills matches mid-run text (plus any file-path tokens embedded in
-// it — tool_call args count) against the skill catalog and returns only the
-// skills whose Name is NOT yet in injected, skipping names present in
-// cooldown (recently collapsed by skill aging — see releaseCollapsedSkills).
-// At most maxNew skills are returned per call (<=0 means unlimited); matched
-// names are recorded in injected so a skill fires at most once per agent
-// session, but capped-out and cooled-down skills are NOT recorded — they
-// re-candidate on a later boundary.
+// rescanSkillsExplained matches mid-run text (plus any file-path tokens
+// embedded in it — tool_call args count) against the skill catalog and
+// returns the skills whose Name is NOT yet in injected, skipping names
+// present in cooldown (recently collapsed by skill aging — see
+// releaseCollapsedSkills). At most maxNew skills are returned per call (<=0
+// means unlimited); matched names are recorded in injected so a skill fires
+// at most once per agent session, but capped-out and cooled-down skills are
+// NOT recorded — they re-candidate on a later boundary.
+//
+// It also returns the skills that matched and were held back, each with the
+// rule that held it, so the choice can be explained.
 //
 // Pure with respect to AgentMode so tests can drive it with just a
 // persona.Manager fixture. A nil injected map means "no dedup state" and is
 // treated as empty (nothing recorded — callers must pass a real map to get
 // dedup, which AgentMode.rescanSkillsMidLoop guarantees).
-func rescanNewSkills(mgr *persona.Manager, injected map[string]bool, cooldown map[string]bool, text string, maxNew int) []*persona.Skill {
+func rescanSkillsExplained(mgr *persona.Manager, injected map[string]bool, cooldown map[string]bool, text string, maxNew int) (fresh []*persona.Skill, rejected []skillRejection) {
 	if mgr == nil || strings.TrimSpace(text) == "" {
-		return nil
+		return nil, nil
 	}
 	matched := mgr.FindAutoActivatedSkills(text, extractFilePaths(text))
 	if len(matched) == 0 {
-		return nil
+		return nil, nil
 	}
-	out := make([]*persona.Skill, 0, len(matched))
+	fresh = make([]*persona.Skill, 0, len(matched))
 	for _, s := range matched {
 		if injected != nil && injected[s.Name] {
+			rejected = append(rejected, skillRejection{Skill: s, Reason: skillReasonAlreadyActive})
 			continue
 		}
 		if cooldown[s.Name] {
+			rejected = append(rejected, skillRejection{Skill: s, Reason: skillReasonCooldown})
 			continue
 		}
-		if maxNew > 0 && len(out) >= maxNew {
+		if maxNew > 0 && len(fresh) >= maxNew {
+			rejected = append(rejected, skillRejection{Skill: s, Reason: skillReasonTurnCap})
 			continue
 		}
 		if injected != nil {
 			injected[s.Name] = true
 		}
-		out = append(out, s)
+		fresh = append(fresh, s)
 	}
-	return out
+	return fresh, rejected
 }
 
 // rescanSurface composes the text scanned by the mid-loop skill re-activation
@@ -179,7 +186,8 @@ func (a *AgentMode) rescanSkillsMidLoop(text string, turn int) (string, []string
 			cooldown[name] = true
 		}
 	}
-	fresh := rescanNewSkills(mgr, a.injectedSkillNames, cooldown, text, maxSkillsPerMidLoopInjection)
+	fresh, rejected := rescanSkillsExplained(mgr, a.injectedSkillNames, cooldown, text, maxSkillsPerMidLoopInjection)
+	a.decideMidLoopRejections(rejected, turn, cooldownTurns)
 	if len(fresh) == 0 {
 		return "", nil
 	}
@@ -197,7 +205,14 @@ func (a *AgentMode) rescanSkillsMidLoop(text string, turn int) (string, []string
 		names = append(names, s.Name)
 	}
 	pulseSkillsActivated(a.orchRun.ID(), pulseSkillSourceMidLoop, names...)
-	block := buildMidLoopSkillBlockBudgeted(fresh, a.skillCharsInjected)
+	filePaths := extractFilePaths(text)
+	block := buildMidLoopSkillBlockObserved(fresh, a.skillCharsInjected, skillDelivery{
+		Parent: a.orchRun.ID(), Turn: turn, At: skillAtMidLoop,
+		Why: func(s *persona.Skill) (string, map[string]string) { return skillMatch(s, text, filePaths) },
+	}.observer())
+	for _, name := range names {
+		delete(a.skillSkipNoted, name)
+	}
 	a.skillCharsInjected += len(block)
 	a.logger.Info("agent mode: mid-loop skill activation",
 		zap.Strings("skills", names),
@@ -212,6 +227,12 @@ func (a *AgentMode) rescanSkillsMidLoop(text string, turn int) (string, []string
 // budget (skillRunBudget). The activation itself is never suppressed — the
 // model must know the skill fired — only the byte cost is bounded.
 func buildMidLoopSkillBlockBudgeted(skills []*persona.Skill, alreadySpent int) string {
+	return buildMidLoopSkillBlockObserved(skills, alreadySpent, nil)
+}
+
+// buildMidLoopSkillBlockObserved is buildMidLoopSkillBlockBudgeted that
+// reports how each skill was delivered.
+func buildMidLoopSkillBlockObserved(skills []*persona.Skill, alreadySpent int, observe func(skillRendering)) string {
 	if len(skills) == 0 {
 		return ""
 	}
@@ -224,8 +245,32 @@ func buildMidLoopSkillBlockBudgeted(skills []*persona.Skill, alreadySpent int) s
 	b.WriteString("touching, or a user follow-up). This is NOT a new user request: ")
 	b.WriteString("apply their guidance to the remainder of the CURRENT task, ")
 	b.WriteString("adjusting your approach if they suggest a better one.\n\n")
-	renderSkillEntriesLimited(&b, skills, skillInjectBudget(), deferAll)
+	renderSkillEntriesCurated(&b, skills, skillCuration{Budget: skillInjectBudget(), DeferAll: deferAll, Observe: observe})
 	return strings.TrimRight(b.String(), "\n")
+}
+
+// decideMidLoopRejections reports the skills that matched this turn and
+// were held back. A trigger word lingers in the model's own reasoning, so
+// the same skill is held back for the same reason turn after turn; each
+// (skill, reason) is reported once until the skill's situation changes.
+func (a *AgentMode) decideMidLoopRejections(rejected []skillRejection, turn, cooldownTurns int) {
+	for _, r := range rejected {
+		if r.Skill == nil || a.skillSkipNoted[r.Skill.Name] == r.Reason {
+			continue
+		}
+		if a.skillSkipNoted == nil {
+			a.skillSkipNoted = make(map[string]string)
+		}
+		a.skillSkipNoted[r.Skill.Name] = r.Reason
+		var evidence map[string]string
+		switch r.Reason {
+		case skillReasonCooldown:
+			evidence = map[string]string{"until_turn": strconv.Itoa(decisionTurn(a.skillCollapseTurn[r.Skill.Name] + cooldownTurns))}
+		case skillReasonTurnCap:
+			evidence = map[string]string{"cap": strconv.Itoa(maxSkillsPerMidLoopInjection)}
+		}
+		decideSkillSkipped(a.orchRun.ID(), turn, skillAtMidLoop, r.Skill.Name, r.Reason, evidence)
+	}
 }
 
 // releaseCollapsedSkills removes collapsed skills from the per-Run dedup set
@@ -239,8 +284,10 @@ func (a *AgentMode) releaseCollapsedSkills(names []string, turn int) {
 		a.skillCollapseTurn = make(map[string]int)
 	}
 	pulseSkillsCollapsed(a.orchRun.ID(), names)
+	decideSkillsCollapsed(a.orchRun.ID(), turn, agent.DefaultSkillAgingConfig().TurnsBeforeCollapse, names)
 	for _, name := range names {
 		delete(a.injectedSkillNames, name)
+		delete(a.skillSkipNoted, name)
 		a.skillCollapseTurn[name] = turn
 	}
 }

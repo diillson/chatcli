@@ -291,6 +291,22 @@ type AgentMode struct {
 	// them ran after its injection.
 	runToolNames map[string]bool
 
+	// skillSkipNoted remembers, per skill, the last reason it was reported
+	// as held back mid-loop, so a lingering trigger is explained once and
+	// not on every turn. Reset per Run().
+	skillSkipNoted map[string]string
+	// lastTurnModel and lastTurnEffort are the last model and effort
+	// decisions emitted for this run, for the same once-per-change rule.
+	lastTurnModel, lastTurnEffort string
+	// lastCompactionDefer is whether compaction was being deferred on the
+	// previous turn, so the deferral is reported when it starts.
+	lastCompactionDefer bool
+	// rewritesDeferred is whether the window rewrites were on hold on the
+	// previous turn.
+	rewritesDeferred bool
+	// lastTurnState is the last state decision emitted for this run; a new
+	// one goes out only when what the model has in front of it changed.
+	lastTurnState string
 	// skillCharsInjected accumulates the characters of skill guidance this
 	// Run() has injected (startup blocks + mid-loop injections). Once it
 	// crosses skillRunBudget, later mid-loop activations degrade their
@@ -1099,8 +1115,10 @@ func (a *AgentMode) clientAndCtxForTurn(ctx context.Context) (llmclient.LLMClien
 		// The dashboard's session card names the pair this turn resolved,
 		// not the one the session booted with.
 		a.cli.pulseNoteResolvedRoute(resolution, source, "agent turn")
+		a.decideTurnModel(source, resolution)
 	} else {
 		a.cli.pulseNoteRoute(a.cli.Provider, a.cli.Model, pulseRouteSession, "agent turn")
+		a.decideTurnModel(pulseRouteSession, llmclient.ModelRoutingResolution{Provider: a.cli.Provider, Model: a.cli.Model})
 	}
 	// Honor /thinking session override before falling back to the skill
 	// effort hint. EffortUnset inside an active override means "thinking
@@ -1109,8 +1127,12 @@ func (a *AgentMode) clientAndCtxForTurn(ctx context.Context) (llmclient.LLMClien
 		if eff != llmclient.EffortUnset {
 			ctx = llmclient.WithEffortHint(ctx, eff)
 		}
+		a.decideTurnEffort(string(eff), modelReasonThinkingOverride)
 	} else if a.skillEffortHint != llmclient.EffortUnset {
 		ctx = llmclient.WithEffortHint(ctx, a.skillEffortHint)
+		a.decideTurnEffort(string(a.skillEffortHint), modelReasonSkillHint)
+	} else {
+		a.decideTurnEffort("", modelReasonDefault)
 	}
 	// A run under a spending ceiling tells the model how much room is
 	// left, so a long task winds down instead of being cut off mid-step
@@ -1374,6 +1396,9 @@ func (a *AgentMode) Run(ctx context.Context, query string, additionalContext str
 	a.cli.clearAgentRouteOverride("run start")
 	a.injectedSkillNames = make(map[string]bool)
 	a.skillCollapseTurn = make(map[string]int)
+	a.skillSkipNoted = nil
+	a.lastTurnState, a.lastTurnModel, a.lastTurnEffort = "", "", ""
+	a.lastCompactionDefer, a.rewritesDeferred = false, false
 	a.skillCharsInjected = 0
 	a.lastBoardNudge = ""
 	// Slash-command allowed-tools overlay: staged by the expansion that
@@ -1810,6 +1835,7 @@ func (a *AgentMode) applyManualSkillAndCommandHints(skillsText string) string {
 		a.cli.pendingManualSkill = nil
 		a.cli.pendingManualSkillArgs = ""
 		a.noteInjectedSkills(manual)
+		decideSkillUsed(a.orchRun.ID(), -1, skillAtRunStart, skillWhyManual, manual)
 		if block := renderManualSkillBlock(manual, manualArgs); block != "" {
 			if skillsText != "" {
 				skillsText += "\n\n"
@@ -1874,6 +1900,7 @@ func (a *AgentMode) toolResultCapFor(toolCallID string) int {
 // concatenation and a structured not-executed result, so native tool
 // results stay aligned with the calls.
 func (a *AgentMode) skipAfterFailure(i int, tc agent.ToolCall, out *strings.Builder, renderError func(string)) agent.ToolResult {
+	a.decide(pulse.AreaTool, tc.Name, pulse.VerdictSkipped, toolReasonEarlierFailure, nil)
 	note := agent.BatchSkippedNote(i+1, tc.Name)
 	if renderError != nil {
 		renderError(note)
@@ -2687,7 +2714,7 @@ func (a *AgentMode) processAIResponseAndAct(ctx context.Context, maxTurns int) e
 		// so an advisable pass waits while the prefix is warm and the
 		// history is only modestly over budget. A necessary one does not.
 		if a.cli.historyCompactor.NeedsCompaction(a.cli.history, cfg) &&
-			!a.cli.deferCompactionForWarmCache(a.cli.history, cfg) {
+			!a.compactionDeferred(cfg) {
 			a.cli.flushMemoryBeforeCompaction(ctx)
 			// Emit live status during compaction so the terminal is never
 			// silent. Without this, Level 2 (LLM summarization) can block
@@ -2716,6 +2743,7 @@ func (a *AgentMode) processAIResponseAndAct(ctx context.Context, maxTurns int) e
 		turnAgents := 0
 		turnToolCalls := 0
 		a.noteRunTurn(turn+1, maxTurns)
+		a.decideTurnState(turn)
 
 		// Resolve per-turn client + effort hint from any active "@model use"
 		// route override or skill hints. Model swap is transparent; effort
@@ -3048,6 +3076,8 @@ func (a *AgentMode) processAIResponseAndAct(ctx context.Context, maxTurns int) e
 			}
 			if newMax, ok := contextRecovery.MaxTokensEscalation(effectiveMax, providerMaxTokensCap); ok {
 				currentMaxTokens = newMax
+				a.decide(pulse.AreaLoop, "max_tokens", pulse.VerdictChanged, loopReasonOutputCut,
+					map[string]string{"from": strconv.Itoa(effectiveMax), "to": strconv.Itoa(newMax)})
 				a.cli.history = append(a.cli.history, models.Message{
 					Role:    "assistant",
 					Content: aiResponse,
@@ -3162,6 +3192,8 @@ func (a *AgentMode) processAIResponseAndAct(ctx context.Context, maxTurns int) e
 				a.logger.Warn("ReAct stagnation detected — breaking out of loop",
 					zap.Int("repeated_turns", repeats),
 					zap.Int("turn", turn+1))
+				a.decide(pulse.AreaLoop, "run", pulse.VerdictBlocked, loopReasonStagnation,
+					map[string]string{"repeated_turns": strconv.Itoa(repeats)})
 				printTurnNotice(noticeWarn, i18n.T("agent.early_exit.stagnation", repeats), true)
 				// Close the just-persisted native batch first: stagnation
 				// fires BEFORE execution, so without this the run ends with
@@ -3317,6 +3349,7 @@ func (a *AgentMode) processAIResponseAndAct(ctx context.Context, maxTurns int) e
 				leakedMarkupCorrections = 0
 				// Require the <plan> block before acting
 				if !hasReasoningTag(thoughtText) {
+					a.decide(pulse.AreaLoop, "turn", pulse.VerdictBlocked, loopReasonMissingPlan, nil)
 					a.cli.history = append(a.cli.history, models.Message{
 						Role: "user",
 						Content: "FORMAT ERROR: In /coder mode, you MUST write a <plan> block (the actions you will take, 2-6 lines with a task list) BEFORE any <tool_call>. " +
@@ -3363,6 +3396,8 @@ func (a *AgentMode) processAIResponseAndAct(ctx context.Context, maxTurns int) e
 			// per attempt up to a small bound, and let the model resend it.
 			if len(toolCalls) == 0 && leakedMarkupCorrections < maxLeakedMarkupCorrections && looksLikeLeakedToolMarkup(aiResponse) {
 				leakedMarkupCorrections++
+				a.decide(pulse.AreaLoop, "turn", pulse.VerdictBlocked, loopReasonLeakedMarkup,
+					map[string]string{"correction": strconv.Itoa(leakedMarkupCorrections)})
 				a.logger.Warn("Coder response leaked tool-call markup; asking for the tool_call format",
 					zap.Int("correction", leakedMarkupCorrections))
 				a.cli.history = append(a.cli.history, models.Message{
@@ -3375,6 +3410,7 @@ func (a *AgentMode) processAIResponseAndAct(ctx context.Context, maxTurns int) e
 			// Prohibit loose code blocks in coder mode
 			if len(toolCalls) == 0 {
 				if looksLikeLooseCode(aiResponse) {
+					a.decide(pulse.AreaLoop, "turn", pulse.VerdictBlocked, loopReasonLooseCode, nil)
 					a.cli.history = append(a.cli.history, models.Message{
 						Role: "user",
 						Content: "FORMAT ERROR: Code blocks and shell commands are NOT allowed in /coder mode. " +
@@ -3397,6 +3433,8 @@ func (a *AgentMode) processAIResponseAndAct(ctx context.Context, maxTurns int) e
 			// the error back so the NEXT turn re-emits a corrected dispatch.
 			if attempts := workers.CountAgentCallTags(aiResponse); attempts > len(agentCalls) {
 				dropped := attempts - len(agentCalls)
+				a.decide(pulse.AreaDelegate, "agent_call", pulse.VerdictBlocked, delegateReasonMalformed,
+					map[string]string{"dropped": strconv.Itoa(dropped), "kept": strconv.Itoa(len(agentCalls))})
 				fmt.Println(colorize("  ⚠ "+i18n.T("agent.squad.malformed_call", dropped), ColorYellow))
 				a.cli.history = append(a.cli.history, models.Message{
 					Role:    "user",
@@ -3605,6 +3643,8 @@ func (a *AgentMode) processAIResponseAndAct(ctx context.Context, maxTurns int) e
 				// on whenever the loop terminates right after this turn.
 				if len(toolCalls) > 0 {
 					a.logger.Info("Skipping tool_calls because agent_calls were dispatched in this turn")
+					a.decide(pulse.AreaTool, "tool_calls", pulse.VerdictSkipped, toolReasonAgentsDispatched,
+						map[string]string{"calls": strconv.Itoa(len(toolCalls))})
 					a.closeNativeBatch(nativeToolCalls, nil, toolResultNotExecutedAgentCalls)
 				}
 				showTurnStats()
@@ -4387,6 +4427,7 @@ func (a *AgentMode) processAIResponseAndAct(ctx context.Context, maxTurns int) e
 					}
 					if d := toolGuard.Observe(toolName, normalizedArgsStr, errMsg, execErr != nil); d.Guidance != "" {
 						guardGuidance = append(guardGuidance, d.Guidance)
+						a.decide(pulse.AreaLoop, toolName, pulse.VerdictChanged, loopReasonToolGuard, nil)
 					}
 				}
 
@@ -4491,6 +4532,7 @@ func (a *AgentMode) processAIResponseAndAct(ctx context.Context, maxTurns int) e
 				// back to the user.
 				feedbackForAI := i18n.T("agent.feedback.tool_output", toolCallNamesLabel(toolCalls), batchOutputBuilder.String())
 				if a.taskTracker != nil && a.taskTracker.NeedsReplanning() {
+					a.decide(pulse.AreaLoop, "plan", pulse.VerdictChanged, loopReasonReplan, nil)
 					feedbackForAI += "\n\nWARNING: multiple failures detected. Write a NEW <plan> with a replanned task list that accounts for the previous errors."
 				}
 				a.cli.history = append(a.cli.history, buildBatchFeedbackMessage(feedbackForAI, toolCalls))
@@ -4652,6 +4694,8 @@ func (a *AgentMode) processAIResponseAndAct(ctx context.Context, maxTurns int) e
 		return nil
 	}
 
+	a.decide(pulse.AreaLoop, "run", pulse.VerdictBlocked, loopReasonMaxTurns,
+		map[string]string{"max_turns": strconv.Itoa(maxTurns)})
 	fmt.Println(renderer.Colorize(
 		"\n"+i18n.T("agent.status.max_turns_stopped", maxTurns),
 		agent.ColorYellow,
@@ -5100,7 +5144,8 @@ func (a *AgentMode) buildAgentSkillBlocks(query, additionalContext string) strin
 	autoActivated := mgr.FindAutoActivatedSkills(query, filePaths)
 	autoActivated = dedupAutoAgainstPinned(autoActivated, pinned)
 
-	skillsText := a.concatSkillBlocksCurated(pinned, autoActivated)
+	skillsText := a.concatSkillBlocksExplained(pinned, autoActivated,
+		func(s *persona.Skill) (string, map[string]string) { return skillMatch(s, query, filePaths) })
 
 	merged := append([]*persona.Skill(nil), pinned...)
 	merged = append(merged, autoActivated...)
@@ -5151,7 +5196,7 @@ func concatSkillBlocks(pinned, autoActivated []*persona.Skill) string {
 // de-duplication.
 //
 // The mid-loop re-scan already guarantees a skill fires at most once per Run
-// (rescanNewSkills' dedup set) and ages its blocks afterwards. What it cannot
+// (rescanSkillsExplained's dedup set) and ages its blocks afterwards. What it cannot
 // see is the run BEFORE it: a session with several /coder runs rebuilt this
 // block from scratch each time and re-shipped bodies the conversation was
 // already carrying. The check is the same one chat uses — the live history,
@@ -5159,9 +5204,19 @@ func concatSkillBlocks(pinned, autoActivated []*persona.Skill) string {
 // body — and here the deferred form points at the skill's source path, which
 // agent and coder can simply read.
 func (a *AgentMode) concatSkillBlocksCurated(pinned, autoActivated []*persona.Skill) string {
+	return a.concatSkillBlocksExplained(pinned, autoActivated, nil)
+}
+
+// concatSkillBlocksExplained is concatSkillBlocksCurated that reports how
+// each skill was delivered; why names the rule that activated an
+// auto-activated skill.
+func (a *AgentMode) concatSkillBlocksExplained(pinned, autoActivated []*persona.Skill, why func(*persona.Skill) (string, map[string]string)) string {
 	cur := a.cli.agentSkillCuration()
+	delivery := skillDelivery{Parent: a.orchRun.ID(), Turn: -1, At: skillAtRunStart}
 	var out string
 	if len(pinned) > 0 {
+		delivery.FixedWhy = skillWhyPinned
+		cur.Observe = delivery.observer()
 		block, inlined := buildPinnedSkillInjectionBlockCurated(pinned, cur)
 		if block != "" {
 			out = block
@@ -5169,6 +5224,8 @@ func (a *AgentMode) concatSkillBlocksCurated(pinned, autoActivated []*persona.Sk
 		}
 	}
 	if len(autoActivated) > 0 {
+		delivery.FixedWhy, delivery.Why = skillWhyMatched, why
+		cur.Observe = delivery.observer()
 		block, inlined := buildSkillInjectionBlockCurated(autoActivated, cur)
 		if block != "" {
 			if out != "" {

@@ -234,8 +234,10 @@ func (a *AgentMode) recordSkillRunOutcome(turns, toolCalls int, runErr error) {
 	if a.cli.costTracker != nil {
 		cost = a.cli.costTracker.TotalCost() - a.runStartCost
 	}
+	uses := a.skillUsesThisRun()
+	a.decideSkillUse(uses)
 	ledger := loadSkillStats()
-	ledger.recordRun(a.InjectedSkillNames(), turns, toolCalls, cost, runErr == nil, time.Now(), a.skillUsesThisRun())
+	ledger.recordRun(a.InjectedSkillNames(), turns, toolCalls, cost, runErr == nil, time.Now(), uses)
 	if err := ledger.save(); err != nil && a.logger != nil {
 		a.logger.Debug("skill stats not recorded", zap.Error(err))
 	}
