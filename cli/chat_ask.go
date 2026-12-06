@@ -204,6 +204,8 @@ func (cli *ChatCLI) executeChatAskNative(
 			continue
 		}
 
+		decideChatRoundCaps(ctx, calls)
+
 		// No ask: the buffered content is the answer. A reply with no text —
 		// a tool call past its budget, a call to a tool not offered, or an
 		// empty completion — gets one tool-free closing round instead of
@@ -362,6 +364,8 @@ func (cli *ChatCLI) executeChatAskXML(
 			prompt = pending + chatContextPullXMLInstruction()
 			continue
 		}
+
+		decideChatRoundCaps(ctx, calls)
 
 		// No ask: the buffered text is the answer, minus any stray tool-call
 		// markup. A reply that was ONLY markup — a call past its budget or to

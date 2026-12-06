@@ -46,6 +46,7 @@ import (
 	"github.com/diillson/chatcli/cli/agent/mail"
 	"github.com/diillson/chatcli/cli/agent/runs"
 	"github.com/diillson/chatcli/models"
+	"github.com/diillson/chatcli/pkg/pulse"
 	"go.uber.org/zap"
 )
 
@@ -315,28 +316,39 @@ func truncateRunes(s string, limit int) string {
 
 // consultRefusal checks the limits before anything runs.
 func consultRefusal(ctx context.Context, asker string, args consultArgs, sc subagentContext) error {
+	reason, err := consultRefusalReason(ctx, asker, args, sc)
+	if reason != "" {
+		decide(ctx, pulse.AreaDelegate, args.To, pulse.VerdictBlocked, reason, map[string]string{"asker": asker})
+	}
+	return err
+}
+
+// consultRefusalReason is the check behind consultRefusal: the error the
+// asking agent reads and the stable tag of the limit that was hit. A call
+// made outside an agent loop is a wiring error, not a limit, and has no tag.
+func consultRefusalReason(ctx context.Context, asker string, args consultArgs, sc subagentContext) (string, error) {
 	if sc.LLMClient == nil {
-		return errors.New("ask used outside an active agent loop (no LLM client bound to context)")
+		return "", errors.New("ask used outside an active agent loop (no LLM client bound to context)")
 	}
 	if args.To == consultOrchestrator {
-		return errors.New(`the orchestrator cannot be consulted: put what it must know in your final answer, or use send_mail`)
+		return reasonNotConsultable, errors.New(`the orchestrator cannot be consulted: put what it must know in your final answer, or use send_mail`)
 	}
 	chain := append(append([]string{}, consultChain(ctx)...), strings.ToLower(asker))
 	for _, waiting := range chain {
 		if waiting == args.To {
 			if args.To == strings.ToLower(asker) {
-				return errors.New("an agent cannot ask itself")
+				return reasonSelf, errors.New("an agent cannot ask itself")
 			}
-			return fmt.Errorf("%s is already waiting for an answer on this chain (%s): asking it would loop. Answer with what you know", args.To, strings.Join(chain, " -> "))
+			return reasonCycle, fmt.Errorf("%s is already waiting for an answer on this chain (%s): asking it would loop. Answer with what you know", args.To, strings.Join(chain, " -> "))
 		}
 	}
 	if limit := subagentMaxDepth(); sc.Depth >= limit {
-		return fmt.Errorf("consultation depth %d exceeds the maximum %d: answer with what you know instead of asking further", sc.Depth+1, limit)
+		return reasonMaxDepth, fmt.Errorf("consultation depth %d exceeds the maximum %d: answer with what you know instead of asking further", sc.Depth+1, limit)
 	}
 	if !takeConsultBudget(ctx) {
-		return fmt.Errorf("this run already asked %d questions, the limit: decide with what you have", ConsultMaxPerRun)
+		return reasonQuestionCap, fmt.Errorf("this run already asked %d questions, the limit: decide with what you have", ConsultMaxPerRun)
 	}
-	return nil
+	return "", nil
 }
 
 // runConsult asks the named agent and returns its answer and verdict.
@@ -352,8 +364,11 @@ func runConsult(ctx context.Context, args consultArgs) (answer, verdict string, 
 	resolve, list := currentAgentResolver()
 	agent, ok := resolve(args.To)
 	if !ok {
+		decide(ctx, pulse.AreaDelegate, args.To, pulse.VerdictBlocked, reasonUnknownAgent, map[string]string{"asker": asker})
 		return "", "", fmt.Errorf("no squad agent is named %q. Agents you can ask: %s", args.To, strings.Join(list(), ", "))
 	}
+	decide(ctx, pulse.AreaDelegate, args.To, pulse.VerdictUsed, reasonAsked,
+		map[string]string{"asker": asker, "review": strconv.FormatBool(args.Review)})
 
 	kind := mail.KindQuestion
 	if args.Review {
@@ -409,9 +424,11 @@ func runConsult(ctx context.Context, args consultArgs) (answer, verdict string, 
 	}
 	if runErr != nil && errors.Is(subCtx.Err(), context.DeadlineExceeded) && ctx.Err() == nil {
 		runErr = fmt.Errorf("%s did not answer within %s", args.To, consultTimeout)
+		decide(ctx, pulse.AreaDelegate, args.To, pulse.VerdictBlocked, reasonTimeout, map[string]string{"asker": asker})
 	}
 	if runErr == nil && answer == "" {
 		runErr = fmt.Errorf("%s returned no answer", args.To)
+		decide(ctx, pulse.AreaDelegate, args.To, pulse.VerdictBlocked, reasonNoAnswer, map[string]string{"asker": asker})
 	}
 
 	recorded := answer

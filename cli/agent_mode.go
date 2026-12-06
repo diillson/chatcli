@@ -295,6 +295,9 @@ type AgentMode struct {
 	// as held back mid-loop, so a lingering trigger is explained once and
 	// not on every turn. Reset per Run().
 	skillSkipNoted map[string]string
+	// turnContextSkipNoted is set once the repeated turn context was
+	// reported as skipped, so a long run reports it once per change.
+	turnContextSkipNoted bool
 	// lastTurnModel and lastTurnEffort are the last model and effort
 	// decisions emitted for this run, for the same once-per-change rule.
 	lastTurnModel, lastTurnEffort string
@@ -1349,6 +1352,7 @@ func (a *AgentMode) Run(ctx context.Context, query string, additionalContext str
 		promptBudget.spend(len(kb))
 		if folded {
 			promptBudget.noteDegraded("knowledge")
+			a.decide(pulse.AreaKnowledge, "digest", pulse.VerdictReduced, contextReasonPrefixBudget, nil)
 		}
 	}
 	// The session's /context attachments ride here too (session-stable,
@@ -1360,6 +1364,7 @@ func (a *AgentMode) Run(ctx context.Context, query string, additionalContext str
 		promptBudget.spend(len(cb))
 		if len(folded) > 0 {
 			promptBudget.noteDegraded("attached")
+			decideFolded(a.orchRun.ID(), a.runTurns, folded)
 		}
 	}
 	// Teach the autonomous documentation pipeline so the model proactively
@@ -1397,6 +1402,7 @@ func (a *AgentMode) Run(ctx context.Context, query string, additionalContext str
 	a.injectedSkillNames = make(map[string]bool)
 	a.skillCollapseTurn = make(map[string]int)
 	a.skillSkipNoted = nil
+	a.turnContextSkipNoted = false
 	a.lastTurnState, a.lastTurnModel, a.lastTurnEffort = "", "", ""
 	a.lastCompactionDefer, a.rewritesDeferred = false, false
 	a.skillCharsInjected = 0
@@ -1628,8 +1634,13 @@ func (a *AgentMode) appendTurnContext(text string) {
 		provider, model = a.effectiveRoute()
 	}
 	if turnContextIsRedundant(provider, model, a.cli.history, full) {
+		if !a.turnContextSkipNoted {
+			a.turnContextSkipNoted = true
+			a.decide(pulse.AreaContext, "turn context", pulse.VerdictSkipped, contextReasonAlreadyRead, nil)
+		}
 		return
 	}
+	a.turnContextSkipNoted = false
 	a.cli.history = append(a.cli.history, models.TurnContextMessage(full))
 }
 
@@ -2522,6 +2533,7 @@ func (a *AgentMode) processAIResponseAndAct(ctx context.Context, maxTurns int) e
 		// Budget hard stop: end the run before the next provider call when
 		// the session budget is exhausted and CHATCLI_BUDGET_HARD_STOP is on.
 		if err := a.cli.budgetBlockedErr(); err != nil {
+			a.decide(pulse.AreaLoop, "run", pulse.VerdictBlocked, loopReasonBudget, nil)
 			fmt.Println(colorize("  "+err.Error(), ColorRed))
 			// Park instead of dying: the run resumes when the day rolls
 			// over (daily budget) or when /parked resume is issued after
@@ -3554,6 +3566,7 @@ func (a *AgentMode) processAIResponseAndAct(ctx context.Context, maxTurns int) e
 				// this refresh every delegated worker kept talking to the
 				// model the orchestrator had just switched away from.
 				a.agentDispatcher.UpdateProviderModel(a.effectiveRoute())
+				a.decideDispatch(agentCalls)
 				agentResults := a.agentDispatcher.DispatchWithProgress(ctx, agentCalls, progressCh)
 				a.turnTimer.Stop()
 				// Clear the live progress display

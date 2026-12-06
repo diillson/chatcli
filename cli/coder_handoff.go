@@ -30,6 +30,7 @@ import (
 	"strings"
 
 	"github.com/diillson/chatcli/i18n"
+	"github.com/diillson/chatcli/pkg/pulse"
 	"github.com/diillson/chatcli/pkg/textfold"
 )
 
@@ -175,6 +176,7 @@ func (cli *ChatCLI) offerCoderHandoff(task string) {
 // noteCoderHandoff records the proposal and shows it under the reply.
 func (cli *ChatCLI) noteCoderHandoff(task string) {
 	cli.pendingCoderHandoff = task
+	decideSession(pulse.AreaRoute, "coder", pulse.VerdictUsed, routeReasonHandoffProposed, nil)
 	fmt.Println()
 	fmt.Println(colorize("  🛠  "+i18n.T("handoff.proposal_title"), ColorCyan))
 	fmt.Println(colorize("     "+task, ColorBold))
@@ -194,12 +196,15 @@ func (cli *ChatCLI) consumeCoderHandoffAnswer(in string) (string, bool) {
 	cli.pendingCoderHandoff = ""
 	switch classifyHandoffAnswer(in) {
 	case handoffAccept:
+		decideSession(pulse.AreaRoute, "coder", pulse.VerdictChanged, routeReasonHandoffAccepted, nil)
 		fmt.Println(colorize("  "+i18n.T("handoff.accepted"), ColorGreen))
 		return "/coder " + task, true
 	case handoffDecline:
+		decideSession(pulse.AreaRoute, "coder", pulse.VerdictSkipped, routeReasonHandoffDeclined, nil)
 		fmt.Println(colorize("  "+i18n.T("handoff.declined"), ColorYellow))
 		return "", true
 	default:
+		decideSession(pulse.AreaRoute, "coder", pulse.VerdictSkipped, routeReasonHandoffIgnored, nil)
 		fmt.Println(colorize("  "+i18n.T("handoff.declined"), ColorYellow))
 		return in, false
 	}

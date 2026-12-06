@@ -30,6 +30,7 @@ import (
 
 	"github.com/diillson/chatcli/cli/agent/runs"
 	"github.com/diillson/chatcli/llm/client"
+	"github.com/diillson/chatcli/pkg/pulse"
 	"go.uber.org/zap"
 )
 
@@ -149,6 +150,8 @@ func runSubagent(ctx context.Context, args delegateArgs) (string, error) {
 
 	maxDepth := subagentMaxDepth()
 	if sc.Depth >= maxDepth {
+		decide(ctx, pulse.AreaDelegate, "subagent", pulse.VerdictBlocked, reasonMaxDepth,
+			map[string]string{"depth": strconv.Itoa(sc.Depth + 1), "max": strconv.Itoa(maxDepth)})
 		return "", fmt.Errorf("subagent depth %d exceeds maximum %d — refusing to recurse further", sc.Depth+1, maxDepth)
 	}
 
@@ -178,6 +181,11 @@ func runSubagent(ctx context.Context, args delegateArgs) (string, error) {
 			}
 		}
 	}
+
+	decide(ctx, pulse.AreaDelegate, "subagent", pulse.VerdictUsed, reasonDelegateTool, map[string]string{
+		"depth": strconv.Itoa(sc.Depth + 1), "max_turns": strconv.Itoa(maxTurns),
+		"read_only": strconv.FormatBool(readOnly), "tools": strconv.Itoa(len(tools)),
+	})
 
 	// Compose the subagent system prompt. Keep it lean — the subagent is
 	// focused on one task and returns a summary.

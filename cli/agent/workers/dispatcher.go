@@ -11,6 +11,7 @@ import (
 	"github.com/diillson/chatcli/llm/client"
 	"github.com/diillson/chatcli/llm/manager"
 	"github.com/diillson/chatcli/models"
+	"github.com/diillson/chatcli/pkg/pulse"
 	"github.com/diillson/chatcli/pkg/textfold"
 	"go.uber.org/zap"
 )
@@ -296,6 +297,7 @@ func (d *Dispatcher) executeAgent(ctx context.Context, call AgentCall) AgentResu
 	// Look up the agent
 	agent, ok := d.registry.Get(call.Agent)
 	if !ok {
+		decide(ctx, pulse.AreaDelegate, string(call.Agent), pulse.VerdictBlocked, reasonUnknownAgent, nil)
 		return AgentResult{
 			CallID:   call.ID,
 			Agent:    call.Agent,
@@ -335,6 +337,8 @@ func (d *Dispatcher) executeAgent(ctx context.Context, call AgentCall) AgentResu
 			llmClient = resolution.Client
 			effProvider = resolution.Provider
 			effModel = resolution.Model
+			decide(ctx, pulse.AreaModel, strings.ToUpper(effProvider)+":"+effModel, pulse.VerdictChanged, reasonAgentHint,
+				map[string]string{"agent": string(call.Agent)})
 			d.logger.Info("worker model hint honored",
 				zap.String("agent", string(call.Agent)),
 				zap.String("note", resolution.Note),
@@ -343,6 +347,8 @@ func (d *Dispatcher) executeAgent(ctx context.Context, call AgentCall) AgentResu
 				zap.String("from_model", sessionModel),
 				zap.String("to_model", effModel))
 		} else if resolution.UserMessage != "" {
+			decide(ctx, pulse.AreaModel, strings.ToUpper(sessionProvider)+":"+sessionModel, pulse.VerdictSkipped, reasonHintUnavailable,
+				map[string]string{"agent": string(call.Agent)})
 			d.logger.Warn("worker model hint fell back",
 				zap.String("agent", string(call.Agent)),
 				zap.String("note", resolution.Note),

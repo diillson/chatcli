@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/diillson/chatcli/i18n"
+	"github.com/diillson/chatcli/pkg/pulse"
 	"go.uber.org/zap"
 )
 
@@ -207,6 +208,8 @@ func (cli *ChatCLI) maybeReroute(ctx context.Context, label, task string) bool {
 	printTurnNotice(noticeInfo, hint, false)
 
 	if mode != smartRoutingAuto {
+		decideSession(pulse.AreaRoute, "chat", pulse.VerdictSkipped, routeReasonHintOnly,
+			map[string]string{"asked": label, "looks": classification.reason})
 		return false
 	}
 	// Auto: dispatch directly to chat mode. Mirrors the call graph used
@@ -215,6 +218,8 @@ func (cli *ChatCLI) maybeReroute(ctx context.Context, label, task string) bool {
 	if cli.Client == nil {
 		return false
 	}
+	decideSession(pulse.AreaRoute, "chat", pulse.VerdictChanged, routeReasonTrivial,
+		map[string]string{"asked": label, "looks": classification.reason})
 	cli.interactionState = StateProcessing
 	// The /agent and /run panic paths run synchronously; to preserve the
 	// same call shape on Windows (which runs chat synchronously too),

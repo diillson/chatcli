@@ -106,10 +106,12 @@ func (a *AgentMode) runPlanFirstIfApplicable(ctx context.Context, userQuery stri
 	// /plan still wins (forced).
 	if !forced && !dryRun && queryInvokesTaskGraph(userQuery) {
 		a.logger.Info("Plan-First deferred to @taskgraph (explicitly requested in the query)")
+		a.decide(pulse.AreaRoute, "plan-first", pulse.VerdictSkipped, routeReasonTaskGraphAsked, nil)
 		return
 	}
 
 	if !forced && !dryRun && !quality.ShouldPlanFirst(a.qualityConfig.PlanFirst, userQuery) {
+		a.decidePlanFirstSkipped(userQuery)
 		return
 	}
 
@@ -119,6 +121,8 @@ func (a *AgentMode) runPlanFirstIfApplicable(ctx context.Context, userQuery stri
 	// explicit /plan (forced/dryRun) still uses the planner preview/runner,
 	// and CHATCLI_QUALITY_PLAN_FIRST_STRATEGY=plan-solve opts back out.
 	if !forced && !dryRun && a.qualityConfig.PlanFirst.Strategy != quality.PlanStrategyPlanSolve {
+		a.decide(pulse.AreaRoute, "taskgraph", pulse.VerdictChanged, routeReasonComplexTask,
+			map[string]string{"complexity": strconv.Itoa(quality.ComplexityScore(userQuery)), "threshold": strconv.Itoa(a.qualityConfig.PlanFirst.ComplexityThreshold)})
 		a.steerToTaskGraph(userQuery)
 		return
 	}
@@ -126,8 +130,10 @@ func (a *AgentMode) runPlanFirstIfApplicable(ctx context.Context, userQuery stri
 	planner, ok := a.agentRegistry.Get(workers.AgentTypePlanner)
 	if !ok {
 		a.logger.Warn("Plan-First skipped: planner agent not registered")
+		a.decide(pulse.AreaRoute, "plan-first", pulse.VerdictSkipped, routeReasonNoPlanner, nil)
 		return
 	}
+	a.decide(pulse.AreaRoute, "plan-first", pulse.VerdictUsed, planFirstReason(forced, dryRun), nil)
 	_ = planner // signature contract; dispatcher resolves the agent again
 
 	a.logger.Info("Plan-First triggered",

@@ -13,6 +13,7 @@ import (
 	"github.com/diillson/chatcli/cli/agent/workers"
 	"github.com/diillson/chatcli/llm/catalog"
 	"github.com/diillson/chatcli/models"
+	"github.com/diillson/chatcli/pkg/pulse"
 	"go.uber.org/zap"
 )
 
@@ -53,6 +54,7 @@ func (a *AgentMode) handleFindTools(call models.ToolCall) (string, bool) {
 	query, _ := call.Arguments["query"].(string)
 	matches := workers.SearchToolDefs(a.deferrableTools, query, 5)
 	if len(matches) == 0 {
+		a.decide(pulse.AreaTool, workers.FindToolsName, pulse.VerdictSkipped, toolReasonNoMatch, nil)
 		// An empty result is a real answer, not an error: the model asked
 		// for something the index does not hold and should stop looking.
 		return "No tool in the index matches " + strconv.Quote(strings.TrimSpace(query)) +
@@ -66,6 +68,9 @@ func (a *AgentMode) handleFindTools(call models.ToolCall) (string, bool) {
 		a.activatedTools[m.Function.Name] = true
 		names = append(names, m.Function.Name)
 	}
+	a.decide(pulse.AreaTool, workers.FindToolsName, pulse.VerdictUsed, toolReasonSearched, map[string]string{
+		"loaded": joinNames(names, 160), "deferred_remaining": strconv.Itoa(len(a.deferrableTools) - len(a.activatedTools)),
+	})
 	payload, err := json.Marshal(matches)
 	if err != nil {
 		return "Loaded: " + strings.Join(names, ", "), true
@@ -116,6 +121,9 @@ func (a *AgentMode) prepareDeferredTools() string {
 	}
 	// The MCP count is what adoptToolsConnectedMidRun compares against.
 	a.deferrableCount = len(mcpTools)
+	a.decide(pulse.AreaTool, "catalog", pulse.VerdictReduced, toolReasonWindowThreshold, map[string]string{
+		"deferred": strconv.Itoa(plan.Deferred), "loaded": strconv.Itoa(len(plan.Defs)), "threshold_chars": strconv.Itoa(threshold),
+	})
 	a.logger.Info("deferring tool definitions behind a searchable index",
 		zap.Int("deferred", plan.Deferred),
 		zap.Int("loaded", len(plan.Defs)))

@@ -223,7 +223,9 @@ func (cli *ChatCLI) assembleChatSystemPrompt(
 	// Part 8b: proactive memory auto-recall — top hint-matching facts, only
 	// meaningful in index mode (full mode already pushes the whole
 	// retrieval). Mirrors the agent/coder wiring; own env gate inside.
-	if cli.chatEffectiveMemoryMode() == memModeIndex {
+	memMode := cli.chatEffectiveMemoryMode()
+	decideMemoryMode(ctx, loadMemoryMode(), memMode)
+	if memMode == memModeIndex {
 		if ar := cli.memoryAutoRecallBlockCtx(ctx, hints, userInput); ar != "" {
 			out.addTurn("memory_recall", models.ContentBlock{Type: "text", Text: ar})
 		}
@@ -474,6 +476,7 @@ func (cli *ChatCLI) attachedContextPartsBudgeted(budget *prefixBudget) []models.
 	)
 	if len(folded) > 0 {
 		budget.noteDegraded("attached")
+		decideFolded("", 0, folded)
 	}
 	if err != nil {
 		cli.logger.Warn("Erro ao construir mensagens de contexto", zap.Error(err))

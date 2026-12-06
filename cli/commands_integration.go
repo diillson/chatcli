@@ -37,6 +37,7 @@ import (
 	"github.com/diillson/chatcli/cli/commands"
 	"github.com/diillson/chatcli/cli/palette"
 	"github.com/diillson/chatcli/i18n"
+	"github.com/diillson/chatcli/pkg/pulse"
 	"github.com/diillson/chatcli/pkg/stateroot"
 	"github.com/diillson/chatcli/utils"
 	"go.uber.org/zap"
@@ -478,6 +479,7 @@ func (ch *CommandHandler) maybeAutorouteCoderCommand(userInput string) autoroute
 		return autorouteNone
 	}
 	if !commandsAutorouteEnabled() {
+		decideSession(pulse.AreaRoute, "coder", pulse.VerdictSkipped, routeReasonAutorouteOff, map[string]string{"command": cmd.InvocationName()})
 		fmt.Printf("  %s\n", colorize(i18n.T("commands.autoroute.disabled_hint", cmd.InvocationName()), ColorGray))
 		return autorouteNone
 	}
@@ -490,9 +492,11 @@ func (ch *CommandHandler) maybeAutorouteCoderCommand(userInput string) autoroute
 	if ch.cli.isExecuting.Load() {
 		// Refuse instead of queueing: messageQueue replays entries as chat
 		// turns, which would silently strip the coder routing.
+		decideSession(pulse.AreaRoute, "coder", pulse.VerdictBlocked, routeReasonBusy, map[string]string{"command": cmd.InvocationName()})
 		fmt.Printf("  %s\n", colorize(i18n.T("commands.autoroute.busy", cmd.InvocationName()), ColorYellow))
 		return autorouteConsumed
 	}
+	decideSession(pulse.AreaRoute, "coder", pulse.VerdictChanged, routeReasonCommandMode, map[string]string{"command": cmd.InvocationName()})
 	fmt.Printf("  %s\n", colorize(i18n.T("commands.autoroute.notice", cmd.InvocationName()), ColorCyan))
 	ch.cli.pendingCoderCommandInput = userInput
 	return autorouteCoder
