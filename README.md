@@ -93,6 +93,7 @@ chatcli                                            # interactive
   > /coder add tests for the utils package         # the autonomous coder
   > /moa --layers 2 Should we migrate to Karpenter? # several models, cross-reviewed
   > /dash                                          # watch everything live
+  > /mind                                          # see why the agent decided what it did
 ```
 
 ChatCLI keeps itself current with `/update` (Homebrew, `go install` or a signature-verified self-replace), and `/restart` reopens it on the new version without losing the conversation. [Installation guide →](https://chatcli.edilsonfreitas.com/start/installation)
@@ -125,6 +126,8 @@ Seven patterns, composable and observable: ReAct, Plan-and-Solve, Reflexion with
 
 ### 📈 Live dashboard, like an APM
 `/dash` draws the whole runtime as a service map, across every ChatCLI process on the machine: who called whom, from the turn to the agent, the tool, the model and the host, with cost, latency, errors, policy decisions and fallbacks. Metadata only. [Live dashboard →](https://chatcli.edilsonfreitas.com/usage/live-dashboard)
+
+`/mind` answers the other question: why. It tells, decision by decision, what the running agent weighed and which rule settled it: the skill that was injected and the one held back, what memory and retrieval brought in, why it worked alone or handed work to other agents, why the model changed. The agent keeps running in your terminal; the page only watches. [Agent decisions →](https://chatcli.edilsonfreitas.com/usage/agent-decisions)
 
 </td>
 </tr>
@@ -201,6 +204,7 @@ Durable jobs with cron, wait-until conditions and dependencies; a daemon keeps t
 | Shared backend | `chatcli server` | gRPC with TLS 1.3, JWT and roles |
 | Kubernetes | Helm chart `chatcli-operator` | AIOps operator |
 | Live dashboard | `/dash` or `chatcli dash` | every ChatCLI process on the machine |
+| Agent decisions | `/mind` or `chatcli mind` | why each running agent did what it did |
 
 ## Providers
 

@@ -204,6 +204,12 @@ Shows:
 /dash                      # or `chatcli dash` from another terminal
 ```
 
+To see **why** a run took the path it took (planning first skipped with its complexity score, a skill held back by its cooldown, work handed to other agents or kept), open the decisions page:
+
+```bash
+/mind                      # or `chatcli mind` from another terminal
+```
+
 Each of the seven is a node that reports what it concluded, not just that it fired: Self-Refine `rewrote draft` / `kept draft` / `rolled back`; CoVe `verified clean` / `found discrepancy` / `corrected draft`; Reflexion the trigger and `lesson queued`, then from its background worker `lesson saved` / `no lesson` / `retrying` / `dead letter`; Plan-and-Solve `routed to @taskgraph` or `executed N steps`; HyDE `augmented retrieval` or `fell back to plain hints`; the reasoning backbone the effort tier it attached; ReAct every loop with its turns. A pattern that is disabled, or whose guards reject the result, stays dark. The labels are fixed strings chosen by the code, never model output.
 
 ## Cost & latency notes

@@ -162,5 +162,9 @@
   "mind.ui.reason.turn_cap": "this turn already activated its quota of skills",
   "mind.ui.reason.unknown_agent": "no agent has that name",
   "mind.ui.reason.window_threshold": "the catalog would not fit, so the rest waits behind a searchable index",
-  "mind.ui.reason.worker_cap": "the worker already carries its quota of skills"
+  "mind.ui.reason.worker_cap": "the worker already carries its quota of skills",
+  "web.ui.pane.mind": "Mind",
+  "web.ui.mind.empty": "Nothing decided yet. Start a task: every choice shows up here as it is made.",
+  "web.ui.mind.hint": "Every decision the agent makes and why. Full view with replay: /mind",
+  "web.ui.mind.turn": "turn"
 }

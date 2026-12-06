@@ -162,5 +162,9 @@
   "mind.ui.reason.turn_cap": "este turno já ativou sua cota de skills",
   "mind.ui.reason.unknown_agent": "nenhum agente tem esse nome",
   "mind.ui.reason.window_threshold": "o catálogo não caberia, então o resto espera atrás de um índice pesquisável",
-  "mind.ui.reason.worker_cap": "o worker já carrega sua cota de skills"
+  "mind.ui.reason.worker_cap": "o worker já carrega sua cota de skills",
+  "web.ui.pane.mind": "Mind",
+  "web.ui.mind.empty": "Nada decidido ainda. Comece uma tarefa: cada escolha aparece aqui na hora em que é feita.",
+  "web.ui.mind.hint": "Cada decisão do agente e o porquê. Visão completa com replay: /mind",
+  "web.ui.mind.turn": "turno"
 }

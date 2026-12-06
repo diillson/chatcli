@@ -232,8 +232,24 @@ func rawLookup(key string) (string, bool) {
 // without a list in the code that could fall behind.
 func WithPrefix(prefix string) map[string]string {
 	Init()
+	return stringsUnder(rawTag, prefix)
+}
+
+// WithPrefixIn is WithPrefix in the language of the given tag (for example
+// "pt-BR"), for a surface that ships several languages at once. An unknown
+// tag yields the default language.
+func WithPrefixIn(tag, prefix string) map[string]string {
+	Init()
+	parsed, err := language.Parse(tag)
+	if err != nil {
+		parsed = defaultLang
+	}
+	return stringsUnder(parsed, prefix)
+}
+
+func stringsUnder(active language.Tag, prefix string) map[string]string {
 	out := map[string]string{}
-	for _, tag := range []language.Tag{defaultLang, rawTag} {
+	for _, tag := range []language.Tag{defaultLang, active} {
 		for key, value := range rawByTag[tag] {
 			if rest, ok := strings.CutPrefix(key, prefix); ok && rest != "" {
 				out[rest] = strings.ReplaceAll(value, "%%", "%")

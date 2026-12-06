@@ -37,6 +37,12 @@ func (cli *ChatCLI) showConfigPulse() {
 	st := pulse.Default().Stats()
 	kv(p, i18n.T("cfg.dash.events"), strconv.FormatUint(st.Published, 10))
 	kv(p, i18n.T("cfg.dash.dropped"), strconv.FormatUint(st.Dropped+st.SlowDropped, 10))
+	// Content is its own switch, typed by the user: show which way it is.
+	thoughts := "mind.thoughts.state_off"
+	if pulse.ContentShared() {
+		thoughts = "mind.thoughts.state_on"
+	}
+	kv(p, "/mind", i18n.T(thoughts))
 
 	fmt.Println(p)
 	fmt.Println(p + colorize(i18n.T("cfg.dash.about"), ColorGray))

@@ -96,7 +96,8 @@ func (*BuiltinDashPlugin) Description() string {
 		"status: whether this process is recording, the dashboard address if one is served, and which chatcli processes report. " +
 		"open: start the dashboard and return its address to hand to the user (the browser opens too on an interactive terminal); url: the same without the browser; off: stop it. " +
 		"summary: what this process (or every process, all=true) has done since recording started — session model, route and cost, agents, LLM requests per model with tokens and cost, tools, skills, MCP servers, harness patterns, background work, connections and recent errors — the numbers the dashboard shows, as text. " +
-		"events: the newest raw events (metadata only), filterable by kind and status. " +
+		"events: the newest raw events (metadata only), filterable by kind and status; kind=decision lists why the engine chose what it did " +
+		"(a skill used or held back, memory recalled, work delegated or kept, a model changed), each with a reason tag and its evidence. " +
 		"mark: leave a short phase label on the timeline. " +
 		"Recording is on only while a dashboard is open or CHATCLI_DASH=1; summary and events say so when it is off, and open turns it on. " +
 		"Use summary or events to answer what is running, what failed and what a run cost; never poll them in a loop."
@@ -117,12 +118,13 @@ Subcommands (cmd + args):
   off                        stop the dashboard; processes go quiet as the lease runs out
   summary {all?}             the reduced graph of this process (all=true: every live process)
   events {limit?, kind?, status?, all?}
-                             newest raw events, metadata only (default 30, max 200)
+                             newest raw events, metadata only (default 30, max 200);
+                             kind=decision: why the engine chose (reason tag + evidence)
   mark {note}                a short phase label on this process's timeline (up to 80 characters)`
 }
 
 // Version is semver; bumped when the surface changes.
-func (*BuiltinDashPlugin) Version() string { return "1.0.0" }
+func (*BuiltinDashPlugin) Version() string { return "1.1.0" }
 
 // Path is "[builtin]" for builtin plugins.
 func (*BuiltinDashPlugin) Path() string { return "[builtin]" }
@@ -169,11 +171,11 @@ func (*BuiltinDashPlugin) Schema() string {
 				"description": "the newest raw telemetry events, metadata only, optionally narrowed to one kind and one status",
 				"flags": []map[string]interface{}{
 					{"name": "limit", "description": "how many of the newest events (default 30, max 200)", "type": "number", "required": false},
-					{"name": "kind", "description": "one node kind: session, agent, turn, llm, tool, skill, mcp, pattern, background, conn, rpc", "type": "string", "required": false},
+					{"name": "kind", "description": "one node kind: session, agent, turn, llm, tool, skill, mcp, pattern, background, conn, rpc, decision (why the engine chose: a skill used or held back, memory recalled, work delegated, a model changed; each with its reason tag)", "type": "string", "required": false},
 					{"name": "status", "description": "one status: running, ok, error, cancelled, blocked", "type": "string", "required": false},
 					allFlag,
 				},
-				"examples": []string{`{"cmd":"events","args":{"limit":20}}`, `{"cmd":"events","args":{"kind":"tool","status":"error"}}`},
+				"examples": []string{`{"cmd":"events","args":{"limit":20}}`, `{"cmd":"events","args":{"kind":"tool","status":"error"}}`, `{"cmd":"events","args":{"kind":"decision","limit":30}}`},
 			},
 			{
 				"name":        "mark",

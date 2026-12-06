@@ -148,3 +148,15 @@ func TestWithPrefix_ActiveLanguageOverDefault(t *testing.T) {
 		t.Fatal("an unknown prefix has no strings")
 	}
 }
+
+func TestWithPrefixIn_PerLanguage(t *testing.T) {
+	if got := WithPrefixIn("pt-BR", "mind.ui.area.")["memory"]; got != "memória" {
+		t.Fatalf("pt-BR = %q", got)
+	}
+	if got := WithPrefixIn("en", "mind.ui.area.")["memory"]; got != "memory" {
+		t.Fatalf("en = %q", got)
+	}
+	if got := WithPrefixIn("not a tag", "mind.ui.area.")["memory"]; got != "memory" {
+		t.Fatalf("an unparseable tag reads in the default language: %q", got)
+	}
+}
