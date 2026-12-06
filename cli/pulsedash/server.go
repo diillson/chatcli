@@ -36,13 +36,14 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/diillson/chatcli/pkg/pulse"
 	"github.com/diillson/chatcli/ui/theme"
 )
 
-//go:embed assets/dash.html
+//go:embed assets/dash.html assets/mind.html
 var assets embed.FS
 
 const (
@@ -64,6 +65,12 @@ type Options struct {
 	ThemeFunc func() map[string]string
 	Strings   map[string]string // translated UI strings by key
 	Self      string            // instance token of the serving process, highlighted in the page
+	// MindStrings are the translated strings of the decisions page.
+	MindStrings map[string]string
+	// Open returns the plain text of content a recording process sealed
+	// before writing it to the spool. Nil means content was never sealed
+	// (encryption at rest is off) and is served as stored.
+	Open func(stored string) (string, error)
 }
 
 // Server is a running dashboard.
@@ -74,7 +81,12 @@ type Server struct {
 	url   string
 	page  []byte
 	raw   []byte
+	mind  []byte
 	srv   *http.Server
+	// content is whether the user asked this server for the model's
+	// reasoning text. Only the process that owns the server sets it: the
+	// API is read-only, so a page can never turn it on.
+	content atomic.Bool
 
 	mu        sync.Mutex
 	closed    bool
@@ -100,7 +112,12 @@ func Start(opts Options) (*Server, error) {
 		return nil, fmt.Errorf("pulsedash: listening: %w", err)
 	}
 
-	s := &Server{opts: opts, token: hex.EncodeToString(tok[:]), host: ln.Addr().String(), raw: raw}
+	mind, err := assets.ReadFile("assets/mind.html")
+	if err != nil {
+		_ = ln.Close()
+		return nil, fmt.Errorf("pulsedash: reading page: %w", err)
+	}
+	s := &Server{opts: opts, token: hex.EncodeToString(tok[:]), host: ln.Addr().String(), raw: raw, mind: mind}
 	s.url = "http://" + s.host + "/?t=" + s.token
 	if s.page, err = renderPage(raw, opts); err != nil {
 		_ = ln.Close()
@@ -111,6 +128,8 @@ func Start(opts Options) (*Server, error) {
 	mux.HandleFunc("/", s.handleIndex)
 	mux.HandleFunc("/api/instances", s.guard(s.handleInstances))
 	mux.HandleFunc("/api/events", s.guard(s.handleEvents))
+	mux.HandleFunc(mindPath, s.handleMind)
+	mux.HandleFunc("/api/mind/events", s.guard(s.handleMindEvents))
 	s.srv = &http.Server{Handler: mux, ReadHeaderTimeout: readHeaderTimeout}
 
 	s.renewLease()
@@ -139,13 +158,18 @@ type boot struct {
 }
 
 func renderPage(raw []byte, opts Options) ([]byte, error) {
+	return renderWith(raw, opts, opts.Strings)
+}
+
+// renderWith injects the boot data, with the given page's strings.
+func renderWith(raw []byte, opts Options, pageStrings map[string]string) ([]byte, error) {
 	lang := opts.Lang
 	if lang == "" {
 		lang = "en"
 	}
 	// json.Marshal escapes <, > and & as < etc., so the payload cannot
 	// close the script element it is injected into.
-	payload, err := json.Marshal(boot{Lang: lang, Theme: opts.chrome(), Strings: opts.Strings, Self: opts.Self, WebTheme: theme.ActiveWebPayload()})
+	payload, err := json.Marshal(boot{Lang: lang, Theme: opts.chrome(), Strings: pageStrings, Self: opts.Self, WebTheme: theme.ActiveWebPayload()})
 	if err != nil {
 		return nil, fmt.Errorf("pulsedash: encoding boot data: %w", err)
 	}
@@ -177,9 +201,14 @@ func (s *Server) renewLease() {
 		s.lastRenew = time.Now()
 	}
 	s.mu.Unlock()
-	if due {
-		_ = pulse.RenewLease(s.opts.Root, s.opts.Holder, pulse.DefaultLeaseTTL)
+	if !due {
+		return
 	}
+	if s.content.Load() {
+		_ = pulse.RenewLeaseWithContent(s.opts.Root, s.opts.Holder, pulse.DefaultLeaseTTL)
+		return
+	}
+	_ = pulse.RenewLease(s.opts.Root, s.opts.Holder, pulse.DefaultLeaseTTL)
 }
 
 func secureHeaders(w http.ResponseWriter) {
@@ -197,8 +226,15 @@ func secureHeaders(w http.ResponseWriter) {
 func (s *Server) hostOK(r *http.Request) bool { return r.Host == s.host }
 
 func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
+	s.servePage(w, r, "/", s.raw, s.opts.Strings, s.page)
+}
+
+// servePage writes one of the two pages. Rendered per request: a reload
+// after a theme change must paint the new theme at once, not the one the
+// server started under; fallback is what to send if that rendering fails.
+func (s *Server) servePage(w http.ResponseWriter, r *http.Request, path string, raw []byte, pageStrings map[string]string, fallback []byte) {
 	secureHeaders(w)
-	if r.URL.Path != "/" || r.Method != http.MethodGet {
+	if r.URL.Path != path || r.Method != http.MethodGet {
 		http.NotFound(w, r)
 		return
 	}
@@ -207,11 +243,9 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	// Rendered per request: a reload after a theme change must paint the new
-	// theme at once, not the one the server started under.
-	page, err := renderPage(s.raw, s.opts)
+	page, err := renderWith(raw, s.opts, pageStrings)
 	if err != nil {
-		page = s.page
+		page = fallback
 	}
 	_, _ = w.Write(page)
 }

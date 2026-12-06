@@ -225,6 +225,24 @@ func rawLookup(key string) (string, bool) {
 	return "", false
 }
 
+// WithPrefix returns every string of the active language whose key starts
+// with prefix, keyed by what follows the prefix; the default language fills
+// in whatever the active one lacks. A page that renders in the browser takes
+// its whole vocabulary this way, so a string added to the catalog reaches it
+// without a list in the code that could fall behind.
+func WithPrefix(prefix string) map[string]string {
+	Init()
+	out := map[string]string{}
+	for _, tag := range []language.Tag{defaultLang, rawTag} {
+		for key, value := range rawByTag[tag] {
+			if rest, ok := strings.CutPrefix(key, prefix); ok && rest != "" {
+				out[rest] = strings.ReplaceAll(value, "%%", "%")
+			}
+		}
+	}
+	return out
+}
+
 // LookupIn resolves key in the catalog of the given language tag (for
 // example "pt-BR" or "en"), falling back to the default language. It lets
 // a surface ship several languages at once, the way the web UI does, while

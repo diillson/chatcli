@@ -41,6 +41,7 @@ var subcommands = []Subcommand{
 	{Name: "storage", Usage: "chatcli storage [store] | chatcli storage prune [store] [--apply]", SummaryKey: "subcmd.storage", OwnHelp: true},
 	{Name: "update", Usage: "chatcli update [check]", SummaryKey: "subcmd.update", OwnHelp: true},
 	{Name: "dash", Usage: "chatcli dash", SummaryKey: "subcmd.dash"},
+	{Name: "mind", Usage: "chatcli mind [--thoughts]", SummaryKey: "subcmd.mind"},
 	{Name: "web", Usage: "chatcli web [flags]", SummaryKey: "subcmd.web", OwnHelp: true},
 	{Name: "server", Aliases: []string{"serve"}, Usage: "chatcli server [flags]", SummaryKey: "subcmd.server", OwnHelp: true},
 	{Name: "healthcheck", Usage: "chatcli healthcheck [flags]", SummaryKey: "subcmd.healthcheck", OwnHelp: true},

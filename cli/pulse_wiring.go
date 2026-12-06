@@ -98,6 +98,8 @@ func startProcessPulse(ctx context.Context, surface string, logger *zap.Logger, 
 		return pulseProcCtl, false
 	}
 	bus := pulse.Default()
+	// Content a viewer asks for is sealed before it reaches the spool.
+	bus.SetContentSealer(sealPulseContent)
 	bus.RegisterSnapshotter(pulseSessionSnapshotKey, session)
 	bus.RegisterSnapshotter("10-runs", pulseRunsSnapshot)
 	runs.Default().OnEventKeyed(pulseObserverKey, func(info runs.Info) { bus.Emit(pulseRunEvent(info)) })

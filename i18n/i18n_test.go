@@ -132,3 +132,19 @@ func TestLookupIn_PerLanguage(t *testing.T) {
 		t.Fatal("missing key must report false")
 	}
 }
+
+func TestWithPrefix_ActiveLanguageOverDefault(t *testing.T) {
+	Init()
+	page := WithPrefix("mind.ui.")
+	if page["area.skill"] == "" || page["reason.cooldown"] == "" {
+		t.Fatalf("the page vocabulary must come back keyed without the prefix: %d strings", len(page))
+	}
+	for key := range page {
+		if strings.HasPrefix(key, "mind.ui.") || key == "" {
+			t.Fatalf("key %q still carries the prefix", key)
+		}
+	}
+	if len(WithPrefix("no.such.prefix.")) != 0 {
+		t.Fatal("an unknown prefix has no strings")
+	}
+}

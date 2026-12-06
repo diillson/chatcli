@@ -79,6 +79,9 @@ func dispatchSubcommand() bool {
 	case "dash":
 		runDashSubcommand()
 		return true
+	case "mind":
+		runMindSubcommand(os.Args[2:])
+		return true
 	case "update":
 		runUpdateSubcommand(os.Args[2:])
 		return true
@@ -662,6 +665,33 @@ func runDashSubcommand() {
 	defer stop()
 	if err := cli.RunDashForeground(ctx); err != nil {
 		fmt.Fprintln(os.Stderr, i18n.T("dash.cli.failed", err))
+		os.Exit(1)
+	}
+}
+
+// runMindSubcommand serves the decisions page from a terminal of its own.
+// --thoughts is the only argument: reasoning text is content, so it is
+// asked for by name and never by default.
+func runMindSubcommand(args []string) {
+	_ = loadDotenvThenI18n()
+	theme.InitFromEnv()
+	thoughts := false
+	for _, arg := range args {
+		switch arg {
+		case "--thoughts", "-thoughts":
+			thoughts = true
+		case "-h", "--help", "help":
+			fmt.Println(i18n.T("mind.cli.usage"))
+			return
+		default:
+			fmt.Fprintln(os.Stderr, i18n.T("mind.cli.usage"))
+			os.Exit(2)
+		}
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := cli.RunMindForeground(ctx, thoughts); err != nil {
+		fmt.Fprintln(os.Stderr, i18n.T("mind.cli.failed", err))
 		os.Exit(1)
 	}
 }

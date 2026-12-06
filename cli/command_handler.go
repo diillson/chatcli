@@ -296,6 +296,7 @@ func (ch *CommandHandler) buildRoutes() {
 		{"/taskgraph", true, func(ctx context.Context, in string) bool { c.handleTaskGraphCommand(ctx, in); return false }},
 		{"/proc", true, func(ctx context.Context, in string) bool { c.handleProcCommand(ctx, in); return false }},
 		{"/dash", true, func(ctx context.Context, in string) bool { c.handleDashCommand(ctx, in); return false }},
+		{"/mind", true, func(ctx context.Context, in string) bool { c.handleMindCommand(ctx, in); return false }},
 		{"/web", true, func(ctx context.Context, in string) bool { c.handleWebCommand(ctx, in); return false }},
 		{"/mail", true, func(_ context.Context, in string) bool { c.handleMailCommand(in); return false }},
 		{"/resume", false, func(ctx context.Context, in string) bool { c.handleResumeCommand(ctx, in); return false }},
