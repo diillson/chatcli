@@ -607,6 +607,7 @@ func callWorkerLLM(ctx context.Context, useNativeTools bool, toolAware client.To
 		}
 		responseText := llmResp.Content
 		nativeToolCalls := llmResp.ToolCalls
+		shareWorkerThinking(ctx, llmResp.Thinking, responseText, len(nativeToolCalls) > 0)
 
 		// Build assistant message with structured tool calls
 		history = append(history, models.Message{
@@ -625,6 +626,11 @@ func callWorkerLLM(ctx context.Context, useNativeTools bool, toolAware client.To
 	if src, ok := client.AsStopReasonAware(llmClient); ok {
 		stopReason = src.LastStopReason()
 	}
+	// Nothing is shared with the decisions page on this path. The reply is
+	// one text with the tool calls embedded in it, and the client's last
+	// reasoning belongs to whichever of the workers sharing it answered
+	// last: publishing either would show markup, or another agent's
+	// reasoning under this one's name.
 	history = append(history, models.Message{Role: "assistant", Content: responseText})
 	return responseText, nil, stopReason, history, nil
 }

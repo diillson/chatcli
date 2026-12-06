@@ -219,6 +219,7 @@ func (cli *ChatCLI) runChatTurnSerialized(
 	if err != nil {
 		return RPCChatTurn{}, err
 	}
+	shareTurnThinking(pulse.ParentFrom(ctx), 0, turnThinkingBlocks(nil, activeClient))
 	// The proposal line leaves the reply either way. A surface that can
 	// confirm gets the task back; anywhere else nobody can answer it, so
 	// it is dropped instead of reaching the client.

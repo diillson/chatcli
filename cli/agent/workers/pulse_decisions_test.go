@@ -180,3 +180,48 @@ func TestWorkerSessionContextIsReportedBySize(t *testing.T) {
 		}
 	}
 }
+
+// thoughtsOf collects the reasoning events published while fn runs, with
+// content shared or not.
+func thoughtsOf(t *testing.T, shared bool, fn func()) []pulse.Event {
+	t.Helper()
+	bus := pulse.Default()
+	ch, cancel := bus.Subscribe(64)
+	bus.SetEnabled(true)
+	bus.SetContentShared(shared)
+	defer func() { bus.SetContentShared(false); bus.SetEnabled(false); cancel() }()
+	fn()
+	var out []pulse.Event
+	for {
+		select {
+		case ev := <-ch:
+			if ev.Kind == pulse.KindDecision && ev.Name == pulse.AreaThought {
+				out = append(out, ev)
+			}
+		case <-time.After(150 * time.Millisecond):
+			return out
+		}
+	}
+}
+
+// A worker's reasoning reaches the decisions page under its own run: the
+// model's reasoning blocks, and what it wrote before acting. Its final
+// answer is not reasoning, and nothing is published unless asked.
+func TestWorkerThinkingIsSharedOnlyWhenAsked(t *testing.T) {
+	ctx := askerContext(t, "tester-th", fixedReply("x"))
+	blocks := []models.ThinkingBlock{{Type: "thinking", Thinking: "native reasoning", Signature: "s"}}
+
+	if got := thoughtsOf(t, false, func() { shareWorkerThinking(ctx, blocks, "I will read the file first", true) }); len(got) != 0 {
+		t.Fatalf("nobody asked: %+v", got)
+	}
+	got := thoughtsOf(t, true, func() {
+		shareWorkerThinking(ctx, blocks, "I will read the file first", true)
+		shareWorkerThinking(ctx, nil, "the final answer", false)
+	})
+	if len(got) != 2 {
+		t.Fatalf("native reasoning and the words before acting: %+v", got)
+	}
+	if got[0].Attrs["text"] != "native reasoning" || got[1].Attrs["text"] != "I will read the file first" || got[0].Parent == "" {
+		t.Fatalf("thoughts of the worker's run: %+v", got)
+	}
+}

@@ -8,8 +8,10 @@ package workers
 
 import (
 	"context"
+	"strings"
 
 	"github.com/diillson/chatcli/cli/agent/runs"
+	"github.com/diillson/chatcli/models"
 	"github.com/diillson/chatcli/pkg/pulse"
 )
 
@@ -55,5 +57,23 @@ func decideBlockedTools(ctx context.Context, validated []validatedTC) {
 		if v.blocked && v.reason != "" {
 			decide(ctx, pulse.AreaTool, v.rtc.Subcmd, pulse.VerdictBlocked, v.reason, nil)
 		}
+	}
+}
+
+// shareWorkerThinking publishes a worker's reasoning for one round trip to
+// the decisions page: the model's own reasoning blocks and, when the reply
+// came with tool calls, what the worker wrote before acting (with no call
+// the text is its answer, not its reasoning). The bus drops both unless
+// the user asked a viewer for reasoning text; the check comes first so a
+// round trip nobody watches pays one atomic load.
+func shareWorkerThinking(ctx context.Context, blocks []models.ThinkingBlock, said string, acted bool) {
+	if !pulse.ContentShared() {
+		return
+	}
+	run := runs.FromContext(ctx)
+	turn := run.Snapshot().Turn
+	pulse.Thought(run.ID(), turn, models.ThinkingText(blocks))
+	if acted {
+		pulse.Thought(run.ID(), turn, strings.TrimSpace(said))
 	}
 }
