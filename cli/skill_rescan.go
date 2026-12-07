@@ -142,14 +142,59 @@ func rescanSurface(aiResponse string, nativeToolCalls []models.ToolCall, thinkin
 	return b.String()
 }
 
-// skillRunBudget is the cumulative per-Run cap on skill characters injected
-// (startup blocks + mid-loop injections). Derived from the per-block budget
-// instead of introducing another env: two full blocks' worth of skill bodies
-// is plenty for one run, and setting CHATCLI_SKILL_INJECT_BUDGET=0
-// (unlimited per block) disables the run cap too, keeping the two knobs
-// coherent.
+// skillRunBudget is the per-Run cap on skill characters riding in the
+// window at once (startup blocks + the mid-loop injections that have not
+// aged out). Derived from the per-block budget instead of introducing
+// another env: two full blocks' worth of skill bodies is plenty for one
+// run, and setting CHATCLI_SKILL_INJECT_BUDGET=0 (unlimited per block)
+// disables the run cap too, keeping the two knobs coherent.
+//
+// It is a cap on what is carried, not on what was ever shown: the reason
+// it exists is the size of every request, and a block skill aging already
+// collapsed to a one-line stub is no longer in any request. Counting those
+// bytes forever starved the late part of a long run — every skill that
+// activated after the first 2 blocks' worth arrived as a pointer, however
+// empty of skills the window had become.
 func skillRunBudget() int {
 	return 2 * skillInjectBudget()
+}
+
+// chargeSkillBlock books a mid-loop block against the run budget and
+// remembers each skill's share, so the share can be handed back when the
+// block ages out.
+func (a *AgentMode) chargeSkillBlock(names []string, chars int) {
+	a.skillCharsInjected += chars
+	if len(names) == 0 || chars <= 0 {
+		return
+	}
+	if a.skillBlockChars == nil {
+		a.skillBlockChars = make(map[string]int, len(names))
+	}
+	share, rest := chars/len(names), chars%len(names)
+	for i, name := range names {
+		n := share
+		if i == 0 {
+			n += rest
+		}
+		a.skillBlockChars[name] += n
+	}
+}
+
+// refundSkillBlocks hands back the budget of skills whose block left the
+// window. Startup skills have no share (they ride in the system prompt for
+// the whole run), so naming one is a no-op.
+func (a *AgentMode) refundSkillBlocks(names []string) {
+	for _, name := range names {
+		chars, ok := a.skillBlockChars[name]
+		if !ok {
+			continue
+		}
+		delete(a.skillBlockChars, name)
+		a.skillCharsInjected -= chars
+	}
+	if a.skillCharsInjected < 0 {
+		a.skillCharsInjected = 0
+	}
 }
 
 // rescanSkillsMidLoop scans text produced mid-run (assistant reasoning +
@@ -213,7 +258,7 @@ func (a *AgentMode) rescanSkillsMidLoop(text string, turn int) (string, []string
 	for _, name := range names {
 		delete(a.skillSkipNoted, name)
 	}
-	a.skillCharsInjected += len(block)
+	a.chargeSkillBlock(names, len(block))
 	a.logger.Info("agent mode: mid-loop skill activation",
 		zap.Strings("skills", names),
 		zap.Int("run_skill_chars", a.skillCharsInjected),
@@ -290,6 +335,8 @@ func (a *AgentMode) releaseCollapsedSkills(names []string, turn int) {
 		delete(a.skillSkipNoted, name)
 		a.skillCollapseTurn[name] = turn
 	}
+	// The bodies are out of the window: their budget is free again.
+	a.refundSkillBlocks(names)
 }
 
 // InjectedSkillNames returns a sorted snapshot of every skill name the
