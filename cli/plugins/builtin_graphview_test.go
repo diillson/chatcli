@@ -326,7 +326,7 @@ func TestGraphViewPhysicsSettles(t *testing.T) {
 		t.Skip("node not installed")
 	}
 	start := strings.Index(graphViewTemplate, "// ---- physics")
-	end := strings.Index(graphViewTemplate, "// ---- visibility")
+	end := strings.Index(graphViewTemplate, "// ---- sprites")
 	if start < 0 || end < start {
 		t.Fatal("physics section markers not found in the template")
 	}
@@ -335,6 +335,7 @@ func TestGraphViewPhysicsSettles(t *testing.T) {
 const kindOn = {fact: true, project: true};
 function visible(n) { return kindOn[n.kind]; }
 let dragNode = null;
+let springK = 0.02;
 ` + physics + `
 function run(n, hubs) {
   nodes.length = 0; edges.length = 0; alpha = 1;
@@ -373,6 +374,133 @@ console.log(JSON.stringify({star: run(901, 1), hubs: run(3000, 5)}));
 	for name, v := range map[string]float64{"star": got.Star, "hubs": got.Hubs} {
 		if math.IsInf(v, 0) || math.IsNaN(v) || v > 1e7 {
 			t.Fatalf("%s layout diverged: max |coord| = %g", name, v)
+		}
+	}
+}
+
+// Every placed layout must give each node its own finite spot: the page's own
+// layout code (extracted from the template) runs under Node for a tiny graph,
+// a graph with one type and a graph of thousands, and with a type fanned out.
+// Skipped where Node is not installed.
+func TestGraphViewLayoutsPlaceEveryNode(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not installed")
+	}
+	start := strings.Index(graphViewTemplate, "// ---- layouts")
+	end := strings.Index(graphViewTemplate, "// ---- physics")
+	if start < 0 || end < start {
+		t.Fatal("layout section markers not found in the template")
+	}
+	harness := `
+const TAU = Math.PI * 2, GOLDEN = 2.399963229728653, REDUCED = true;
+const LAYOUTS = ["rings", "force", "circle", "hex"];
+let layout = "rings", sizeK = 1, focusKind = null, extent = 0, transition = 0, alpha = 1;
+let nodes = [], kinds = [];
+` + graphViewTemplate[start:end] + `
+function build(counts) {
+  nodes = []; kinds = [];
+  counts.forEach((c, i) => {
+    const k = {name: "k" + i, nodes: [], on: true, hub: {x: 0, y: 0, tx: 0, ty: 0, r: 22}, spin: 0, idx: i};
+    for (let j = 0; j < c; j++) { const n = {k, base: 4, r: 4, x: 0, y: 0, tx: NaN, ty: NaN}; k.nodes.push(n); nodes.push(n); }
+    kinds.push(k);
+  });
+}
+// closest returns the smallest distance between two targets. Nodes are
+// bucketed in a grid wider than the spacing, so every near pair is compared;
+// a layout with no pair that near reports the cell size.
+function closest() {
+  const cell = 24, seen = new Map();
+  let min = cell;
+  for (const n of nodes) {
+    if (!isFinite(n.tx) || !isFinite(n.ty)) return -1;
+    const cx = Math.floor(n.tx / cell), cy = Math.floor(n.ty / cell);
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+      for (const m of seen.get((cx + dx) + ":" + (cy + dy)) || []) min = Math.min(min, Math.hypot(n.tx - m.tx, n.ty - m.ty));
+    }
+    const key = cx + ":" + cy;
+    if (!seen.has(key)) seen.set(key, []);
+    seen.get(key).push(n);
+  }
+  return min;
+}
+const out = {};
+const cases = {one: [1], tiny: [1, 2, 3], single: [400], big: [1, 40, 300, 900, 2600, 1200]};
+for (const name in cases) {
+  for (const l of ["rings", "circle", "hex"]) {
+    build(cases[name]); layout = l; focusKind = null;
+    relayout();
+    out[name + "/" + l] = [closest(), extent];
+    focusKind = kinds[kinds.length - 1];
+    applyTargets();
+    out[name + "/" + l + "/fan"] = [closest(), extent];
+  }
+}
+console.log(JSON.stringify(out));
+`
+	f := filepath.Join(t.TempDir(), "layouts.js")
+	if err := os.WriteFile(f, []byte(harness), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	outB, err := exec.Command(node, f).CombinedOutput() // #nosec G204 -- node from PATH running a test harness
+	if err != nil {
+		t.Fatalf("node: %v\n%s", err, outB)
+	}
+	var got map[string][2]float64
+	if err := json.Unmarshal(outB, &got); err != nil {
+		t.Fatalf("output %q: %v", outB, err)
+	}
+	if len(got) != 24 {
+		t.Fatalf("expected 24 layout runs, got %d", len(got))
+	}
+	for name, v := range got {
+		// 4 is well under the 15-unit spacing and well over a rounding slip:
+		// two nodes closer than that are drawn on top of each other.
+		if v[0] < 4 {
+			t.Errorf("%s: nodes overlap or have no position (closest pair %g)", name, v[0])
+		}
+		if v[1] <= 0 || math.IsInf(v[1], 0) || math.IsNaN(v[1]) || v[1] > 1e6 {
+			t.Errorf("%s: layout radius %g", name, v[1])
+		}
+	}
+}
+
+func TestGraphViewLayoutArgAndLabels(t *testing.T) {
+	for in, want := range map[string]string{"": "rings", "hex": "hex", " Force ": "force", "circle": "circle", "spiral": "rings"} {
+		raw, _ := json.Marshal(map[string]any{"layout": in, "nodes": []map[string]any{{"id": "a"}}})
+		cfg, err := parseGraphViewArgs([]string{string(raw)})
+		if err != nil {
+			t.Fatalf("layout %q: %v", in, err)
+		}
+		if cfg.Layout != want {
+			t.Errorf("layout %q parsed as %q, want %q", in, cfg.Layout, want)
+		}
+	}
+	// The flattened flag form the agent loop produces.
+	cfg, err := parseGraphViewArgs([]string{"--source", "knowledge", "--layout", "hex"})
+	if err != nil || cfg.Layout != "hex" {
+		t.Fatalf("argv layout: %q, %v", cfg.Layout, err)
+	}
+
+	out := filepath.Join(t.TempDir(), "g.html")
+	args := []string{`{"layout":"circle","output":"` + filepath.ToSlash(out) + `","open":false,"nodes":[{"id":"a","label":"A","kind":"topic"}]}`}
+	if _, err := (&BuiltinGraphViewPlugin{}).Execute(context.Background(), args); err != nil {
+		t.Fatalf("execute: %v", err)
+	}
+	page, err := os.ReadFile(out) // #nosec G304 -- test output in a temp dir
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(page), `"layout":"circle"`) {
+		t.Error("the page does not carry the layout asked for")
+	}
+	if !strings.Contains(string(page), `"ui":{"strings":{`) {
+		t.Error("the page does not carry its labels")
+	}
+	// Every label key the Go side sends is one the page reads.
+	for _, k := range graphViewUIKeys {
+		if !strings.Contains(graphViewTemplate, k+":") {
+			t.Errorf("label key %q is not a key of the page's TEXT table", k)
 		}
 	}
 }
