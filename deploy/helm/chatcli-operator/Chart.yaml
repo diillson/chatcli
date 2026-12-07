@@ -182,6 +182,23 @@ annotations:
         safetyChecks:
           minHealthyPods: 1
           abortOnIssueDetected: true
+  artifacthub.io/screenshots: |
+    - title: "AIOps console: overview"
+      url: https://chatcli.edilsonfreitas.com/images/aiops/console-poster.png
+    - title: "Incidents, with the AI analysis of one"
+      url: https://chatcli.edilsonfreitas.com/images/aiops/aiops-incidents.png
+    - title: "SLOs and error budgets"
+      url: https://chatcli.edilsonfreitas.com/images/aiops/aiops-slos.png
+    - title: "Approvals"
+      url: https://chatcli.edilsonfreitas.com/images/aiops/aiops-approvals.png
+    - title: "Remediation plans"
+      url: https://chatcli.edilsonfreitas.com/images/aiops/aiops-remediations.png
+    - title: "Post-mortems"
+      url: https://chatcli.edilsonfreitas.com/images/aiops/aiops-postmortems.png
+    - title: "Clusters and federation"
+      url: https://chatcli.edilsonfreitas.com/images/aiops/aiops-clusters.png
+    - title: "Audit log"
+      url: https://chatcli.edilsonfreitas.com/images/aiops/aiops-audit.png
   artifacthub.io/links: |
     - name: Documentation
       url: https://chatcli.edilsonfreitas.com
