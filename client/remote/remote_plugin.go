@@ -185,6 +185,9 @@ type RemoteSkillInfo struct {
 	AllowedTools []string
 	Subskills    map[string]string
 	Scripts      map[string]string
+	// Resources holds the package's references, examples, templates and
+	// assets: relative path -> text content.
+	Resources map[string]string
 }
 
 // ListRemoteSkills lists all skills available on the server.
@@ -204,6 +207,7 @@ func (c *Client) ListRemoteSkills(ctx context.Context) ([]RemoteSkillInfo, error
 			AllowedTools: s.AllowedTools,
 			Subskills:    s.Subskills,
 			Scripts:      s.Scripts,
+			Resources:    s.Resources,
 		})
 	}
 	return result, nil
@@ -235,6 +239,7 @@ func (c *Client) GetSkillContent(ctx context.Context, name string) (*RemoteSkill
 		AllowedTools: s.AllowedTools,
 		Subskills:    s.Subskills,
 		Scripts:      s.Scripts,
+		Resources:    s.Resources,
 	}, nil
 }
 

@@ -6,10 +6,12 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"os"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/diillson/chatcli/i18n"
 	"github.com/diillson/chatcli/pkg/persona"
@@ -106,29 +108,7 @@ func (h *Handler) ListRemoteSkills(ctx context.Context, req *pb.ListRemoteSkills
 
 	result := make([]*pb.SkillInfo, 0, len(skills))
 	for _, s := range skills {
-		info := &pb.SkillInfo{
-			Name:         s.Name,
-			Description:  s.Description,
-			Content:      s.Content,
-			AllowedTools: []string(s.Tools),
-		}
-
-		// Load subskills content
-		if len(s.Subskills) > 0 {
-			info.Subskills = make(map[string]string, len(s.Subskills))
-			for name, path := range s.Subskills {
-				if content, err := os.ReadFile(path); err == nil { //#nosec G304 -- path supplied by user/agent through validated tool surface (boundary check upstream)
-					info.Subskills[name] = string(content)
-				}
-			}
-		}
-
-		// Map scripts (paths only — scripts execute server-side)
-		if len(s.Scripts) > 0 {
-			info.Scripts = s.Scripts
-		}
-
-		result = append(result, info)
+		result = append(result, skillInfoFor(s))
 	}
 
 	return &pb.ListRemoteSkillsResponse{Skills: result}, nil
@@ -167,26 +147,45 @@ func (h *Handler) GetSkillContent(ctx context.Context, req *pb.GetSkillContentRe
 		return nil, status.Errorf(codes.NotFound, "%s", i18n.T("server.remote.skill_not_found", err))
 	}
 
-	info := &pb.SkillInfo{
-		Name:         skill.Name,
-		Description:  skill.Description,
-		Content:      skill.Content,
-		AllowedTools: []string(skill.Tools),
-	}
+	return &pb.GetSkillContentResponse{Skill: skillInfoFor(skill)}, nil
+}
 
-	if len(skill.Subskills) > 0 {
-		info.Subskills = make(map[string]string, len(skill.Subskills))
-		for name, path := range skill.Subskills {
+// remoteSkillFileCap bounds one bundled file sent to a client. A skill
+// package carries text a model reads; anything larger is not shipped.
+const remoteSkillFileCap = 256 * 1024
+
+// skillInfoFor is the wire form of a skill package: its body, the content
+// of its documents and of its references, examples, templates and assets,
+// and the server-side paths of its scripts (scripts run on the server).
+func skillInfoFor(s *persona.Skill) *pb.SkillInfo {
+	info := &pb.SkillInfo{
+		Name:         s.Name,
+		Description:  s.Description,
+		Content:      s.Content,
+		AllowedTools: []string(s.Tools),
+	}
+	if len(s.Subskills) > 0 {
+		info.Subskills = make(map[string]string, len(s.Subskills))
+		for name, path := range s.Subskills {
 			if content, err := os.ReadFile(path); err == nil { //#nosec G304 -- path supplied by user/agent through validated tool surface (boundary check upstream)
 				info.Subskills[name] = string(content)
 			}
 		}
 	}
-	if len(skill.Scripts) > 0 {
-		info.Scripts = skill.Scripts
+	if len(s.Scripts) > 0 {
+		info.Scripts = s.Scripts
 	}
-
-	return &pb.GetSkillContentResponse{Skill: info}, nil
+	for rel, path := range s.Resources {
+		content, err := os.ReadFile(path) //#nosec G304 -- path mapped by the persona loader from the skill's own directory
+		if err != nil || len(content) > remoteSkillFileCap || !utf8.Valid(content) || bytes.IndexByte(content, 0) >= 0 {
+			continue
+		}
+		if info.Resources == nil {
+			info.Resources = make(map[string]string, len(s.Resources))
+		}
+		info.Resources[rel] = string(content)
+	}
+	return info
 }
 
 // ExecuteRemotePlugin executes a plugin on the server and returns the output.
