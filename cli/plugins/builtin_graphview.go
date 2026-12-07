@@ -83,6 +83,42 @@ type GraphData struct {
 	Theme string      `json:"theme"`
 	Nodes []GraphNode `json:"nodes"`
 	Edges []GraphEdge `json:"edges"`
+	// Layout is the layout the page opens in: rings, force, circle or hex.
+	Layout string `json:"layout,omitempty"`
+	// UI carries the page's translated labels.
+	UI *GraphUI `json:"ui,omitempty"`
+}
+
+// GraphUI is what the page needs besides the graph itself.
+type GraphUI struct {
+	// Strings maps the page's label keys to text in the user's language;
+	// the page keeps an English fallback for any key that is missing.
+	Strings map[string]string `json:"strings"`
+}
+
+// graphViewLayouts are the layouts the page knows; the first is the default.
+var graphViewLayouts = []string{"rings", "force", "circle", "hex"}
+
+// graphViewUIKeys are the page's label keys, each translated under
+// graphview.ui.<key>.
+var graphViewUIKeys = []string{
+	"graph", "search", "matches", "noMatches", "layout", "rings", "force", "circle", "hex",
+	"spin", "springs", "size", "labels", "links", "reheat", "theme", "fit", "menu", "types",
+	"nodes", "edges", "connections", "more", "empty", "hint", "typeHint", "edge", "weight",
+	"hide", "show",
+}
+
+// graphViewUI builds the page's labels in the active language. A key with
+// no translation is left out, so the page falls back to its own English.
+func graphViewUI() *GraphUI {
+	out := make(map[string]string, len(graphViewUIKeys))
+	for _, k := range graphViewUIKeys {
+		id := "graphview.ui." + k
+		if text := i18n.T(id); text != "" && text != id {
+			out[k] = text
+		}
+	}
+	return &GraphUI{Strings: out}
 }
 
 // GraphSourceProvider lets @graphview pull node/edge data from live CLI state
@@ -126,7 +162,7 @@ func (*BuiltinGraphViewPlugin) Name() string { return "@graphview" }
 
 // Description surfaces the tool in the catalog.
 func (*BuiltinGraphViewPlugin) Description() string {
-	return i18n.T("plugins.graphview.description")
+	return i18n.T("graphview.tool.description")
 }
 
 // IsReadOnly reports true: it visualizes data into a fresh HTML file and opens a
@@ -159,14 +195,15 @@ Flags (flat JSON or {"cmd":"render","args":{...}} envelope):
   theme    dark (default) | light
   output   path to write the .html (default: a temp file)
   open     true (default) | false — open the result in the browser
+  layout   rings (default) | force | circle | hex — the layout it opens in
 
-Renders an interactive force-directed graph (drag/zoom/pan/search/filter) to a
-self-contained HTML file and opens it. To graph the conversation, pass the
+Renders an interactive graph (four layouts, zoom/pan/search, a fan-out per node
+type, a detail panel) to a self-contained HTML file and opens it. To graph the conversation, pass the
 entities and relations you extracted as nodes/edges with source=json.`
 }
 
 // Version is semver.
-func (*BuiltinGraphViewPlugin) Version() string { return "1.2.1" }
+func (*BuiltinGraphViewPlugin) Version() string { return "1.3.0" }
 
 // Path is empty for builtin plugins.
 func (*BuiltinGraphViewPlugin) Path() string { return "" }
@@ -175,7 +212,7 @@ func (*BuiltinGraphViewPlugin) Path() string { return "" }
 func (*BuiltinGraphViewPlugin) Schema() string {
 	schema := map[string]interface{}{
 		"argsFormat": "flat JSON preferred",
-		"description": "Render an interactive, draggable force-directed graph (Obsidian-style) to a self-contained HTML file and open it in the browser. " +
+		"description": "Render an interactive graph to a self-contained HTML file and open it in the browser: nodes grouped by kind in concentric rings, a honeycomb, a circle or a force-directed layout, with a fan-out per kind, search and a detail panel. " +
 			"Use it to visualize how concepts, entities, files or topics relate — especially to map out the current conversation/session.",
 		"flags": []map[string]interface{}{
 			{"name": "source", "type": "string", "description": "json (default): you provide nodes/edges. knowledge: the in-core knowledge graph. conversation: a structural graph of this session."},
@@ -186,6 +223,7 @@ func (*BuiltinGraphViewPlugin) Schema() string {
 			{"name": "theme", "type": "string", "description": "dark (default) or light."},
 			{"name": "output", "type": "string", "description": "Path to write the .html file (default: a temp file)."},
 			{"name": "open", "type": "boolean", "description": "Open the result in the default browser (default true)."},
+			{"name": "layout", "type": "string", "description": "Layout the page opens in: rings (default; one ring per kind), force (force-directed), circle (one arc per kind) or hex (one honeycomb per kind). The user can switch in the page."},
 		},
 		"examples": []string{
 			`{"title":"What we discussed","nodes":[{"id":"oauth","label":"OAuth login","kind":"topic"},{"id":"token","label":"Token exchange","kind":"topic"},{"id":"cli","label":"ChatCLI","kind":"project"}],"edges":[{"source":"cli","target":"oauth"},{"source":"oauth","target":"token","weight":2}]}`,
@@ -234,7 +272,7 @@ func (p *BuiltinGraphViewPlugin) ExecuteWithStream(_ context.Context, args []str
 
 	msg := i18n.T("plugins.graphview.rendered", path, len(data.Nodes), len(data.Edges))
 	if opened {
-		msg += "\n" + i18n.T("plugins.graphview.opened")
+		msg += "\n" + i18n.T("graphview.result.opened")
 	} else {
 		msg += "\n" + i18n.T("plugins.graphview.open_hint", path)
 	}
@@ -246,6 +284,7 @@ type graphViewArgs struct {
 	Source string
 	Title  string
 	Theme  string
+	Layout string
 	Output string
 	File   string
 	Open   *bool
@@ -381,6 +420,9 @@ func parseGraphViewArgs(args []string) (graphViewArgs, error) {
 		if t := stringFromFlagArgs(args, []string{"theme"}); t != "" {
 			out.Theme = t
 		}
+		if l := stringFromFlagArgs(args, []string{"layout"}); l != "" {
+			out.Layout = l
+		}
 		if o := stringFromFlagArgs(args, []string{"output", "out"}); o != "" {
 			out.Output = o
 		}
@@ -408,6 +450,7 @@ func parseGraphViewArgs(args []string) (graphViewArgs, error) {
 	if t := jsonString(raw, "theme"); t != "" {
 		out.Theme = t
 	}
+	out.Layout = jsonString(raw, "layout")
 	out.Output = jsonString(raw, "output", "out")
 	out.File = jsonString(raw, "file")
 	if v, ok := raw["open"]; ok {
@@ -477,6 +520,15 @@ func finalizeGraphViewArgs(out graphViewArgs) (graphViewArgs, error) {
 	if out.Theme != "light" {
 		out.Theme = "dark"
 	}
+	// An unknown layout opens the default one: the picture still renders,
+	// and the user switches in the page.
+	layout := strings.ToLower(strings.TrimSpace(out.Layout))
+	out.Layout = graphViewLayouts[0]
+	for _, known := range graphViewLayouts {
+		if layout == known {
+			out.Layout = known
+		}
+	}
 	return out, nil
 }
 
@@ -525,6 +577,8 @@ func applyGraphMeta(data *GraphData, cfg graphViewArgs) {
 		data.Title = i18n.T("plugins.graphview.default_title")
 	}
 	data.Theme = cfg.Theme
+	data.Layout = cfg.Layout
+	data.UI = graphViewUI()
 }
 
 func readGraphDataFile(path string) (GraphData, error) {

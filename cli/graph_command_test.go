@@ -91,3 +91,40 @@ func TestRenderGraphProducesPNG(t *testing.T) {
 		t.Fatalf("expected a non-empty PNG at %s: %v", out, err)
 	}
 }
+
+func TestGraphViewCommandLayout(t *testing.T) {
+	for in, want := range map[string]struct {
+		layout string
+		ok     bool
+	}{
+		"":              {"", false},
+		"full":          {"", false},
+		"chatcli":       {"", false},
+		"view":          {"", true},
+		"VIEW Hex":      {"hex", true},
+		"web circle":    {"circle", true},
+		"live":          {"", true},
+		"viewer":        {"", false},
+		"view  rings x": {"rings", true},
+	} {
+		layout, ok := graphViewCommandLayout(in)
+		if layout != want.layout || ok != want.ok {
+			t.Errorf("%q: got (%q, %v), want (%q, %v)", in, layout, ok, want.layout, want.ok)
+		}
+	}
+}
+
+// "/graph view" renders the page without a model turn; on an empty graph it
+// says so instead of opening an empty page.
+func TestHandleGraphCommandViewEmptyGraph(t *testing.T) {
+	t.Setenv("CHATCLI_GRAPHVIEW_OPEN", "false")
+	out := captureStdout(t, func() {
+		newTestCLI().handleGraphCommand(context.Background(), "/graph view hex")
+	})
+	if strings.TrimSpace(out) == "" {
+		t.Fatal("the command printed nothing")
+	}
+	if strings.Contains(out, ".html") {
+		t.Fatalf("an empty graph must not render a page: %q", out)
+	}
+}
