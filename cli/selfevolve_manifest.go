@@ -34,6 +34,10 @@ const selfEvolveManifestFile = ".selfevolve-manifest.json"
 type selfEvolveManifest struct {
 	path   string
 	Skills map[string]string `json:"skills"`
+	// Files maps "<skill>/<relative path>" to the hash of the bundled file
+	// the engine last wrote there. Absent in ledgers written before skills
+	// could bundle files; those simply own none.
+	Files map[string]string `json:"files,omitempty"`
 }
 
 // loadSelfEvolveManifest reads the ledger from the skills directory, returning
@@ -73,6 +77,38 @@ func (m *selfEvolveManifest) record(name string) {
 		m.Skills = map[string]string{}
 	}
 	m.Skills[name] = hashContent(content)
+}
+
+// recordFiles stamps the bundled files the engine just wrote for name.
+func (m *selfEvolveManifest) recordFiles(name string, files []plugins.AutoSkillFile) {
+	if len(files) == 0 {
+		return
+	}
+	if m.Files == nil {
+		m.Files = map[string]string{}
+	}
+	for _, f := range files {
+		m.Files[name+"/"+f.Path] = hashContent(f.Content)
+	}
+}
+
+// writableFiles keeps the files the engine may write into an existing
+// skill: paths that hold nothing yet, and files the engine wrote and the
+// user has not changed since. It also returns the ones that are new to the
+// package (path -> content), which a restore of the user's original undoes.
+func (m *selfEvolveManifest) writableFiles(name string, files []plugins.AutoSkillFile) (writable []plugins.AutoSkillFile, added map[string]string) {
+	added = map[string]string{}
+	for _, f := range files {
+		current, exists := plugins.ReadSkillFile(name, f.Path)
+		switch {
+		case !exists:
+			added[f.Path] = f.Content
+			writable = append(writable, f)
+		case m.Files[name+"/"+f.Path] == hashContent(current):
+			writable = append(writable, f)
+		}
+	}
+	return writable, added
 }
 
 // save persists the ledger. Best-effort: a write failure only costs edit-safety

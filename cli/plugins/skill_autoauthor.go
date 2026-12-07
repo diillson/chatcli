@@ -17,10 +17,12 @@
 package plugins
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 
 	"github.com/diillson/chatcli/pkg/persona"
+	"github.com/diillson/chatcli/utils"
 )
 
 // AutoSkillInput is the cross-package payload for programmatic skill authoring.
@@ -32,6 +34,17 @@ type AutoSkillInput struct {
 	Content      string
 	Triggers     []string
 	AllowedTools []string
+	// Files are bundled files to write into the package (scripts,
+	// templates, examples, references). Paths are validated like the
+	// tool's own; one invalid file fails the save before anything is
+	// written, so callers filter with ValidSkillFile first.
+	Files []AutoSkillFile
+}
+
+// AutoSkillFile is one bundled file of an AutoSkillInput.
+type AutoSkillFile struct {
+	Path    string
+	Content string
 }
 
 // SkillsDir returns the global skills directory the loader scans
@@ -50,12 +63,17 @@ func SaveSkill(in AutoSkillInput, update bool) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	files := make(skillFileList, 0, len(in.Files))
+	for _, f := range in.Files {
+		files = append(files, skillFile(f))
+	}
 	return writeSkill(dir, update, skillInput{
 		Name:         in.Name,
 		Description:  in.Description,
 		Content:      in.Content,
 		Triggers:     in.Triggers,
 		AllowedTools: in.AllowedTools,
+		Files:        files,
 	})
 }
 
@@ -157,7 +175,67 @@ func RestoreSkill(name string) (bool, error) {
 	if err := os.WriteFile(skillMD, data, 0o600); err != nil { // #nosec G304 G703 -- name validated against slug regex in skillPaths
 		return false, err
 	}
+	removeFilesAddedSinceBackup(filepath.Dir(skillMD))
 	return true, os.Remove(backup)
+}
+
+// skillBackupFilesName is the ledger kept beside SKILL.md.bak: the bundled
+// files added to the package after the backup was taken, each with the
+// hash of what was written. Restoring the backup takes those files away
+// too, so the restored SKILL.md is not left beside scripts and templates
+// it never mentioned.
+const skillBackupFilesName = "SKILL.md.bak.files"
+
+// NoteFilesAddedSinceBackup records bundled files (relative path ->
+// content) written into a skill that has a backup. A file that already
+// existed when the backup was taken must not be passed here: it belongs to
+// the original and a restore leaves it alone. No-op without a backup.
+func NoteFilesAddedSinceBackup(name string, added map[string]string) {
+	if len(added) == 0 || !HasBackup(name) {
+		return
+	}
+	skillMD, _, err := skillPaths(name)
+	if err != nil {
+		return
+	}
+	ledgerPath := filepath.Join(filepath.Dir(skillMD), skillBackupFilesName)
+	ledger := readBackupFilesLedger(ledgerPath)
+	for rel, content := range added {
+		ledger[rel] = hashSkillFile(content)
+	}
+	data, err := json.MarshalIndent(ledger, "", "  ")
+	if err != nil {
+		return
+	}
+	_ = utils.AtomicWriteFile(ledgerPath, data, 0o600)
+}
+
+func readBackupFilesLedger(ledgerPath string) map[string]string {
+	ledger := map[string]string{}
+	data, err := os.ReadFile(ledgerPath) // #nosec G304 -- fixed file name inside a slug-validated skill directory
+	if err != nil {
+		return ledger
+	}
+	if json.Unmarshal(data, &ledger) != nil || ledger == nil {
+		return map[string]string{}
+	}
+	return ledger
+}
+
+// removeFilesAddedSinceBackup deletes the files the ledger lists, each only
+// while it still holds exactly what was written: a file the user has since
+// edited is theirs and stays.
+func removeFilesAddedSinceBackup(skillDir string) {
+	ledgerPath := filepath.Join(skillDir, skillBackupFilesName)
+	ledger := readBackupFilesLedger(ledgerPath)
+	for rel, wantHash := range ledger {
+		cleanRel, content, err := readBundledFile(skillDir, rel)
+		if err != nil || hashSkillFile(content) != wantHash {
+			continue
+		}
+		_, _, _ = removeSkillFiles(skillDir, []string{cleanRel})
+	}
+	_ = os.Remove(ledgerPath)
 }
 
 // SetSkillsDirOverride redirects the skills directory. Exported for the

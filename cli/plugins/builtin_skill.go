@@ -82,7 +82,7 @@ func (*BuiltinSkillPlugin) Name() string { return "@skill" }
 
 // Description surfaces the tool.
 func (*BuiltinSkillPlugin) Description() string {
-	return "Author and evolve your own skills. When you learn a reusable procedure, a project convention, or a workflow the user repeats, save it as a skill so it auto-activates in future sessions. Use create/update/list/show/remove; pin keeps a skill active for the whole session; search/info look a skill up in the registries (read-only)."
+	return "Author and evolve your own skills. When you learn a reusable procedure, a project convention, or a workflow the user repeats, save it as a skill so it auto-activates in future sessions. A skill is a package: besides its instructions it can bundle scripts to run, templates to fill in, worked examples and reference documents (files). Use create/update/list/show/remove; pin keeps a skill active for the whole session; search/info look a skill up in the registries (read-only)."
 }
 
 // Usage explains the canonical invocation.
@@ -90,15 +90,34 @@ func (*BuiltinSkillPlugin) Usage() string {
 	return `<tool_call name="@skill" args='{"cmd":"create","args":{"name":"deploy-this-project","description":"How to deploy this project. Triggers on deploy requests.","triggers":["deploy","ship it"],"content":"# Deploy\n\nRun make release then ..."}}' />
 
 Subcommands (cmd + args):
-  create {name, description, content, triggers?, allowed_tools?}
+  create {name, description, content, triggers?, allowed_tools?, files?}
        name           kebab-case slug (a-z, 0-9, dash)
        description    one line; this is what decides relevance — make it good
        content        the skill body (markdown)
        triggers       optional keywords that auto-activate the skill
        allowed_tools  optional tool/capability list
-  update {name, ...}   same fields; the skill must already exist
+       files          optional bundled files: [{"path":"scripts/check.sh","content":"..."}]
+  update {name, ..., files?, remove_files?}
+                       same fields; the skill must already exist. Fields left out keep
+                       their stored value; files are added or replaced one by one, and
+                       remove_files deletes bundled files by path
   list                 list saved skills
-  show {name}          print a skill's content
+  show {name, file?}   print a skill's content and the files it bundles; with file, print that file
+
+Bundled files (the "files" argument) — a skill is a package, not one markdown file:
+  scripts/<file>       a command sequence worth running instead of retyping (text; give it a
+                       shebang or a known extension: .sh .py .js .ts .rb .go .php .ps1)
+  templates/<file>     a file to copy and fill in (a config, a PR body, a report skeleton)
+  examples/<file>      a worked example of the input and the expected result
+  references/<file>    long detail the body should point at instead of inlining
+  assets/<file>        any other text the procedure needs
+  <name>.md            a knowledge document next to SKILL.md
+Write one when it saves a future run real work: a script when the same commands would be
+retyped, a template when the output has a fixed shape, an example when the steps are easier
+to follow than to describe, a reference when detail would bloat the body. Keep the body
+short and make it say WHEN to read or run each file, by its relative path — a file the
+body never mentions is never used. Paths are relative, inside the skill; text only,
+up to 256 KB each.
   remove {name}        delete a skill
   restore {name}       bring back the previous version of a skill (after an update or self-evolve went wrong)
   stats                show activation analytics (which skills earn their keep)
@@ -116,7 +135,7 @@ design: third-party skills enter the prompt only when the user runs
 }
 
 // Version is semver.
-func (*BuiltinSkillPlugin) Version() string { return "1.2.0" }
+func (*BuiltinSkillPlugin) Version() string { return "1.3.0" }
 
 // Path is empty for builtin plugins.
 func (*BuiltinSkillPlugin) Path() string { return "" }
@@ -138,12 +157,36 @@ func (*BuiltinSkillPlugin) Schema() string {
 					field("content", "string", true, "Skill body (markdown)."),
 					field("triggers", "array", false, "Keywords that auto-activate it."),
 					field("allowed_tools", "array", false, "Tools the skill may use."),
+					field("files", "array", false, "Bundled files, each {path, content}: scripts/<file> to run, templates/<file> to fill in, examples/<file>, references/<file>, assets/<file>, or <name>.md. Relative paths, text only. The body must say when to use each."),
 				},
-				"examples": []string{`{"cmd":"create","args":{"name":"deploy-x","description":"How to deploy project X","content":"# Deploy\n...","triggers":["deploy x"]}}`},
+				"examples": []string{
+					`{"cmd":"create","args":{"name":"deploy-x","description":"How to deploy project X","content":"# Deploy\n...","triggers":["deploy x"]}}`,
+					`{"cmd":"create","args":{"name":"release-notes","description":"Write release notes from merged PRs","triggers":["release notes"],"content":"# Release notes\n\n1. Run scripts/merged-prs.sh <from-tag> to list the merged PRs.\n2. Fill templates/notes.md with them.","files":[{"path":"scripts/merged-prs.sh","content":"#!/usr/bin/env bash\nset -euo pipefail\ngit log --merges --oneline \"$1\"..HEAD\n"},{"path":"templates/notes.md","content":"## Highlights\n\n- \n\n## Fixes\n\n- \n"}]}}`,
+				},
 			},
-			{"name": "update", "description": "Update an existing skill (same fields as create).", "examples": []string{`{"cmd":"update","args":{"name":"deploy-x","content":"# Deploy (v2)\n..."}}`}},
+			{
+				"name":        "update",
+				"description": "Update an existing skill (same fields as create). Fields left out keep their stored value; files are added or replaced one by one.",
+				"flags": []map[string]interface{}{
+					field("name", "string", true, "Skill to update."),
+					field("files", "array", false, "Bundled files to add or replace, each {path, content}."),
+					field("remove_files", "array", false, "Bundled files to delete, by relative path."),
+				},
+				"examples": []string{
+					`{"cmd":"update","args":{"name":"deploy-x","content":"# Deploy (v2)\n..."}}`,
+					`{"cmd":"update","args":{"name":"deploy-x","files":[{"path":"examples/rollback.md","content":"# Rollback, step by step\n..."}],"remove_files":["scripts/old.sh"]}}`,
+				},
+			},
 			{"name": "list", "description": "List saved skills.", "examples": []string{`{"cmd":"list"}`}},
-			{"name": "show", "description": "Print a skill's content.", "examples": []string{`{"cmd":"show","args":{"name":"deploy-x"}}`}},
+			{
+				"name":        "show",
+				"description": "Print a skill's content and the files it bundles; with file, print that bundled file.",
+				"flags": []map[string]interface{}{
+					field("name", "string", true, "Skill to show."),
+					field("file", "string", false, "A bundled file to print instead (relative path)."),
+				},
+				"examples": []string{`{"cmd":"show","args":{"name":"deploy-x"}}`, `{"cmd":"show","args":{"name":"deploy-x","file":"scripts/check.sh"}}`},
+			},
 			{"name": "remove", "description": "Delete a skill.", "examples": []string{`{"cmd":"remove","args":{"name":"deploy-x"}}`}},
 			{"name": "restore", "description": "Bring back the previous version of a skill (undo an update or self-evolve).", "examples": []string{`{"cmd":"restore","args":{"name":"deploy-x"}}`}},
 			{"name": "stats", "description": "Show skill activation analytics.", "examples": []string{`{"cmd":"stats"}`}},
@@ -209,12 +252,24 @@ type skillInput struct {
 	Content      string   `json:"content"`
 	Triggers     []string `json:"triggers"`
 	AllowedTools []string `json:"allowed_tools"`
+
+	// Files are written into the skill package beside SKILL.md (scripts,
+	// templates, examples, references); RemoveFiles deletes bundled files
+	// on update. See skill_files.go for the layout.
+	Files       skillFileList `json:"files"`
+	RemoveFiles skillPathList `json:"remove_files"`
+	File        string        `json:"file"` // show: one bundled file instead of SKILL.md
+
 	// pack operations
 	Names     []string `json:"names"`     // export: which skills (empty = all)
 	Out       string   `json:"out"`       // export: output pack path
 	Path      string   `json:"path"`      // import: pack path to read
 	Overwrite bool     `json:"overwrite"` // import: overwrite existing skills
 }
+
+// skillPackVersion is the pack format written by export. Version 2 added
+// each skill's bundled files; a version 1 pack is still read as it was.
+const skillPackVersion = 2
 
 // skillPack is the export/import bundle: each entry carries the raw SKILL.md so
 // the round-trip is lossless (no frontmatter re-parsing).
@@ -226,6 +281,9 @@ type skillPack struct {
 type skillPackItem struct {
 	Name    string `json:"name"`
 	Content string `json:"content"` // raw SKILL.md
+	// Files are the package's bundled files (pack version 2). A version 1
+	// pack has none and imports exactly as it always did.
+	Files []skillFile `json:"files,omitempty"`
 }
 
 // ExecuteWithStream ignores the stream callback.
@@ -248,14 +306,18 @@ func (p *BuiltinSkillPlugin) ExecuteWithStream(ctx context.Context, args []strin
 	switch cmd {
 	case "create", "update":
 		var in skillInput
-		_ = json.Unmarshal([]byte(inner), &in)
+		if err := json.Unmarshal([]byte(inner), &in); err != nil && mentionsSkillFiles(inner) {
+			// A malformed "files" must not degrade into a skill silently
+			// saved without the files its body points at.
+			return "", fmt.Errorf("@skill %s: %w", cmd, err)
+		}
 		return writeSkill(dir, cmd == "update", in)
 	case "list":
 		return listSkills(dir)
 	case "show":
 		var in skillInput
 		_ = json.Unmarshal([]byte(inner), &in)
-		return showSkill(dir, in.Name)
+		return showSkill(dir, in.Name, in.File)
 	case "remove":
 		var in skillInput
 		_ = json.Unmarshal([]byte(inner), &in)
@@ -396,7 +458,8 @@ func exportSkills(dir string, names []string, out string) (string, error) {
 		return "", errors.New("@skill export: no skills to export")
 	}
 
-	pack := skillPack{Version: 1}
+	pack := skillPack{Version: skillPackVersion}
+	var leftOut []string
 	for _, name := range selected {
 		if !skillNameRe.MatchString(strings.TrimSpace(name)) {
 			return "", fmt.Errorf("@skill export: invalid name %q", name)
@@ -405,7 +468,11 @@ func exportSkills(dir string, names []string, out string) (string, error) {
 		if err != nil {
 			return "", fmt.Errorf("@skill export: %q: %w", name, err)
 		}
-		pack.Skills = append(pack.Skills, skillPackItem{Name: name, Content: string(raw)})
+		files, skipped := collectPackFiles(filepath.Join(dir, name))
+		for _, rel := range skipped {
+			leftOut = append(leftOut, name+"/"+rel)
+		}
+		pack.Skills = append(pack.Skills, skillPackItem{Name: name, Content: string(raw), Files: files})
 	}
 
 	data, err := json.MarshalIndent(pack, "", "  ")
@@ -425,7 +492,13 @@ func exportSkills(dir string, names []string, out string) (string, error) {
 		return "", err
 	}
 	abs, _ := filepath.Abs(path)
-	return i18n.T("skill.tool.exported", len(pack.Skills), abs), nil
+	msg := i18n.T("skill.tool.exported", len(pack.Skills), abs)
+	if len(leftOut) > 0 {
+		// A pack carries text files up to the size cap; saying what stayed
+		// behind beats a pack that quietly installs an incomplete skill.
+		msg += "\n" + i18n.T("skill.tool.export_left_out", len(leftOut), strings.Join(leftOut, ", "))
+	}
+	return msg, nil
 }
 
 // importSkills installs skills from a JSON pack. Existing skills are skipped
@@ -459,11 +532,21 @@ func importSkills(dir, path string, overwrite bool) (string, error) {
 			skipped = append(skipped, name+" (exists)")
 			continue
 		}
+		// A pack comes from someone else: its files are held to the same
+		// rules as files the model writes, and one that breaks them is
+		// left out by name rather than failing the whole skill.
+		files, rejected := packFilesForImport(item.Files)
+		for _, rel := range rejected {
+			skipped = append(skipped, name+"/"+rel+" (invalid file)")
+		}
 		if err := os.MkdirAll(filepath.Join(dir, name), 0o700); err != nil {
 			return "", err
 		}
 		if err := os.WriteFile(file, []byte(item.Content), 0o600); err != nil {
 			return "", err
+		}
+		if err := writeSkillFiles(filepath.Join(dir, name), files); err != nil {
+			return "", fmt.Errorf("@skill import: %q: %w", name, err)
 		}
 		installed = append(installed, name)
 	}
@@ -475,6 +558,64 @@ func importSkills(dir, path string, overwrite bool) (string, error) {
 		msg += fmt.Sprintf("; skipped %d (%s)", len(skipped), strings.Join(skipped, ", "))
 	}
 	return msg, nil
+}
+
+// mentionsSkillFiles reports whether a create/update payload tried to
+// carry bundled files, however badly spelled.
+func mentionsSkillFiles(payload string) bool {
+	return strings.Contains(payload, `"files"`) || strings.Contains(payload, `"remove_files"`)
+}
+
+// packFilesForImport keeps the pack files that may be written and returns
+// the paths of the ones that may not.
+func packFilesForImport(files []skillFile) (ok []skillFile, rejected []string) {
+	for i, f := range files {
+		if i >= maxSkillFilesPerCall {
+			rejected = append(rejected, f.Path)
+			continue
+		}
+		rel, err := ValidSkillFile(f.Path, f.Content)
+		if err != nil {
+			rejected = append(rejected, f.Path)
+			continue
+		}
+		ok = append(ok, skillFile{Path: rel, Content: f.Content})
+	}
+	return ok, rejected
+}
+
+// skillFilesReport is the part of a create/update result that covers the
+// package's files: what was written and removed, what the package now
+// holds, and which written files the body never mentions. Empty when the
+// call touched no file. English: it is read by the model that made the
+// call, like the tool's usage text.
+func skillFilesReport(skillDir, body string, written []skillFile, removed, missing []string) string {
+	if len(written) == 0 && len(removed) == 0 && len(missing) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	if len(written) > 0 {
+		paths := make([]string, 0, len(written))
+		for _, f := range written {
+			paths = append(paths, f.Path)
+		}
+		fmt.Fprintf(&b, "\nWrote %d bundled file(s): %s.", len(written), strings.Join(paths, ", "))
+	}
+	if len(removed) > 0 {
+		fmt.Fprintf(&b, "\nRemoved: %s.", strings.Join(removed, ", "))
+	}
+	if len(missing) > 0 {
+		fmt.Fprintf(&b, "\nNot found (nothing removed): %s.", strings.Join(missing, ", "))
+	}
+	if list := packageFileList(skillDir); list != "" {
+		b.WriteString("\nThe package now bundles:\n" + strings.TrimRight(list, "\n"))
+	}
+	if loose := unreferencedSkillFiles(body, written); len(loose) > 0 {
+		fmt.Fprintf(&b, "\nNOTE: the skill body never mentions %s. A bundled file is only used when the "+
+			"instructions say when to read or run it — update the content to reference each one by its relative path.",
+			strings.Join(loose, ", "))
+	}
+	return b.String()
 }
 
 func writeSkill(dir string, mustExist bool, in skillInput) (string, error) {
@@ -513,6 +654,20 @@ func writeSkill(dir string, mustExist bool, in skillInput) (string, error) {
 	if strings.TrimSpace(in.Content) == "" {
 		return "", errors.New(`@skill: "content" is required`)
 	}
+	// The whole batch is checked before anything touches disk: a bad path
+	// in the last file must not leave a SKILL.md pointing at files that
+	// were never written.
+	files, err := cleanSkillFiles(in.Files)
+	if err != nil {
+		return "", fmt.Errorf("@skill: %w", err)
+	}
+	removals, err := cleanSkillPaths(in.RemoveFiles)
+	if err != nil {
+		return "", fmt.Errorf("@skill: %w", err)
+	}
+	if len(removals) > 0 && !mustExist {
+		return "", errors.New(`@skill create: "remove_files" only applies to update`)
+	}
 
 	if err := os.MkdirAll(skillDir, 0o700); err != nil {
 		return "", err
@@ -520,11 +675,18 @@ func writeSkill(dir string, mustExist bool, in skillInput) (string, error) {
 	if err := os.WriteFile(file, []byte(renderSkill(name, in, stored)), 0o600); err != nil {
 		return "", err
 	}
+	if err := writeSkillFiles(skillDir, files); err != nil {
+		return "", fmt.Errorf("@skill: %w", err)
+	}
+	removed, missing, err := removeSkillFiles(skillDir, removals)
+	if err != nil {
+		return "", fmt.Errorf("@skill: %w", err)
+	}
 	key := "skill.tool.created"
 	if mustExist {
 		key = "skill.tool.updated"
 	}
-	return i18n.T(key, name, file), nil
+	return i18n.T(key, name, file) + skillFilesReport(skillDir, in.Content, files, removed, missing), nil
 }
 
 // renderedSkillKeys are the frontmatter keys renderSkill writes from the
@@ -608,18 +770,35 @@ func listSkills(dir string) (string, error) {
 	return "Saved skills:\n  • " + strings.Join(names, "\n  • "), nil
 }
 
-func showSkill(dir, name string) (string, error) {
+// showSkill prints a skill's SKILL.md followed by the list of files its
+// package bundles, or — with file — the content of one of those files.
+func showSkill(dir, name, file string) (string, error) {
 	if !skillNameRe.MatchString(strings.TrimSpace(name)) {
 		return "", fmt.Errorf("@skill show: invalid name %q", name)
 	}
-	data, err := os.ReadFile(filepath.Join(dir, name, "SKILL.md")) // #nosec G304 -- name validated against slug regex
+	skillDir := filepath.Join(dir, name)
+	data, err := os.ReadFile(filepath.Join(skillDir, "SKILL.md")) // #nosec G304 -- name validated against slug regex
 	if err != nil {
 		if os.IsNotExist(err) {
 			return "", fmt.Errorf("@skill show: %q not found", name)
 		}
 		return "", err
 	}
-	return string(data), nil
+	if strings.TrimSpace(file) != "" {
+		_, content, ferr := readBundledFile(skillDir, file)
+		if ferr != nil {
+			if list := packageFileList(skillDir); list != "" {
+				return "", fmt.Errorf("@skill show: %w. %q bundles:\n%s", ferr, name, strings.TrimRight(list, "\n"))
+			}
+			return "", fmt.Errorf("@skill show: %w (%q bundles no files)", ferr, name)
+		}
+		return content, nil
+	}
+	out := string(data)
+	if list := packageFileList(skillDir); list != "" {
+		out = strings.TrimRight(out, "\n") + "\n\n---\nBundled files (show one with {\"name\":\"" + name + "\",\"file\":\"<path>\"}):\n" + list
+	}
+	return out, nil
 }
 
 func removeSkill(dir, name string) (string, error) {
@@ -700,7 +879,7 @@ func parseSkillInvocation(args []string) (string, string, error) {
 	case "search":
 		primary = "query"
 	}
-	inner := argvInner(args[1:], primary, map[string]bool{"triggers": true, "allowed_tools": true, "names": true}, nil)
+	inner := argvInner(args[1:], primary, map[string]bool{"triggers": true, "allowed_tools": true, "names": true, "files": true, "remove_files": true}, nil)
 	return canon, inner, nil
 }
 

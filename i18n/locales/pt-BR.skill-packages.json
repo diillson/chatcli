@@ -1,3 +1,4 @@
 {
+  "skill.tool.export_left_out": "Fora do pacote (%d): %s — um pacote leva arquivos de texto de até 256 KB cada.",
   "skill.show.bundled_header": "Arquivos do pacote (%d)"
 }
