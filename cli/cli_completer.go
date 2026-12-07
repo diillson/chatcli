@@ -135,6 +135,11 @@ func (cli *ChatCLI) getGraphSuggestions(d prompt.Document) []prompt.Suggest {
 	return prompt.FilterHasPrefix([]prompt.Suggest{
 		{Text: "full", Description: i18n.T("complete.graph.full")},
 		{Text: "all", Description: i18n.T("complete.graph.full")},
+		{Text: "view", Description: i18n.T("complete.graph.view")},
+		{Text: "view rings", Description: i18n.T("complete.graph.view_rings")},
+		{Text: "view hex", Description: i18n.T("complete.graph.view_hex")},
+		{Text: "view circle", Description: i18n.T("complete.graph.view_circle")},
+		{Text: "view force", Description: i18n.T("complete.graph.view_force")},
 	}, word, true)
 }
 
