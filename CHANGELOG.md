@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.235.1](https://github.com/diillson/chatcli/compare/v1.235.0...v1.235.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **operator:** show the AI analysis, policy headers and cluster state the console was hiding ([#2052](https://github.com/diillson/chatcli/issues/2052)) ([a151193](https://github.com/diillson/chatcli/commit/a1511935c0c9997c0732b6d691e1e64eca5775dc))
+
 ## [1.235.0](https://github.com/diillson/chatcli/compare/v1.234.0...v1.235.0) (2026-12-07)
 
 
