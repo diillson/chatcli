@@ -42,40 +42,43 @@ var callbackPageTemplate = template.Must(template.New("callback").Parse(`<!docty
 <style>
   :root {
     color-scheme: light dark;
-    --bg: #f6f7f9; --card: #ffffff; --fg: #101418; --muted: #5b6672;
-    --line: #e3e7ec; --accent: #10893e; --shadow: rgba(16, 20, 24, .08);
+    --bg: #eef0f7; --bg2: #fbfbfe; --card: rgba(255, 255, 255, .9); --fg: #23233a; --muted: #6a6b84;
+    --line: #d5d6e4; --accent: #1f9d7a; --brand: #d9541a; --shadow: rgba(30, 30, 60, .16);
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #0e1116; --card: #161b22; --fg: #e6edf3; --muted: #9aa7b4;
-      --line: #263140; --accent: #3fb950; --shadow: rgba(0, 0, 0, .4);
+      --bg: #05050c; --bg2: #0e0b1d; --card: rgba(14, 13, 28, .82); --fg: #e6e3f7; --muted: #8e8aa8;
+      --line: #2a2745; --accent: #5eead4; --brand: #ff8a3d; --shadow: rgba(0, 0, 0, .55);
     }
   }
-  .failure { --accent: #d1242f; }
-  @media (prefers-color-scheme: dark) { .failure { --accent: #f85149; } }
+  .failure { --accent: #c8324b; }
+  @media (prefers-color-scheme: dark) { .failure { --accent: #ff6b81; } }
   * { box-sizing: border-box; }
   body {
     margin: 0; min-height: 100vh; display: flex; align-items: center;
-    justify-content: center; padding: 24px; background: var(--bg); color: var(--fg);
+    justify-content: center; padding: 24px; color: var(--fg);
+    background: radial-gradient(ellipse at 50% 40%, var(--bg2), var(--bg) 72%) fixed;
     font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
           "Helvetica Neue", Arial, sans-serif;
   }
   .card {
     width: 100%; max-width: 460px; background: var(--card); border: 1px solid var(--line);
-    border-radius: 14px; padding: 32px; text-align: center;
-    box-shadow: 0 10px 30px var(--shadow);
+    border-radius: 16px; padding: 34px 32px 26px; text-align: center;
+    box-shadow: 0 14px 40px var(--shadow);
   }
   .badge {
     width: 56px; height: 56px; margin: 0 auto 18px; border-radius: 50%;
     display: flex; align-items: center; justify-content: center;
-    font-size: 27px; line-height: 1; color: #fff; background: var(--accent);
+    font-size: 27px; line-height: 1; color: var(--accent);
+    border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent);
+    box-shadow: 0 0 30px color-mix(in srgb, var(--accent) 45%, transparent);
   }
   h1 { margin: 0 0 10px; font-size: 20px; font-weight: 620; letter-spacing: -.01em; }
   p { margin: 0; color: var(--muted); }
   .detail { margin-top: 10px; font-size: 13.5px; }
   .foot {
     margin-top: 26px; padding-top: 16px; border-top: 1px solid var(--line);
-    color: var(--muted); font-size: 12px; letter-spacing: .04em; text-transform: uppercase;
+    color: var(--brand); font-size: 11px; font-weight: 700; letter-spacing: .22em; text-transform: uppercase;
   }
   code {
     font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
@@ -90,7 +93,7 @@ var callbackPageTemplate = template.Must(template.New("callback").Parse(`<!docty
     <h1>{{.Title}}</h1>
     <p>{{.Message}}</p>
     <p class="detail">{{.Detail}}</p>
-    <div class="foot">ChatCLI</div>
+    <div class="foot">◆ ChatCLI</div>
   </main>
 </body>
 </html>
