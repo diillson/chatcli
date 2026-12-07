@@ -143,8 +143,9 @@ func (b *Builder) BuildSystemPrompt(agentName string) (*ComposedPrompt, error) {
 func (b *Builder) appendSkillResources(parts *[]string, skill *Skill) {
 	hasSubskills := len(skill.Subskills) > 0
 	hasScripts := len(skill.Scripts) > 0
+	hasResources := len(skill.Resources) > 0
 
-	if hasSubskills || hasScripts {
+	if hasSubskills || hasScripts || hasResources {
 		*parts = append(*parts, "")
 		*parts = append(*parts, "--- 🛠️ SKILL RESOURCES (AVAILABLE ON DISK) ---")
 		*parts = append(*parts, "You have access to the following resources within this skill package.")
@@ -164,6 +165,17 @@ func (b *Builder) appendSkillResources(parts *[]string, skill *Skill) {
 				absPath := skill.Subskills[name]
 				*parts = append(*parts, fmt.Sprintf("- File: \"%s\"", name))
 				*parts = append(*parts, fmt.Sprintf("  Path: \"%s\"", absPath))
+			}
+		}
+
+		if hasResources {
+			*parts = append(*parts, "\n[REFERENCES, EXAMPLES AND TEMPLATES]:")
+			for _, f := range skill.BundledFiles() {
+				if f.Kind == "doc" || f.Kind == "script" {
+					continue
+				}
+				*parts = append(*parts, fmt.Sprintf("- %s: \"%s\"", f.Kind, f.Rel))
+				*parts = append(*parts, fmt.Sprintf("  Path: \"%s\"", f.Abs))
 			}
 		}
 
@@ -228,7 +240,7 @@ func InferExecutionCommand(scriptName, absPath string) string {
 
 	switch {
 	case strings.HasSuffix(lower, ".py"):
-		return fmt.Sprintf("python %s", safePath)
+		return fmt.Sprintf("%s %s", pythonCommand(), safePath)
 	case strings.HasSuffix(lower, ".js"):
 		return fmt.Sprintf("node %s", safePath)
 	case strings.HasSuffix(lower, ".ts"):

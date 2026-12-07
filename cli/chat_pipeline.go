@@ -178,7 +178,7 @@ func (cli *ChatCLI) assembleChatSystemPrompt(
 		budget.noteDegraded("skills")
 	}
 	skillsFor := skillDelivery{Parent: pulse.ParentFrom(ctx), Turn: -1, At: skillAtChatTurn, FixedWhy: skillWhyPinned}
-	if block, ok := pinnedSkillBlockObserved(pinned, skillBudget, skillsFor.observer()); ok { // Part 2
+	if block, ok := pinnedSkillBlockObserved(pinned, skillBudget, skillsFor.observer(), cli.chatSkillFiles()); ok { // Part 2
 		out.add("skills_pinned", block)
 		budget.spend(len(block.Text))
 	}
@@ -561,16 +561,16 @@ func pinnedSkillBlock(pinned []*persona.Skill) (models.ContentBlock, bool) {
 
 // pinnedSkillBlockLimited is pinnedSkillBlock under an explicit body budget.
 func pinnedSkillBlockLimited(pinned []*persona.Skill, budget int) (models.ContentBlock, bool) {
-	return pinnedSkillBlockObserved(pinned, budget, nil)
+	return pinnedSkillBlockObserved(pinned, budget, nil, skillFilesOnDisk)
 }
 
 // pinnedSkillBlockObserved is pinnedSkillBlockLimited that reports how each
 // skill was delivered.
-func pinnedSkillBlockObserved(pinned []*persona.Skill, budget int, observe func(skillRendering)) (models.ContentBlock, bool) {
+func pinnedSkillBlockObserved(pinned []*persona.Skill, budget int, observe func(skillRendering), files skillFileAccess) (models.ContentBlock, bool) {
 	if len(pinned) == 0 {
 		return models.ContentBlock{}, false
 	}
-	block, _ := buildPinnedSkillInjectionBlockCurated(pinned, skillCuration{Budget: budget, Observe: observe})
+	block, _ := buildPinnedSkillInjectionBlockCurated(pinned, skillCuration{Budget: budget, Observe: observe, Files: files})
 	if block == "" {
 		return models.ContentBlock{}, false
 	}
@@ -618,7 +618,7 @@ func autoSkillBlockCurated(autoActivated []*persona.Skill, cur skillCuration) (m
 // may no longer be able to see after compaction, and a prompt that withholds
 // binding guidance is worse than a prompt that repeats it.
 func (cli *ChatCLI) chatSkillCuration(budget int) skillCuration {
-	cur := skillCuration{Budget: budget}
+	cur := skillCuration{Budget: budget, Files: cli.chatSkillFiles()}
 	if !cli.chatContextPullActive() {
 		return cur
 	}
@@ -626,6 +626,16 @@ func (cli *ChatCLI) chatSkillCuration(budget int) skillCuration {
 	cur.Injected = cli.skillBodiesInjected
 	cur.StillVisible = cli.skillBodyStillInHistory
 	return cur
+}
+
+// chatSkillFiles is how a chat turn can open a skill's bundled files. Chat
+// has no file tools: with context_pull on, a file is read through it; with
+// it off the files are not named at all.
+func (cli *ChatCLI) chatSkillFiles() skillFileAccess {
+	if cli.chatContextPullActive() {
+		return skillFilesByPull
+	}
+	return skillFilesHidden
 }
 
 // skillBodyStillInHistory reports whether the body inlined on an earlier

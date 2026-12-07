@@ -105,6 +105,14 @@ func (sh *SkillHandler) Show(name string) {
 	for _, line := range strings.Split(strings.TrimSpace(skill.Content), "\n") {
 		fmt.Printf("  %s\n", line)
 	}
+	// A skill is a package: what rides beside SKILL.md is part of it.
+	if files := skill.BundledFiles(); len(files) > 0 {
+		fmt.Println(colorize("  ─────────────────────────────────────────", ColorGray))
+		fmt.Printf("  %s\n", colorize(i18n.T("skill.show.bundled_header", len(files)), ColorCyan))
+		for _, f := range files {
+			fmt.Printf("  %s %s\n", colorize(fmt.Sprintf("%-9s", f.Kind), ColorGray), f.Rel)
+		}
+	}
 	fmt.Println()
 }
 

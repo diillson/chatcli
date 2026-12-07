@@ -191,10 +191,44 @@ type skillCuration struct {
 	// context_pull). Empty when the surface has file tools of its own and
 	// the source path is instruction enough.
 	Recovery string
+	// Files says how the block tells the model about the files a skill
+	// package carries besides its body. The zero value suits a surface
+	// with file tools: the files are listed by path.
+	Files skillFileAccess
 	// Observe, when set, is told how each skill was delivered. It is how
 	// the surfaces that explain the engine's choices learn that a skill
 	// activated but its body was held back, and why.
 	Observe func(skillRendering)
+}
+
+// skillFileAccess is how a surface's model can open a skill's bundled files.
+type skillFileAccess int
+
+const (
+	// skillFilesOnDisk: the model has file tools; list absolute paths and
+	// the command that runs each script.
+	skillFilesOnDisk skillFileAccess = iota
+	// skillFilesByPull: no file tools, but context_pull reads a bundled
+	// file by name. Scripts are left out — nothing there can run one.
+	skillFilesByPull
+	// skillFilesHidden: the model cannot open anything. Naming files it
+	// cannot read only invites it to invent what they say.
+	skillFilesHidden
+)
+
+// skillFilePullHint is how a tool-less surface reads one bundled file.
+const skillFilePullHint = "read one by calling context_pull with kind=skill, this skill's name and file=<path>"
+
+// renderSkillFiles writes the list of a package's bundled files, if any.
+func (c skillCuration) renderSkillFiles(b *strings.Builder, skill *persona.Skill) {
+	switch c.Files {
+	case skillFilesHidden:
+		return
+	case skillFilesByPull:
+		b.WriteString(persona.SkillResourceBlock(skill, persona.ResourceListing{Fetch: skillFilePullHint}))
+	default:
+		b.WriteString(persona.SkillResourceBlock(skill, persona.ResourceListing{}))
+	}
 }
 
 // skillBodyForm is how much of a skill reached the model.
@@ -263,32 +297,40 @@ func renderSkillEntriesCurated(b *strings.Builder, skills []*persona.Skill, cur 
 			fmt.Fprintf(b, "_Source: %s_\n\n", skill.Path)
 		}
 		body := strings.TrimSpace(skill.Content)
-		if body == "" {
-			cur.observe(skill, skillBodyNone, 0, spent)
-			continue
-		}
 		fingerprint := skillBodyFingerprint(skill)
-		if prev, ok := cur.Injected[skill.Name]; ok && prev == fingerprint &&
-			(cur.StillVisible == nil || cur.StillVisible(skill)) {
+		switch {
+		case body == "":
+			cur.observe(skill, skillBodyNone, 0, spent)
+		case cur.alreadyShown(skill, fingerprint):
 			b.WriteString(renderSkillBodyRepeat(cur.Recovery))
 			cur.observe(skill, skillBodyRepeat, len(body), spent)
-			continue
-		}
-		if deferAll || (budget > 0 && spent+len(body) > budget) {
+		case deferAll || (budget > 0 && spent+len(body) > budget):
 			b.WriteString(renderSkillBodyPointerWithRecovery(skill, cur.Recovery))
 			cur.observe(skill, skillBodyPointer, len(body), spent)
-			continue
+		default:
+			b.WriteString(body)
+			b.WriteString("\n\n")
+			cur.observe(skill, skillBodyInline, len(body), spent)
+			spent += len(body)
+			if inlined == nil {
+				inlined = map[string]string{}
+			}
+			inlined[skill.Name] = fingerprint
 		}
-		b.WriteString(body)
-		b.WriteString("\n\n")
-		cur.observe(skill, skillBodyInline, len(body), spent)
-		spent += len(body)
-		if inlined == nil {
-			inlined = map[string]string{}
-		}
-		inlined[skill.Name] = fingerprint
+		// Whatever became of the body, the package's other files are
+		// named: a body that points at scripts/check.sh is only as good
+		// as the model's ability to find it. The list is a few lines per
+		// skill and never counts against the body budget.
+		cur.renderSkillFiles(b, skill)
 	}
 	return inlined
+}
+
+// alreadyShown reports whether this exact body is still in front of the
+// model from an earlier turn of the conversation.
+func (c skillCuration) alreadyShown(skill *persona.Skill, fingerprint string) bool {
+	prev, ok := c.Injected[skill.Name]
+	return ok && prev == fingerprint && (c.StillVisible == nil || c.StillVisible(skill))
 }
 
 // renderSkillBodyRepeat replaces a body this conversation already carries.

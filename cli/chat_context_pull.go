@@ -19,14 +19,17 @@
 package cli
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/diillson/chatcli/models"
 	"github.com/diillson/chatcli/pkg/persona"
+	"github.com/diillson/chatcli/pkg/textfold"
 )
 
 // chatContextPullEnvVar gates the exception. Read live every turn so
@@ -99,7 +102,8 @@ func contextPullToolDefinition() models.ToolDefinition {
 			Description: "Recover context ChatCLI summarized out of this turn's prompt (read-only, local). " +
 				"Use it when a block above says a body was not inlined, or when you need the exact " +
 				"capabilities of an external tool before describing them. " +
-				"skill: read a skill's full instructions before applying it. " +
+				"skill: read a skill's full instructions before applying it; with file, read one of " +
+				"the documents, examples or templates the skill bundles. " +
 				"skills: list every installed skill with its description. " +
 				"mcp_tools: read the full catalog of external MCP tools, with descriptions.",
 			Parameters: map[string]interface{}{
@@ -113,6 +117,11 @@ func contextPullToolDefinition() models.ToolDefinition {
 						"type": "string",
 						"description": "kind=skill: the skill name exactly as announced. " +
 							"kind=mcp_tools: optional filter, a server or tool name substring.",
+					},
+					"file": map[string]interface{}{
+						"type": "string",
+						"description": "kind=skill only: a bundled file of that skill, by the relative path " +
+							"its block lists (e.g. references/api.md). Omit to read the skill's instructions.",
 					},
 				},
 				"required": []string{"kind"},
@@ -134,6 +143,7 @@ func isContextPullToolName(name string) bool {
 type contextPullArgs struct {
 	Kind string `json:"kind"`
 	Name string `json:"name"`
+	File string `json:"file"`
 }
 
 func parseContextPullArgs(argsJSON string) contextPullArgs {
@@ -142,10 +152,14 @@ func parseContextPullArgs(argsJSON string) contextPullArgs {
 		Cmd   string `json:"cmd"`
 		Name  string `json:"name"`
 		Skill string `json:"skill"`
+		File  string `json:"file"`
+		Path  string `json:"path"`
 		Args  struct {
 			Kind  string `json:"kind"`
 			Name  string `json:"name"`
 			Skill string `json:"skill"`
+			File  string `json:"file"`
+			Path  string `json:"path"`
 		} `json:"args"`
 	}
 	if err := json.Unmarshal([]byte(argsJSON), &direct); err != nil {
@@ -155,6 +169,7 @@ func parseContextPullArgs(argsJSON string) contextPullArgs {
 	out := contextPullArgs{
 		Kind: firstNonEmpty(direct.Kind, direct.Cmd, direct.Args.Kind),
 		Name: firstNonEmpty(direct.Name, direct.Skill, direct.Args.Name, direct.Args.Skill),
+		File: firstNonEmpty(direct.File, direct.Path, direct.Args.File, direct.Args.Path),
 	}
 	out.Kind = strings.ToLower(strings.TrimSpace(out.Kind))
 	out.Name = strings.TrimSpace(out.Name)
@@ -176,6 +191,9 @@ func (cli *ChatCLI) runChatContextPull(argsJSON string) string {
 	args := parseContextPullArgs(argsJSON)
 	switch args.Kind {
 	case "skill":
+		if args.File != "" {
+			return cli.pullSkillFile(args.Name, args.File)
+		}
 		return cli.pullSkillBody(args.Name)
 	case "skills", "skill_list", "list":
 		return cli.pullSkillCatalog()
@@ -216,10 +234,62 @@ func (cli *ChatCLI) pullSkillBody(name string) string {
 	body := strings.TrimSpace(skill.Content)
 	if body == "" {
 		b.WriteString("_This skill has no body beyond its description._\n")
+	} else {
+		b.WriteString(body)
+		b.WriteString("\n")
+	}
+	if files := persona.SkillResourceBlock(skill, persona.ResourceListing{Fetch: skillFilePullHint}); files != "" {
+		b.WriteString("\n" + files)
+	}
+	return b.String()
+}
+
+// contextPullFileCap bounds one bundled file returned to the model. A
+// reference document is read to be applied, not to be archived in the
+// window; past the cap the tail is named, not silently dropped.
+const contextPullFileCap = 48_000
+
+// pullSkillFile returns one file a skill bundles. The path is resolved
+// through the loader's own map of the package, so only what the skill
+// actually ships can be read — never an arbitrary path.
+func (cli *ChatCLI) pullSkillFile(name, file string) string {
+	if name == "" {
+		return "context_pull error: kind=skill with file needs the skill's name too."
+	}
+	if cli.personaHandler == nil || cli.personaHandler.GetManager() == nil {
+		return "context_pull error: no skill manager in this session."
+	}
+	skill, err := cli.personaHandler.GetManager().GetSkillByName(name)
+	if err != nil || skill == nil {
+		return fmt.Sprintf("context_pull: no skill named %q. Call kind=skills to see what is installed.", name)
+	}
+	bundled, ok := skill.BundledFile(file)
+	if !ok {
+		listing := persona.SkillResourceBlock(skill, persona.ResourceListing{Fetch: skillFilePullHint})
+		if listing == "" {
+			return fmt.Sprintf("context_pull: skill %q bundles no files; its instructions are all there is.", skill.Name)
+		}
+		return fmt.Sprintf("context_pull: skill %q has no bundled file %q.\n\n%s", skill.Name, file, listing)
+	}
+	data, err := os.ReadFile(bundled.Abs) // #nosec G304 -- path comes from the loader's map of the skill package, not from the caller
+	if err != nil {
+		return fmt.Sprintf("context_pull error: could not read %s of skill %q: %v", bundled.Rel, skill.Name, err)
+	}
+	if !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {
+		return fmt.Sprintf("context_pull: %s of skill %q is not a text file.", bundled.Rel, skill.Name)
+	}
+	text := string(data)
+	var b strings.Builder
+	fmt.Fprintf(&b, "# %s — %s `%s`\n\n", skill.Name, bundled.Kind, bundled.Rel)
+	if len(text) > contextPullFileCap {
+		b.WriteString(textfold.Cut(text, contextPullFileCap))
+		fmt.Fprintf(&b, "\n\n_[truncated: %d of %d characters shown]_\n", contextPullFileCap, len(text))
 		return b.String()
 	}
-	b.WriteString(body)
-	b.WriteString("\n")
+	b.WriteString(text)
+	if !strings.HasSuffix(text, "\n") {
+		b.WriteString("\n")
+	}
 	return b.String()
 }
 
