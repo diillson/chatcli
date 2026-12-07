@@ -127,6 +127,10 @@ type Skill struct {
 
 	// Scripts mapeia "scripts/nomescript.py" -> caminho absoluto
 	Scripts map[string]string `json:"scripts" yaml:"-"`
+
+	// Resources maps the files under references/, examples/, templates/
+	// and assets/ ("references/api.md" -> absolute path). See resources.go.
+	Resources map[string]string `json:"resources,omitempty" yaml:"-"`
 }
 
 // MatchesTrigger checks if the given text matches any of the skill's trigger

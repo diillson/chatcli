@@ -223,7 +223,7 @@ func TestChatSkillBlocksReportDeliveryAndBudget(t *testing.T) {
 	bare := &persona.Skill{Name: "bare-one"}
 
 	delivery := skillDelivery{Parent: "turn-9", Turn: -1, At: skillAtChatTurn, FixedWhy: skillWhyPinned}
-	if _, ok := pinnedSkillBlockObserved([]*persona.Skill{small, big, bare}, 100, delivery.observer()); !ok {
+	if _, ok := pinnedSkillBlockObserved([]*persona.Skill{small, big, bare}, 100, delivery.observer(), skillFilesOnDisk); !ok {
 		t.Fatal("expected a block")
 	}
 	evs := read()
@@ -243,7 +243,7 @@ func TestChatSkillBlocksReportDeliveryAndBudget(t *testing.T) {
 
 func mustBlock(t *testing.T, s *persona.Skill) string {
 	t.Helper()
-	block, ok := pinnedSkillBlockObserved([]*persona.Skill{s}, 100, func(skillRendering) {})
+	block, ok := pinnedSkillBlockObserved([]*persona.Skill{s}, 100, func(skillRendering) {}, skillFilesOnDisk)
 	if !ok {
 		t.Fatal("expected a block")
 	}

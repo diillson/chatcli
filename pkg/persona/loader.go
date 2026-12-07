@@ -520,34 +520,14 @@ func (l *Loader) loadSkillFromPackage(dirPath string) (*Skill, error) {
 		skill.Name = filepath.Base(dirPath)
 	}
 
-	// --- 1. Map Sub-skills (.md files) ---
-	entries, err := os.ReadDir(dirPath)
-	if err == nil {
-		for _, entry := range entries {
-			// Skip directories, non-md files, and the main SKILL.md itself
-			if !entry.IsDir() && strings.HasSuffix(strings.ToLower(entry.Name()), ".md") && !strings.EqualFold(entry.Name(), "SKILL.md") {
-				fullPath := filepath.Join(absDir, entry.Name())
-				skill.Subskills[entry.Name()] = fullPath
-			}
-		}
-	}
+	// --- 1. Map Sub-skills (.md files next to SKILL.md) ---
+	skill.Subskills = collectSkillDocs(absDir)
 
 	// --- 2. Map Scripts (scripts/ folder) ---
-	scriptsDir := filepath.Join(dirPath, "scripts")
-	if info, err := os.Stat(scriptsDir); err == nil && info.IsDir() {
-		scriptEntries, err := os.ReadDir(scriptsDir)
-		if err == nil {
-			for _, sc := range scriptEntries {
-				if !sc.IsDir() {
-					// We only care about executable-like scripts, but generally mapping all files in 'scripts' is safer for flexibility
-					fullPath := filepath.Join(absDir, "scripts", sc.Name())
-					// Key is relative path for display, Value is absolute path for execution
-					displayKey := filepath.Join("scripts", sc.Name())
-					skill.Scripts[displayKey] = fullPath
-				}
-			}
-		}
-	}
+	skill.Scripts = collectSkillScripts(absDir)
+
+	// --- 3. Map the other bundled files (references/, examples/, ...) ---
+	skill.Resources = collectSkillResources(absDir)
 
 	return skill, nil
 }

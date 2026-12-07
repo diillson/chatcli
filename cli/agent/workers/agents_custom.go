@@ -325,6 +325,18 @@ func buildCustomSystemPrompt(
 				b.WriteString("\n")
 			}
 
+			// References, examples, templates and assets
+			if len(skill.Resources) > 0 {
+				b.WriteString("Available references, examples and templates (read with 'read' command if needed):\n")
+				for _, f := range skill.BundledFiles() {
+					if f.Kind == "doc" || f.Kind == "script" {
+						continue
+					}
+					fmt.Fprintf(&b, "- %s %s: %s\n", f.Kind, f.Rel, f.Abs)
+				}
+				b.WriteString("\n")
+			}
+
 			// Script paths
 			if len(skill.Scripts) > 0 {
 				b.WriteString("Available scripts (execute with 'exec' command if needed):\n")
