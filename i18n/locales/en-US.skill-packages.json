@@ -1,3 +1,4 @@
 {
+  "skill.tool.export_left_out": "Left out of the pack (%d): %s — a pack carries text files up to 256 KB each.",
   "skill.show.bundled_header": "Bundled files (%d)"
 }

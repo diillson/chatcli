@@ -121,6 +121,29 @@ body:
 Concrete, ordered steps in markdown.
 [[/skill]]
 
+A skill is a PACKAGE, not one markdown file. When it saves a future run real
+work, put files next to the body, each in its own section INSIDE the skill
+block, after the body:
+[[file: scripts/check.sh]]
+#!/usr/bin/env bash
+set -euo pipefail
+...
+[[/file]]
+Where a file goes says what it is for:
+  scripts/<file>     commands worth RUNNING instead of retyping (shebang or a
+                     known extension: .sh .py .js .ts .rb .go .php .ps1)
+  templates/<file>   a file to copy and fill in (config, PR body, report)
+  examples/<file>    a worked example: the input and the expected result
+  references/<file>  long detail the body points at instead of inlining
+Add one ONLY when it earns its place: a script when the same commands would be
+retyped every time, a template when the output has a fixed shape, an example
+when following is easier than describing, a reference when detail would bloat
+the body. Most skills need none. Rules for files: at most 8; plain text; the
+exact content that worked in this conversation, never invented; no secrets,
+tokens or personal data; inputs as arguments or placeholders, not the
+entity of this conversation. The body MUST say when to read or run each file,
+citing it by its relative path — a file the body never mentions is never used.
+
 (B) EVOLVE an existing skill — your insight improves a skill already in the
 index. Reuse its EXACT name and describe ONLY WHAT TO CHANGE. Do NOT rewrite the
 whole skill and do NOT guess its current text: the engine has the real body and
@@ -132,6 +155,8 @@ improvement:
 - the step or refinement to add
 - anything to correct
 [[/skill]]
+An evolve block may carry [[file: ...]] sections too, after the improvement,
+to add a script, template, example or reference the skill was missing.
 
 Rules: name is a-z/0-9/dash only. PREFER (B) evolve whenever the index already
 has a related skill; only create a NEW skill when nothing covers the topic.
@@ -152,6 +177,32 @@ type skillCandidate struct {
 	Body        string // NEW skills: the full markdown body
 	Action      string // optional hint: "evolve" | "create"
 	Improvement string // EVOLVE: what to change (merged into the current body)
+	// Files are the bundled files the candidate carries (scripts,
+	// templates, examples, references), as the model wrote them.
+	Files []skillCandidateFile
+}
+
+// skillCandidateFile is one bundled file of a candidate, not yet validated.
+type skillCandidateFile struct {
+	Path    string
+	Content string
+}
+
+// bundledFiles returns the candidate's files that may be part of a skill
+// package, with normalized paths. A file with an invalid path or content
+// is dropped, never the candidate: the procedure is still worth keeping.
+func (c skillCandidate) bundledFiles() []plugins.AutoSkillFile {
+	var out []plugins.AutoSkillFile
+	seen := make(map[string]bool, len(c.Files))
+	for _, f := range c.Files {
+		rel, err := plugins.ValidSkillFile(f.Path, f.Content)
+		if err != nil || seen[rel] {
+			continue
+		}
+		seen[rel] = true
+		out = append(out, plugins.AutoSkillFile{Path: rel, Content: f.Content})
+	}
+	return out
 }
 
 // validCreate reports whether the candidate can be authored as a new skill.
@@ -316,12 +367,14 @@ func (cli *ChatCLI) authorNewSkill(c skillCandidate, man *selfEvolveManifest, su
 	if !c.validCreate() {
 		return false
 	}
-	if _, err := plugins.SaveSkill(c.toInput(), false); err != nil {
+	in := c.toInput()
+	if _, err := plugins.SaveSkill(in, false); err != nil {
 		cli.logger.Debug("selfevolve: author failed: " + err.Error())
 		sum.Failed++
 		return false
 	}
 	man.record(c.Name)
+	man.recordFiles(c.Name, in.Files)
 	sum.Authored = append(sum.Authored, c.Name)
 	return true
 }
@@ -336,7 +389,12 @@ func (cli *ChatCLI) evolveExistingSkill(ctx context.Context, c skillCandidate, e
 		return false
 	}
 	currentBody := strings.TrimSpace(skillFileBody(existing))
-	merged, err := merge(ctx, c.Name, currentBody, change)
+	// Files ride with the evolution only where the engine may write them:
+	// a new path, or a file the engine itself wrote and the user has not
+	// touched since. A file the user authored is never replaced from the
+	// background.
+	files, added := man.writableFiles(c.Name, c.bundledFiles())
+	merged, err := merge(ctx, c.Name, currentBody, change+bundledFilesMergeNote(files))
 	if err != nil {
 		cli.logger.Debug("selfevolve: merge failed, not evolving: " + err.Error())
 		sum.Failed++
@@ -345,6 +403,16 @@ func (cli *ChatCLI) evolveExistingSkill(ctx context.Context, c skillCandidate, e
 	merged = strings.TrimSpace(merged)
 	if merged == "" || merged == currentBody {
 		return false // merge produced nothing new
+	}
+	if lossyMerge(currentBody, merged) {
+		// An evolution adds to a skill. A result this much shorter than
+		// what it started from dropped working guidance, and writing it
+		// would silently trade what the skill knew for the one thing just
+		// learned.
+		cli.logger.Debug("selfevolve: merge dropped too much of the skill, not evolving: " + c.Name)
+		sum.Suggested = append(sum.Suggested, c.Name)
+		sum.Failed++
+		return false
 	}
 
 	// Carry over the description the model omitted from an evolve block, and
@@ -371,19 +439,56 @@ func (cli *ChatCLI) evolveExistingSkill(ctx context.Context, c skillCandidate, e
 		}
 	}
 
-	in := plugins.AutoSkillInput{Name: c.Name, Description: desc, Content: merged, Triggers: triggers}
+	in := plugins.AutoSkillInput{Name: c.Name, Description: desc, Content: merged, Triggers: triggers, Files: files}
 	if _, err := plugins.SaveSkill(in, true); err != nil {
 		cli.logger.Debug("selfevolve: evolve failed: " + err.Error())
 		sum.Failed++
 		return false
 	}
 	man.record(c.Name)
+	man.recordFiles(c.Name, files)
+	// Files that were not there before the user's original was backed up
+	// go away again if the user restores it.
+	plugins.NoteFilesAddedSinceBackup(c.Name, added)
 	if ownedByEngine {
 		sum.Evolved = append(sum.Evolved, c.Name)
 	} else {
 		sum.EvolvedBackup = append(sum.EvolvedBackup, c.Name)
 	}
 	return true
+}
+
+// lossyMergeFloor is the share of a skill's body an evolution must keep.
+// Merges legitimately tighten wording; none legitimately halves a skill.
+const lossyMergeFloor = 0.5
+
+// lossyMergeMinBody is the body size below which the floor is not applied:
+// a few lines can be rewritten into fewer without losing anything.
+const lossyMergeMinBody = 400
+
+// lossyMerge reports whether merged lost so much of current that it cannot
+// be an improvement of it.
+func lossyMerge(current, merged string) bool {
+	if len(current) < lossyMergeMinBody {
+		return false
+	}
+	return float64(len(merged)) < lossyMergeFloor*float64(len(current))
+}
+
+// bundledFilesMergeNote tells the merge which files now ride with the
+// skill, so the merged body says when to use each one. Without it the
+// files would sit in the package with nothing pointing at them.
+func bundledFilesMergeNote(files []plugins.AutoSkillFile) string {
+	if len(files) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("\n\nBUNDLED FILES written next to SKILL.md with this improvement. The body MUST say when " +
+		"to read or run each one, citing it by this exact relative path:\n")
+	for _, f := range files {
+		b.WriteString("- " + f.Path + "\n")
+	}
+	return b.String()
 }
 
 // mergeTriggers returns existing followed by the added triggers that are not
@@ -460,6 +565,7 @@ func (c skillCandidate) toInput() plugins.AutoSkillInput {
 		Description: strings.TrimSpace(c.Description),
 		Content:     strings.TrimSpace(c.Body),
 		Triggers:    c.Triggers,
+		Files:       c.bundledFiles(),
 	}
 }
 
@@ -494,8 +600,9 @@ func skillAuthoringHint() string {
 	return strings.TrimSpace(`
 ## Capturing reusable skills
 When you complete a multi-step procedure, a project convention, or a workflow the user is likely to repeat, persist it as a skill so it auto-activates next time its topic comes up:
-- A new, generalizable procedure not yet covered by a skill → @skill create {name, description, triggers, content}.
+- A new, generalizable procedure not yet covered by a skill → @skill create {name, description, triggers, content, files?}.
 - An improvement to how an existing skill's topic is done → @skill update reusing that skill's EXACT name.
+- A skill is a package: when the same commands would be retyped, the output has a fixed shape, or a worked example explains it better than prose, pass them as files (scripts/, templates/, examples/, references/) and make the content say when to read or run each one by its relative path.
 Save the reusable PROCEDURE, not one-off facts (facts go to @memory). Keep skills focused and trigger-specific. A background pass also captures skills, but author proactively when you just did something worth reusing.`)
 }
 
