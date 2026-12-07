@@ -479,6 +479,7 @@ message SkillInfo {
   repeated string allowed_tools = 4;
   map<string, string> subskills = 5;        // name -> markdown content
   map<string, string> scripts = 6;          // name -> server-side absolute path
+  map<string, string> resources = 7;        // references/, examples/, templates/, assets/: relative path -> text content
 }
 
 message ListRemoteSkillsRequest {}
