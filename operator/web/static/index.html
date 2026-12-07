@@ -207,6 +207,7 @@ button, select, input, textarea { font:inherit; color:inherit; }
   min-width:0;
   display:flex;
   flex-direction:column-reverse;
+  justify-content:flex-end;
   transition:border-color .2s;
 }
 .stat-card:hover { border-color:var(--muted); }
@@ -217,7 +218,8 @@ button, select, input, textarea { font:inherit; color:inherit; }
   box-shadow:0 0 0 1px color-mix(in srgb, var(--violet) 25%, transparent), 0 4px 12px color-mix(in srgb, var(--violet) 15%, transparent);
 }
 .stat-card-alert:hover { border-color:var(--violet); }
-.stat-label { font:600 9.5px var(--sans); color:var(--muted); text-transform:uppercase; letter-spacing:.16em; margin-top:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.stat-label { font:600 9.5px var(--sans); color:var(--muted); text-transform:uppercase; letter-spacing:.16em; margin-top:4px; line-height:1.35; }
+.stat-note { font:500 10px var(--sans); color:var(--muted); margin-top:3px; line-height:1.3; }
 .stat-value { text-shadow:0 0 18px color-mix(in srgb, currentColor 45%, transparent); font-size:21px; font-weight:700; letter-spacing:-.02em; font-variant-numeric:tabular-nums; line-height:1.15; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .stat-sub { font-size:10.5px; color:var(--muted); margin-top:3px; }
 
@@ -329,10 +331,10 @@ tr.expandable { cursor:pointer; }
 }
 
 .badge-state { padding:1px 8px; font-weight:600; border:1px solid transparent; }
-.state-open, .state-firing, .state-pending, .state-detected, .state-failed, .state-rejected, .state-breached, .state-unreachable {
+.state-open, .state-firing, .state-pending, .state-detected, .state-failed, .state-rejected, .state-breached, .state-unreachable, .state-offline {
   background:color-mix(in srgb, var(--err) 14%, transparent); color:var(--err); border-color:color-mix(in srgb, var(--err) 35%, transparent);
 }
-.state-acknowledged, .state-investigating, .state-inreview, .state-analyzing, .state-remediating, .state-executing, .state-verifying, .state-atrisk, .state-degraded, .state-expired {
+.state-acknowledged, .state-investigating, .state-inreview, .state-analyzing, .state-remediating, .state-executing, .state-verifying, .state-atrisk, .state-degraded, .state-expired, .state-waitingapproval {
   background:color-mix(in srgb, var(--warn) 14%, transparent); color:var(--warn); border-color:color-mix(in srgb, var(--warn) 35%, transparent);
 }
 .state-resolved, .state-closed, .state-approved, .state-healthy, .state-completed, .state-connected {
@@ -940,6 +942,7 @@ tr.expandable { cursor:pointer; }
           <option value="issue_created" data-i18n="audit.type.issue_created">Issue Created</option>
           <option value="issue_resolved" data-i18n="audit.type.issue_resolved">Issue Resolved</option>
           <option value="issue_escalated" data-i18n="audit.type.issue_escalated">Issue Escalated</option>
+          <option value="issue_contained" data-i18n="audit.type.issue_contained">Issue Contained</option>
         </optgroup>
         <optgroup label="Remediation" data-i18n-label="audit.group.remediation">
           <option value="remediation_started" data-i18n="audit.type.remediation_started">Remediation Started</option>
@@ -948,27 +951,16 @@ tr.expandable { cursor:pointer; }
         </optgroup>
         <optgroup label="Approvals" data-i18n-label="audit.group.approvals">
           <option value="approval_requested" data-i18n="audit.type.approval_requested">Approval Requested</option>
-          <option value="approval_granted" data-i18n="audit.type.approval_granted">Approval Granted</option>
+          <option value="approval_approved" data-i18n="audit.type.approval_approved">Approval Granted</option>
           <option value="approval_rejected" data-i18n="audit.type.approval_rejected">Approval Rejected</option>
           <option value="approval_expired" data-i18n="audit.type.approval_expired">Approval Expired</option>
         </optgroup>
         <optgroup label="Operations" data-i18n-label="audit.group.operations">
-          <option value="escalation_triggered" data-i18n="audit.type.escalation_triggered">Escalation Triggered</option>
           <option value="notification_sent" data-i18n="audit.type.notification_sent">Notification Sent</option>
-          <option value="postmortem_created" data-i18n="audit.type.postmortem_created">PostMortem Created</option>
-          <option value="runbook_generated" data-i18n="audit.type.runbook_generated">Runbook Generated</option>
         </optgroup>
         <optgroup label="SLO/SLA" data-i18n-label="audit.group.slo">
           <option value="slo_violation" data-i18n="audit.type.slo_violation">SLO Violation</option>
           <option value="sla_breach" data-i18n="audit.type.sla_breach">SLA Breach</option>
-        </optgroup>
-        <optgroup label="Clusters" data-i18n-label="audit.group.clusters">
-          <option value="cluster_connected" data-i18n="audit.type.cluster_connected">Cluster Connected</option>
-          <option value="cluster_disconnected" data-i18n="audit.type.cluster_disconnected">Cluster Disconnected</option>
-        </optgroup>
-        <optgroup label="System" data-i18n-label="audit.group.system">
-          <option value="pattern_learned" data-i18n="audit.type.pattern_learned">Pattern Learned</option>
-          <option value="config_changed" data-i18n="audit.type.config_changed">Config Changed</option>
         </optgroup>
       </select>
       <select class="filter-select" id="auditSevFilter" aria-label="Severity" data-i18n-aria="filter.severity">
@@ -1050,6 +1042,9 @@ tr.expandable { cursor:pointer; }
   "policies.sla": "Incident SLAs",
   "policies.empty": "None in this scope",
   "policies.rules": "{n} rule(s)",
+  "col.rules": "Rules",
+  "col.channels": "Channels",
+  "col.levels": "Levels",
   "policies.channels": "{n} channel(s)",
   "policies.levels": "{n} level(s)",
   "policies.enabled": "enabled",
@@ -1118,6 +1113,7 @@ tr.expandable { cursor:pointer; }
   "state.Firing": "Firing",
   "state.Breached": "Breached",
   "state.AtRisk": "AtRisk",
+  "state.Degraded": "Degraded",
   "state.Offline": "Offline",
   "state.Unknown": "Unknown",
   "urgency.urgent": "urgent",
@@ -1134,28 +1130,20 @@ tr.expandable { cursor:pointer; }
   "audit.group.approvals": "Approvals",
   "audit.group.operations": "Operations",
   "audit.group.slo": "SLO/SLA",
-  "audit.group.clusters": "Clusters",
-  "audit.group.system": "System",
   "audit.type.issue_created": "Issue Created",
   "audit.type.issue_resolved": "Issue Resolved",
   "audit.type.issue_escalated": "Issue Escalated",
+  "audit.type.issue_contained": "Issue Contained",
   "audit.type.remediation_started": "Remediation Started",
   "audit.type.remediation_completed": "Remediation Completed",
   "audit.type.remediation_failed": "Remediation Failed",
   "audit.type.approval_requested": "Approval Requested",
-  "audit.type.approval_granted": "Approval Granted",
+  "audit.type.approval_approved": "Approval Granted",
   "audit.type.approval_rejected": "Approval Rejected",
   "audit.type.approval_expired": "Approval Expired",
-  "audit.type.escalation_triggered": "Escalation Triggered",
   "audit.type.notification_sent": "Notification Sent",
-  "audit.type.postmortem_created": "PostMortem Created",
-  "audit.type.runbook_generated": "Runbook Generated",
   "audit.type.slo_violation": "SLO Violation",
   "audit.type.sla_breach": "SLA Breach",
-  "audit.type.cluster_connected": "Cluster Connected",
-  "audit.type.cluster_disconnected": "Cluster Disconnected",
-  "audit.type.pattern_learned": "Pattern Learned",
-  "audit.type.config_changed": "Config Changed",
   "audit.export": "Export JSON",
   "audit.count": "{n} event(s)",
   "audit.countOf": "{n} event(s) of {total}",
@@ -1219,7 +1207,7 @@ tr.expandable { cursor:pointer; }
   "kpi.remediations": "Remediations",
   "kpi.successRate": "Success Rate",
   "kpi.postmortemsOpen": "PostMortems (open)",
-  "kpi.pendingAction": "({n} pending action)",
+  "kpi.pendingAction": "{n} pending action",
   "kpi.pendingApprovals": "Pending Approvals",
   "kpi.chaosDrills": "Chaos drills (excluded from MTTD/MTTR)",
   "kpi.resolved24h": "Resolved (24h)",
@@ -1466,6 +1454,9 @@ tr.expandable { cursor:pointer; }
   "policies.sla": "SLAs de incidente",
   "policies.empty": "Nenhuma neste escopo",
   "policies.rules": "{n} regra(s)",
+  "col.rules": "Regras",
+  "col.channels": "Canais",
+  "col.levels": "Níveis",
   "policies.channels": "{n} canal(is)",
   "policies.levels": "{n} nível(is)",
   "policies.enabled": "ativa",
@@ -1534,6 +1525,7 @@ tr.expandable { cursor:pointer; }
   "state.Firing": "Em alerta",
   "state.Breached": "Violado",
   "state.AtRisk": "Em risco",
+  "state.Degraded": "Degradado",
   "state.Offline": "Offline",
   "state.Unknown": "Desconhecido",
   "urgency.urgent": "urgente",
@@ -1550,28 +1542,20 @@ tr.expandable { cursor:pointer; }
   "audit.group.approvals": "Aprovações",
   "audit.group.operations": "Operações",
   "audit.group.slo": "SLO/SLA",
-  "audit.group.clusters": "Clusters",
-  "audit.group.system": "Sistema",
   "audit.type.issue_created": "Issue criada",
   "audit.type.issue_resolved": "Issue resolvida",
   "audit.type.issue_escalated": "Issue escalada",
+  "audit.type.issue_contained": "Issue contida",
   "audit.type.remediation_started": "Remediação iniciada",
   "audit.type.remediation_completed": "Remediação concluída",
   "audit.type.remediation_failed": "Remediação falhou",
   "audit.type.approval_requested": "Aprovação solicitada",
-  "audit.type.approval_granted": "Aprovação concedida",
+  "audit.type.approval_approved": "Aprovação concedida",
   "audit.type.approval_rejected": "Aprovação rejeitada",
   "audit.type.approval_expired": "Aprovação expirada",
-  "audit.type.escalation_triggered": "Escalonamento acionado",
   "audit.type.notification_sent": "Notificação enviada",
-  "audit.type.postmortem_created": "PostMortem criado",
-  "audit.type.runbook_generated": "Runbook gerado",
   "audit.type.slo_violation": "Violação de SLO",
   "audit.type.sla_breach": "Quebra de SLA",
-  "audit.type.cluster_connected": "Cluster conectado",
-  "audit.type.cluster_disconnected": "Cluster desconectado",
-  "audit.type.pattern_learned": "Padrão aprendido",
-  "audit.type.config_changed": "Configuração alterada",
   "audit.export": "Exportar JSON",
   "audit.count": "{n} evento(s)",
   "audit.countOf": "{n} evento(s) de {total}",
@@ -1635,7 +1619,7 @@ tr.expandable { cursor:pointer; }
   "kpi.remediations": "Remediações",
   "kpi.successRate": "Taxa de sucesso",
   "kpi.postmortemsOpen": "PostMortems (abertos)",
-  "kpi.pendingAction": "({n} com ação pendente)",
+  "kpi.pendingAction": "{n} com ação pendente",
   "kpi.pendingApprovals": "Aprovações pendentes",
   "kpi.chaosDrills": "Simulações de chaos (fora do MTTD/MTTR)",
   "kpi.resolved24h": "Resolvidas (24h)",
@@ -2487,11 +2471,11 @@ function loadCurrentTab() {
 // Each policy kind has its own shape, so each panel renders the columns
 // that matter for that kind; the API serves the raw spec and status.
 const policyPanels = [
-  { kind: 'approval', el: 'policiesApproval', cols: () => [t('col.name'), t('col.namespace'), t('col.state'), t('policies.rules'), t('col.approved'), t('col.rejected')],
+  { kind: 'approval', el: 'policiesApproval', cols: () => [t('col.name'), t('col.namespace'), t('col.state'), t('col.rules'), t('col.approved'), t('col.rejected')],
     row: p => [escapeHtml(p.name), escapeHtml(p.namespace), enabledBadge(p.spec?.enabled), t('policies.rules', { n: (p.spec?.rules || []).length }), (p.status?.totalApproved ?? 0), (p.status?.totalRejected ?? 0)] },
-  { kind: 'notification', el: 'policiesNotification', cols: () => [t('col.name'), t('col.namespace'), t('policies.channels'), t('policies.rules'), t('col.created')],
+  { kind: 'notification', el: 'policiesNotification', cols: () => [t('col.name'), t('col.namespace'), t('col.channels'), t('col.rules'), t('col.created')],
     row: p => [escapeHtml(p.name), escapeHtml(p.namespace), t('policies.channels', { n: (p.spec?.channels || []).length }), t('policies.rules', { n: (p.spec?.rules || []).length }), timeAgo(p.creationTimestamp)] },
-  { kind: 'escalation', el: 'policiesEscalation', cols: () => [t('col.name'), t('col.namespace'), t('col.state'), t('policies.levels'), t('col.severity')],
+  { kind: 'escalation', el: 'policiesEscalation', cols: () => [t('col.name'), t('col.namespace'), t('col.state'), t('col.levels'), t('col.severity')],
     row: p => [escapeHtml(p.name), escapeHtml(p.namespace), enabledBadge(p.spec?.enabled) + (p.spec?.defaultPolicy ? ` <span class="badge">${t('policies.default')}</span>` : ''), t('policies.levels', { n: (p.spec?.levels || []).length }), (p.spec?.severities || []).map(sv => severityBadge(sv)).join(' ') || '-'] },
   { kind: 'sla', el: 'policiesSla', cols: () => [t('col.name'), t('col.namespace'), t('col.severity'), t('col.response'), t('col.resolution'), t('col.violations'), t('col.compliance')],
     row: p => [escapeHtml(p.name), escapeHtml(p.namespace), severityBadge(p.spec?.severity), escapeHtml(p.spec?.responseTime || '-'), escapeHtml(p.spec?.resolutionTime || '-'), (p.status?.totalViolations ?? 0), p.status?.compliancePercentage != null ? `${Number(p.status.compliancePercentage).toFixed(1)}%` : '-'] },
@@ -2581,12 +2565,13 @@ async function loadOverviewStats() {
       { label: t('kpi.resolved'), value: s.resolvedIssues ?? 0, color: 'var(--sev-low)' },
       { label: t('kpi.remediations'), value: `${s.resolvedByRemediation ?? 0}/${s.remediatedIssues ?? 0}`, color: 'var(--success)' },
       { label: t('kpi.successRate'), value: fmtNum(successRate * 100, 1) + '%', color: 'var(--sev-low)' },
-      { label: t('kpi.postmortemsOpen'), value: `${s.totalPostMortems ?? 0}${(s.postMortemsRequiringHumanAction ?? 0) > 0 ? ' ' + t('kpi.pendingAction', { n: s.postMortemsRequiringHumanAction }) : ''}`, color: 'var(--sev-medium)' },
+      { label: t('kpi.postmortemsOpen'), value: s.totalPostMortems ?? 0, note: (s.postMortemsRequiringHumanAction ?? 0) > 0 ? t('kpi.pendingAction', { n: s.postMortemsRequiringHumanAction }) : '', color: 'var(--sev-medium)' },
       { label: t('kpi.pendingApprovals'), value: s.pendingApprovals ?? 0, color: 'var(--warning)' },
       { label: t('kpi.chaosDrills'), value: s.chaosInducedIssues ?? 0, color: 'var(--success)' },
     ];
     el.innerHTML = cards.map(c => `
       <div class="stat-card${c.emphasis ? ' stat-card-alert' : ''}">
+        ${c.note ? `<div class="stat-note">${escapeHtml(c.note)}</div>` : ''}
         <div class="stat-label">${c.label}</div>
         <div class="stat-value" style="color:${c.color}">${c.value}</div>
       </div>
@@ -2611,17 +2596,6 @@ function buildFallbackStats() {
       <div class="stat-value" style="color:var(--text-muted)">${c.value}</div>
     </div>
   `).join('');
-}
-
-function formatDuration(val) {
-  if (!val) return '-';
-  if (typeof val === 'string') return val;
-  if (typeof val === 'number') {
-    if (val < 60) return Math.round(val) + 's';
-    if (val < 3600) return Math.round(val / 60) + 'm';
-    return fmtNum(val / 3600, 1) + 'h';
-  }
-  return String(val);
 }
 
 async function loadSeverityPie() {
@@ -3005,8 +2979,8 @@ async function loadIncidents() {
       mainRow.addEventListener('click', () => toggleIncidentExpand(id, item, mainRow));
       tbody.appendChild(mainRow);
       if (isExpanded) {
-        const expandRow = buildIncidentExpandRow(item);
-        tbody.appendChild(expandRow);
+        tbody.appendChild(buildIncidentExpandRow(item));
+        loadAIInsightPreview(item.name);
       }
     });
     makeSortable(el.querySelector('table'));
@@ -3023,8 +2997,8 @@ function toggleIncidentExpand(id, item, mainRow) {
     mainRow.querySelector('td').innerHTML = '&#9654;';
   } else {
     expandedRows.add(id);
-    const expandRow = buildIncidentExpandRow(item);
-    mainRow.after(expandRow);
+    mainRow.after(buildIncidentExpandRow(item));
+    loadAIInsightPreview(item.name);
     mainRow.querySelector('td').innerHTML = '&#9660;';
   }
 }
@@ -3052,8 +3026,6 @@ function buildIncidentExpandRow(item) {
       <div id="ai-preview-${escapeHtml(item.name)}" style="margin-top:0.5rem;"></div>
     </div>
   </td>`;
-  // Async load AI insight preview for this incident
-  loadAIInsightPreview(item.name);
   return tr;
 }
 
@@ -3951,7 +3923,7 @@ async function loadClusters() {
     const clusters = status.clusters || [];
     if (clusters.length === 0) { showEmpty(cardsEl, t('clusters.empty')); return; }
     cardsEl.innerHTML = clusters.map(c => {
-      const connState = c.connected ? 'Healthy' : 'Offline';
+      const connState = !c.connected ? 'Offline' : (c.degraded ? 'Degraded' : 'Healthy');
       return `
         <div class="cluster-card">
           <div class="cluster-card-header">
@@ -3974,13 +3946,6 @@ async function loadClusters() {
     summaryEl.innerHTML = '';
     showError(cardsEl, t('error.clusters', { msg: e.message }), 'loadClusters()');
   }
-}
-
-function getClusterStateClass(state) {
-  const s = (state || '').toLowerCase();
-  if (['healthy', 'connected', 'ready'].includes(s)) return 'state-healthy';
-  if (['degraded', 'warning'].includes(s)) return 'state-acknowledged';
-  return 'state-unknown';
 }
 
 // ===== AUDIT PAGE =====
