@@ -117,6 +117,10 @@ kubectl -n chatcli-system port-forward svc/chatcli-operator 8090:8090
 # http://localhost:8090 -- log in with one of the keys
 ```
 
+![AIOps console overview: KPI tiles, capacity warnings, issues by severity, remediation activity and success rate per strategy](https://chatcli.edilsonfreitas.com/images/aiops/console-poster.png)
+
+The console has 11 tabs (overview, incidents, SLOs, approvals, AI insights, remediations, runbooks, post-mortems, clusters, policies, audit), a dark and a light theme, and English and Portuguese. The image shows sample data. [Tour of every tab](https://chatcli.edilsonfreitas.com/kubernetes/aiops/web-dashboard).
+
 ### 2. Create an Instance -- with a credential and TLS
 
 An `Instance` provisions a ChatCLI server. Two things are mandatory:
