@@ -13,8 +13,9 @@
  * the worker's task text — so a worker executing "validate the login page"
  * gets the same curated knowledge the orchestrator would. Pinned skills are
  * always included (explicit user intent); trigger matches are capped and
- * budgeted. Everything is inlined (a worker cannot expand a global skill
- * pointer — validatePath confines its reads to the workspace).
+ * budgeted. A body past the budget is announced with the path of its
+ * SKILL.md, which a worker can read: the skill directories are registered
+ * as read-only paths for the file tools (see skill_read_paths.go).
  *
  * 100% cli-side: the registered workers.RegisterWorkerContextProvider hook
  * now points at workerTaskContext, no changes in cli/agent/workers.
