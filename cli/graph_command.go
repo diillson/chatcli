@@ -15,6 +15,7 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"math"
 	"strings"
@@ -36,6 +37,11 @@ const (
 // handleGraphCommand renders the knowledge graph (or a subject's local graph).
 func (cli *ChatCLI) handleGraphCommand(ctx context.Context, input string) {
 	arg := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(input), "/graph"))
+
+	if layout, ok := graphViewCommandLayout(arg); ok {
+		cli.openInteractiveGraph(ctx, layout)
+		return
+	}
 
 	g := cli.knowledgeGraph()
 	if g.Len() == 0 {
@@ -78,6 +84,34 @@ func (cli *ChatCLI) handleGraphCommand(ctx context.Context, input string) {
 	}
 	fmt.Println(colorize("  "+i18n.T("graph.cmd.rendered"), ColorGreen))
 	fmt.Println(colorize("  "+summary, ColorGray))
+}
+
+// graphViewCommandLayout reads "/graph view [layout]": the interactive page
+// in the browser, with no model turn. The layout is optional; the page opens
+// in its default one and the user switches there.
+func graphViewCommandLayout(arg string) (string, bool) {
+	fields := strings.Fields(strings.ToLower(arg))
+	if len(fields) == 0 || (fields[0] != "view" && fields[0] != "web" && fields[0] != "live") {
+		return "", false
+	}
+	if len(fields) > 1 {
+		return fields[1], true
+	}
+	return "", true
+}
+
+// openInteractiveGraph renders the whole knowledge graph with @graphview
+// and opens it in the browser.
+func (cli *ChatCLI) openInteractiveGraph(ctx context.Context, layout string) {
+	args, _ := json.Marshal(map[string]string{"source": "knowledge", "layout": layout})
+	out, err := plugins.NewBuiltinGraphViewPlugin().Execute(ctx, []string{string(args)})
+	if err != nil {
+		fmt.Println(colorize("  "+i18n.T("graph.cmd.error", err.Error()), ColorRed))
+		return
+	}
+	for _, line := range strings.Split(out, "\n") {
+		fmt.Println(colorize("  "+line, ColorGray))
+	}
 }
 
 // selectFullGraphNodes returns the structural nodes to draw: tags are excluded
