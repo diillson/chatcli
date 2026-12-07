@@ -310,11 +310,17 @@ type AgentMode struct {
 	// lastTurnState is the last state decision emitted for this run; a new
 	// one goes out only when what the model has in front of it changed.
 	lastTurnState string
-	// skillCharsInjected accumulates the characters of skill guidance this
-	// Run() has injected (startup blocks + mid-loop injections). Once it
-	// crosses skillRunBudget, later mid-loop activations degrade their
-	// bodies to read-on-demand pointers. Reset per Run().
+	// skillCharsInjected is the characters of skill guidance this Run() has
+	// riding in the window (startup blocks + mid-loop injections still
+	// inlined). While it sits at or above skillRunBudget, new mid-loop
+	// activations degrade their bodies to read-on-demand pointers. A
+	// mid-loop block that ages out hands its characters back (see
+	// skillBlockChars): the budget bounds what the model carries, not what
+	// it was ever shown. Reset per Run().
 	skillCharsInjected int
+	// skillBlockChars is each mid-loop skill's share of skillCharsInjected,
+	// kept so the share can be returned when its block collapses.
+	skillBlockChars map[string]int
 
 	// Session-scoped flag: true once we have warned the user that the
 	// history is approaching likely corporate-proxy payload limits and
@@ -1406,6 +1412,7 @@ func (a *AgentMode) Run(ctx context.Context, query string, additionalContext str
 	a.lastTurnState, a.lastTurnModel, a.lastTurnEffort = "", "", ""
 	a.lastCompactionDefer, a.rewritesDeferred = false, false
 	a.skillCharsInjected = 0
+	a.skillBlockChars = nil
 	a.lastBoardNudge = ""
 	// Slash-command allowed-tools overlay: staged by the expansion that
 	// initiated this run (gateway, ACP, one-shot, coder). Consumed here so

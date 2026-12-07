@@ -22,16 +22,31 @@ import (
 	"time"
 
 	"github.com/diillson/chatcli/models"
-	"github.com/diillson/chatcli/pkg/textfold"
 )
 
 const (
-	// selfEvolveMergeBodyCap bounds how much of a current skill body is sent to
-	// the merge call, so an unusually large skill cannot blow up the request.
-	selfEvolveMergeBodyCap = 6000
-	// selfEvolveMergeTimeout caps the targeted merge call.
+	// selfEvolveMergeBodyCap is the largest skill body the merge call
+	// takes. A body past it is NOT evolved: the merge returns the whole
+	// improved body, so sending a cut body meant writing back a cut skill
+	// — everything after the cap was lost the first time the skill
+	// evolved. Refusing leaves the skill as it is.
+	selfEvolveMergeBodyCap = 32_000
+	// selfEvolveMergeTimeout caps the targeted merge call for a short body.
 	selfEvolveMergeTimeout = 45 * time.Second
+	// selfEvolveMergeTimeoutMax caps it for the longest body a merge takes.
+	selfEvolveMergeTimeoutMax = 4 * time.Minute
 )
+
+// mergeTimeoutFor grows the merge deadline with the body the model has to
+// write back: the reply is the whole skill, so a fixed deadline that suits a
+// one-page skill cuts a long one off mid-answer, every time.
+func mergeTimeoutFor(bodyChars int) time.Duration {
+	d := selfEvolveMergeTimeout + time.Duration(bodyChars/200)*time.Second
+	if d > selfEvolveMergeTimeoutMax {
+		return selfEvolveMergeTimeoutMax
+	}
+	return d
+}
 
 const skillMergePrompt = `You are improving an existing ChatCLI skill named %q.
 
@@ -44,25 +59,27 @@ IMPROVEMENT TO INTEGRATE (from a recent conversation):
 %s
 
 Return ONLY the full improved markdown body. PRESERVE the steps that still
-apply, integrate the improvement, and keep it focused and well-ordered. Do NOT
+apply, integrate the improvement, and keep it focused and well-ordered. Keep
+every reference to a bundled file (scripts/..., templates/..., examples/...,
+references/...) the current body makes. Do NOT
 include YAML frontmatter, do NOT wrap the output in code fences, and do NOT add
 any commentary before or after.`
 
 // mergeSkillBody implements skillMerger via a single, targeted LLM call. It is
 // passed to applySkillCandidates by the worker; tests substitute a stub.
 func (cli *ChatCLI) mergeSkillBody(ctx context.Context, name, currentBody, improvement string) (string, error) {
+	if len(currentBody) > selfEvolveMergeBodyCap {
+		return "", fmt.Errorf("skill %q body is %d characters, past the %d a merge can rewrite whole; "+
+			"move detail into references/ to evolve it", name, len(currentBody), selfEvolveMergeBodyCap)
+	}
 	client := cli.getClient()
 	if client == nil {
 		return "", fmt.Errorf("no LLM client available for skill merge")
 	}
 
-	body := currentBody
-	if len(body) > selfEvolveMergeBodyCap {
-		body = textfold.Cut(body, selfEvolveMergeBodyCap) + "\n... [truncated] ..."
-	}
-	prompt := fmt.Sprintf(skillMergePrompt, name, body, strings.TrimSpace(improvement))
+	prompt := fmt.Sprintf(skillMergePrompt, name, currentBody, strings.TrimSpace(improvement))
 
-	ctx, cancel := context.WithTimeout(ctx, selfEvolveMergeTimeout)
+	ctx, cancel := context.WithTimeout(ctx, mergeTimeoutFor(len(currentBody)))
 	defer cancel()
 
 	history := []models.Message{{Role: "user", Content: prompt}}

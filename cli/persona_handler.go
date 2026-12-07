@@ -43,6 +43,8 @@ func NewPersonaHandler(logger *zap.Logger) *PersonaHandler {
 		logger.Warn("Failed to seed builtin skills", zap.Error(err))
 	}
 
+	registerSkillReadPaths(mgr)
+
 	return &PersonaHandler{
 		manager: mgr,
 		logger:  logger,
