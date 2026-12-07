@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.235.0](https://github.com/diillson/chatcli/compare/v1.234.0...v1.235.0) (2026-12-07)
+
+
+### Features
+
+* **dash:** give the live dashboard and the mind page the graph page's look ([#2047](https://github.com/diillson/chatcli/issues/2047)) ([656bf74](https://github.com/diillson/chatcli/commit/656bf742eecd6bf573a9dd1b180a8140d102eaa5))
+* **graphview:** rings, honeycomb and circle layouts with a fan-out per type ([#2046](https://github.com/diillson/chatcli/issues/2046)) ([c7864dc](https://github.com/diillson/chatcli/commit/c7864dcfbbbc1feb896ad0ce0271e368d874e01e))
+* **mcp:** give the sign-in callback page the graph page's look ([#2051](https://github.com/diillson/chatcli/issues/2051)) ([43fb113](https://github.com/diillson/chatcli/commit/43fb113758f3d832ef6fa2484f4d301eef1331a2))
+* **operator:** give the AIOps console the graph page's look ([#2050](https://github.com/diillson/chatcli/issues/2050)) ([a0ee8a6](https://github.com/diillson/chatcli/commit/a0ee8a6f6176e733912e4336783197009fec41ef))
+* **server:** send a skill's bundled files to remote clients ([#2044](https://github.com/diillson/chatcli/issues/2044)) ([cd5f753](https://github.com/diillson/chatcli/commit/cd5f753eed5ef85e145361721edf831916f68a3c))
+* **skills:** author and evolve skills as packages, not only instructions ([#2043](https://github.com/diillson/chatcli/issues/2043)) ([2eb9dcc](https://github.com/diillson/chatcli/commit/2eb9dccb7b13f8d3178ba7ec0533e4bf6b4fa02c))
+* **skills:** show the files a skill bundles wherever the skill is injected ([#2042](https://github.com/diillson/chatcli/issues/2042)) ([2487689](https://github.com/diillson/chatcli/commit/24876896e0d81a735535a37b0293bfb744ba1ce3))
+* **taskgraph:** give the task graph dashboard the graph page's look ([#2048](https://github.com/diillson/chatcli/issues/2048)) ([15cbbaa](https://github.com/diillson/chatcli/commit/15cbbaa866b854f00703b71e1c15657ca532c530))
+* **webui:** give the web UI the graph page's look ([#2049](https://github.com/diillson/chatcli/issues/2049)) ([87a630b](https://github.com/diillson/chatcli/commit/87a630b6f903e4d9719ed3fa658761ea0549cc8b))
+
+
+### Bug Fixes
+
+* **skills:** keep skill knowledge reachable past the injection budget ([#2041](https://github.com/diillson/chatcli/issues/2041)) ([9a531ce](https://github.com/diillson/chatcli/commit/9a531ceb963fdedbbf648405cd558cc344f04e3d))
+
 ## [1.234.0](https://github.com/diillson/chatcli/compare/v1.233.0...v1.234.0) (2026-12-06)
 
 
