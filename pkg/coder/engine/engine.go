@@ -99,6 +99,92 @@ func UnregisterAuxPath(path string) {
 	auxAllowedPaths = filtered
 }
 
+// auxReadPaths is the read-only sibling of auxAllowedPaths: directories a
+// run may read from and execute out of, and never write to. The skills
+// directories live here. A skill whose body did not fit the prompt is
+// announced as "read it at <path>", and a skill package advertises its
+// bundled documents and scripts by path; with the directory outside the
+// boundary every one of those reads was refused, so the guidance the model
+// was pointed at could not be opened from any project that does not sit
+// above the skills directory. Writing stays with the @skill tool, which
+// validates, versions and backs up what it changes.
+var (
+	auxReadPaths   []string
+	auxReadPathsMu sync.RWMutex
+)
+
+// RegisterAuxReadPath adds path to the read-only aux allowlist. No-op if
+// already registered or path is empty.
+func RegisterAuxReadPath(path string) {
+	if path == "" {
+		return
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return
+	}
+	auxReadPathsMu.Lock()
+	defer auxReadPathsMu.Unlock()
+	for _, existing := range auxReadPaths {
+		if existing == abs {
+			return
+		}
+	}
+	auxReadPaths = append(auxReadPaths, abs)
+}
+
+// UnregisterAuxReadPath removes path from the read-only aux allowlist.
+func UnregisterAuxReadPath(path string) {
+	if path == "" {
+		return
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return
+	}
+	auxReadPathsMu.Lock()
+	defer auxReadPathsMu.Unlock()
+	filtered := auxReadPaths[:0]
+	for _, existing := range auxReadPaths {
+		if existing != abs {
+			filtered = append(filtered, existing)
+		}
+	}
+	auxReadPaths = filtered
+}
+
+// AuxReadPaths returns the directories currently registered as read-only.
+func AuxReadPaths() []string {
+	return auxReadPathsSnapshot()
+}
+
+// auxReadPathsSnapshot returns a copy for safe iteration during validation.
+func auxReadPathsSnapshot() []string {
+	auxReadPathsMu.RLock()
+	defer auxReadPathsMu.RUnlock()
+	if len(auxReadPaths) == 0 {
+		return nil
+	}
+	out := make([]string, len(auxReadPaths))
+	copy(out, auxReadPaths)
+	return out
+}
+
+// withinAnyAux reports whether resolved lies in one of the given
+// directories, each resolved through its own links first so /tmp and
+// /private/tmp compare equal.
+func withinAnyAux(resolved string, dirs []string) bool {
+	for _, aux := range dirs {
+		if evalAux, err := filepath.EvalSymlinks(aux); err == nil {
+			aux = evalAux
+		}
+		if fspath.WithinBoundary(resolved, aux) {
+			return true
+		}
+	}
+	return false
+}
+
 // auxAllowedPathsSnapshot returns a copy for safe iteration during validation.
 func auxAllowedPathsSnapshot() []string {
 	auxAllowedPathsMu.RLock()
@@ -263,13 +349,13 @@ func (e *Engine) validatePathForAccess(target string, write bool) error {
 			// Check aux allowlist (e.g. session scratch dir, tool-result
 			// overflow). These are registered only by the CLI itself, so
 			// they're trusted.
-			for _, aux := range auxAllowedPathsSnapshot() {
-				if evalAux, err := filepath.EvalSymlinks(aux); err == nil {
-					aux = evalAux
-				}
-				if fspath.WithinBoundary(resolved, aux) {
-					return nil
-				}
+			if withinAnyAux(resolved, auxAllowedPathsSnapshot()) {
+				return nil
+			}
+			// Read-only aux directories (the skills directories) open for
+			// reading and executing, never for a write.
+			if !write && withinAnyAux(resolved, auxReadPathsSnapshot()) {
+				return nil
 			}
 			return fmt.Errorf("path %q is outside workspace boundary %q", target, e.WorkspaceRoot)
 		}

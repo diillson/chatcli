@@ -964,6 +964,9 @@ func NewChatCLI(ctx context.Context, manager manager.LLMManager, logger *zap.Log
 	// Set project directory for local agents/skills precedence
 	if projectDir := detectProjectDir(); projectDir != "" {
 		cli.personaHandler.GetManager().SetProjectDir(projectDir)
+		// The project's own skills sit under its root, which is above the
+		// workspace whenever chatcli starts in a subdirectory.
+		registerSkillReadPaths(cli.personaHandler.GetManager())
 		logger.Debug("Project directory set for persona", zap.String("dir", projectDir))
 	}
 
