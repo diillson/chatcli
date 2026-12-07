@@ -5,89 +5,96 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ChatCLI · Live</title>
 <style>
-  /* Tokens: one deliberate look, a dark terminal, the same the ChatCLI deck
-     uses. A light terminal theme is the only thing that overrides them. */
+  /* Tokens: one deliberate look, deep space with glowing marks, the same the
+     graph page uses. A light terminal theme is the only thing that overrides them. */
   :root {
-    --bg:#0B0E14; --panel:#10141C; --panel2:#151B26; --border:#1E2634; --text:#DCE3EB; --strong:#FFFFFF; --muted:#7D8798; --faint:#556070;
-    --amber:#FFB454; --cyan:#4FC3E8; --violet:#C79BFF; --green:#7FD962; --red:#E06C75;
+    --bg:#05050C; --bg2:color-mix(in srgb, var(--bg), #6A4CFF 9%); --panel:#0E0D1C; --panel2:#17152B; --border:#2A2745; --text:#E6E3F7; --strong:#FFFFFF; --muted:#8E8AA8; --faint:#5F5B7A;
+    --amber:#FF8A3D; --cyan:#7CC4FF; --violet:#C79BFF; --green:#5EEAD4; --red:#FF6B81;
     --accent:var(--cyan); --brand:var(--amber); --ok:var(--green); --err:var(--red); --warn:var(--amber);
-    --k-session:#FFB454; --k-agent:#C79BFF; --k-llm:#4FC3E8; --k-tool:#7FD962; --k-skill:#F2D66B;
-    --k-mcp:#FF8C69; --k-pattern:#F27DB5; --k-background:#8FA1B8; --k-conn:#4FD1C5; --k-rpc:#B8E05A; --k-turn:#8B9CFF; --k-decision:#E8A0FF;
+    --k-session:#FF8A3D; --k-agent:#C79BFF; --k-llm:#7CC4FF; --k-tool:#5EEAD4; --k-skill:#FFD166;
+    --k-mcp:#FF9E7A; --k-pattern:#F78FD0; --k-background:#9AA6C4; --k-conn:#4FD1C5; --k-rpc:#B8E05A; --k-turn:#8B9CFF; --k-decision:#E8A0FF;
+    --glass:color-mix(in srgb, var(--panel) 78%, transparent);
     --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,"Cascadia Code",Consolas,monospace;
     --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
     --ctl:var(--border);
   }
   * { box-sizing:border-box; }
   html,body { height:100%; margin:0; background:var(--bg); color:var(--text); font:12.5px/1.45 var(--mono); }
-  ::selection { background:#ffb45433; }
+  body { background:radial-gradient(ellipse at 42% 46%, var(--bg2), var(--bg) 72%); }
+  ::selection { background:#ff8a3d44; }
   #app { display:grid; grid-template-rows:auto auto 1fr auto; grid-template-columns:minmax(0,1fr) 360px; height:100%; }
   header { grid-row:1; grid-column:1 / 3; } #tiles { grid-row:2; grid-column:1 / 2; } #stage { grid-row:3; grid-column:1 / 2; }
   aside { grid-row:2 / 4; grid-column:2 / 3; } footer { grid-row:4; grid-column:1 / 3; }
   /* progress line: the deck's bar, here driven by activity */
-  #bar { position:fixed; top:0; left:0; height:2px; width:0; z-index:10; background:linear-gradient(90deg, var(--amber), var(--cyan)); transition:width .6s ease; }
-  /* titlebar: a macOS terminal window's */
-  header { display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:14px; padding:8px 14px;
-    background:var(--panel); border-bottom:1px solid var(--border); }
-  .lights { display:flex; gap:7px; }
-  .lights i { width:12px; height:12px; border-radius:50%; display:block; border:1px solid rgba(0,0,0,.25); }
-  .lights i:nth-child(1) { background:#FF5F57; } .lights i:nth-child(2) { background:#FEBC2E; } .lights i:nth-child(3) { background:#28C840; }
+  #bar { position:fixed; top:0; left:0; height:2px; width:0; z-index:10; background:linear-gradient(90deg, var(--amber), var(--cyan)); box-shadow:0 0 12px var(--amber); transition:width .6s ease; }
+  /* titlebar: the brand mark, the title and the controls on glass */
+  header { display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:14px; padding:10px 16px;
+    background:var(--glass); border-bottom:1px solid var(--border); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); }
+  .mark { font:700 12px var(--sans); letter-spacing:.22em; text-transform:uppercase; color:var(--muted); white-space:nowrap; }
+  .mark b { color:var(--brand); font-weight:700; text-shadow:0 0 14px color-mix(in srgb, var(--brand) 60%, transparent); }
   h1 { font-size:12px; font-weight:600; margin:0; color:var(--muted); letter-spacing:.02em; display:flex; align-items:center; justify-content:center; gap:10px; min-width:0; }
   h1 #title { color:var(--text); }
   h1 .sub { color:var(--muted); font-weight:400; }
   #beat { width:8px; height:8px; border-radius:50%; background:var(--faint); transition:background .2s, box-shadow .2s; }
-  #beat.on { background:var(--ok); box-shadow:0 0 10px var(--ok); }
+  #beat.on { background:var(--ok); box-shadow:0 0 12px var(--ok), 0 0 26px color-mix(in srgb, var(--ok) 45%, transparent); }
   .tools { display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:flex-end; }
   .chips { display:flex; gap:6px; flex-wrap:wrap; }
-  .chip { border:1px solid var(--border); border-radius:4px; padding:2px 9px; cursor:pointer; user-select:none;
-    background:transparent; color:var(--text); font:inherit; font-size:11px; display:inline-flex; align-items:center; gap:6px; }
-  .chip:hover { border-color:var(--muted); }
+  .chip { border:1px solid var(--border); border-radius:8px; padding:4px 10px; cursor:pointer; user-select:none;
+    background:var(--glass); color:var(--text); font:inherit; font-size:11px; display:inline-flex; align-items:center; gap:6px; }
+  .chip:hover { border-color:var(--brand); }
   .chip.off { opacity:.38; }
   .chip .dot { width:7px; height:7px; border-radius:50%; background:var(--faint); }
-  .chip.live .dot { background:var(--ok); box-shadow:0 0 6px var(--ok); }
+  .chip.live .dot { background:var(--ok); box-shadow:0 0 8px var(--ok); }
   .chip.self { border-color:var(--brand); }
-  button.ctl, select.ctl { background:transparent; color:var(--muted); border:1px solid var(--border); border-radius:4px;
-    padding:3px 9px; cursor:pointer; font:inherit; font-size:11px; }
-  button.ctl:hover, select.ctl:hover { color:var(--text); border-color:var(--muted); }
+  button.ctl, select.ctl { background:var(--glass); color:var(--text); border:1px solid var(--border); border-radius:8px;
+    padding:6px 11px; cursor:pointer; font:600 10.5px var(--sans); letter-spacing:.12em; text-transform:uppercase; line-height:1; }
+  button.ctl:hover, select.ctl:hover { color:var(--brand); border-color:var(--brand); }
   button.ctl:focus-visible, select.ctl:focus-visible, #search:focus-visible { outline:2px solid var(--cyan); outline-offset:2px; }
   select.ctl { appearance:none; -webkit-appearance:none; padding-right:16px; }
-  #search { background:var(--panel2); color:var(--text); border:1px solid var(--border); border-radius:4px; padding:3px 9px; font:inherit; font-size:11px; width:170px; }
+  select.ctl option { background:var(--panel); color:var(--text); text-transform:none; letter-spacing:0; }
+  #search { background:color-mix(in srgb, var(--text) 6%, transparent); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:5px 10px; font:inherit; font-size:11px; width:170px; }
   #search::placeholder { color:var(--faint); }
-  #search:focus { outline:none; border-color:var(--cyan); }
-  /* stat tiles: the deck's big mono numbers */
-  #tiles { display:grid; grid-template-columns:repeat(6, 1fr); gap:8px; padding:10px 14px 4px; background:var(--bg); }
-  .tile { background:var(--panel); border:1px solid var(--border); border-radius:6px; padding:9px 12px 8px; min-width:0; position:relative; }
-  .tile .n { font-size:20px; font-weight:700; letter-spacing:-.02em; font-variant-numeric:tabular-nums; line-height:1.15; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .tile .d { font-size:10px; color:var(--muted); margin-top:3px; letter-spacing:.06em; text-transform:uppercase; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #search:focus { outline:none; border-color:var(--brand); }
+  /* stat tiles: big mono numbers that glow in their own color */
+  #tiles { display:grid; grid-template-columns:repeat(6, 1fr); gap:10px; padding:12px 16px 6px; }
+  .tile { background:var(--glass); border:1px solid var(--border); border-radius:12px; padding:11px 14px 10px; min-width:0; position:relative; overflow:hidden;
+    box-shadow:0 8px 30px rgba(0,0,0,.35); }
+  .tile::before { content:""; position:absolute; left:0; right:0; top:0; height:1px; background:linear-gradient(90deg, transparent, currentColor, transparent); opacity:.55; }
+  .tile { color:var(--muted); }
+  .tile.a { color:var(--amber); } .tile.c { color:var(--cyan); } .tile.g { color:var(--green); } .tile.v { color:var(--violet); } .tile.e.hot { color:var(--red); }
+  .tile .n { font-size:21px; font-weight:700; letter-spacing:-.02em; font-variant-numeric:tabular-nums; line-height:1.15; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+    text-shadow:0 0 18px color-mix(in srgb, currentColor 55%, transparent); color:var(--text); }
+  .tile .d { font:600 9.5px var(--sans); color:var(--muted); margin-top:4px; letter-spacing:.16em; text-transform:uppercase; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .tile.a .n { color:var(--amber); } .tile.c .n { color:var(--cyan); } .tile.g .n { color:var(--green); } .tile.v .n { color:var(--violet); }
   .tile.e .n { color:var(--muted); } .tile.e.hot .n { color:var(--red); }
   .tile.e { cursor:pointer; } .tile.e.on { border-color:var(--red); }
   #spark { position:absolute; right:10px; top:8px; width:96px; height:30px; opacity:.9; }
   @media (max-width:1100px) { #tiles { grid-template-columns:repeat(3, 1fr); } }
   /* stage */
-  #stage { position:relative; overflow:hidden; background:var(--bg);
-    background-image:radial-gradient(circle at 1px 1px, #1a2130 1px, transparent 0); background-size:26px 26px; }
+  #stage { position:relative; overflow:hidden; }
   canvas { position:absolute; inset:0; width:100%; height:100%; display:block; cursor:grab; touch-action:none; }
   canvas.over { cursor:move; }
   canvas.drag { cursor:grabbing; }
   #empty { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; text-align:center;
     color:var(--muted); padding:40px; pointer-events:none; white-space:pre-line; font-size:13px; line-height:1.7; }
-  #empty .ps1 { color:var(--green); } #empty .cur::after { content:"▋"; color:var(--amber); animation:blink 1.05s steps(1) infinite; }
+  #empty .ps1 { color:var(--brand); } #empty .cur::after { content:"▋"; color:var(--amber); animation:blink 1.05s steps(1) infinite; }
   @keyframes blink { 50% { opacity:0; } }
   @media (prefers-reduced-motion:reduce) { #empty .cur::after { animation:none; } #bar { transition:none; } }
   /* feed: a tail of the log */
-  aside { border-left:1px solid var(--border); background:var(--panel); display:flex; flex-direction:column; min-height:0; }
-  aside .bar { display:flex; align-items:center; gap:6px; padding:9px 10px 6px; border-bottom:1px solid var(--border); }
+  aside { border:1px solid var(--border); border-radius:12px; margin:12px 16px 10px 0; background:var(--glass); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px);
+    box-shadow:0 8px 30px rgba(0,0,0,.35); display:flex; flex-direction:column; min-height:0; overflow:hidden; }
+  aside .bar { display:flex; align-items:center; gap:6px; padding:10px 12px 8px; border-bottom:1px solid var(--border); }
   aside .bar h2 { flex:1; min-width:0; }
-  aside h2 { font-size:11px; letter-spacing:.06em; color:var(--muted); margin:0; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  aside h2::before { content:"$ "; color:var(--brand); }
-  aside .bar button.ctl, aside .bar select.ctl { padding:2px 7px; font-size:10.5px; }
+  aside h2 { font:600 10px var(--sans); letter-spacing:.16em; text-transform:uppercase; color:var(--muted); margin:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  aside h2::before { content:"◆ "; color:var(--brand); }
+  aside .bar button.ctl, aside .bar select.ctl { padding:5px 7px; font-size:9px; letter-spacing:.06em; }
   aside .bar button.ctl.on { border-color:var(--err); color:var(--err); }
   #feed { overflow:auto; flex:1; padding:4px 6px 10px; font-size:11.5px; }
   #feed.only-err .row:not(.err) { display:none; }
-  .row { display:grid; grid-template-columns:52px 8px 1fr auto; gap:7px; align-items:baseline; padding:2px 6px; border-radius:4px; }
-  .row:hover { background:var(--panel2); }
+  .row { display:grid; grid-template-columns:52px 8px 1fr auto; gap:7px; align-items:baseline; padding:3px 7px; border-radius:6px; }
+  .row:hover { background:color-mix(in srgb, var(--text) 7%, transparent); }
   .row .t { color:var(--faint); font-variant-numeric:tabular-nums; font-size:10.5px; }
-  .row .k { width:7px; height:7px; border-radius:50%; align-self:center; }
+  .row .k { width:7px; height:7px; border-radius:50%; align-self:center; box-shadow:0 0 7px currentColor; }
   .row .n { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .row .n small { color:var(--muted); font-size:10.5px; }
   .row .d { color:var(--muted); font-variant-numeric:tabular-nums; font-size:10.5px; }
@@ -96,20 +103,21 @@
   .row.mark .k { border-radius:1px; transform:rotate(45deg); }
   .row.route .n { color:var(--strong); }
   /* popover: a small window */
-  #pop { position:absolute; min-width:250px; max-width:360px; background:var(--panel); border:1px solid var(--border);
-    border-radius:6px; padding:0; box-shadow:0 14px 40px rgba(0,0,0,.55); display:none; z-index:5; overflow:hidden; }
-  #pop .ttl { display:flex; align-items:center; gap:8px; padding:7px 10px; background:var(--panel2); border-bottom:1px solid var(--border); }
-  #pop .ttl .lights i { width:9px; height:9px; }
+  #pop { position:absolute; min-width:250px; max-width:360px; background:color-mix(in srgb, var(--panel) 92%, transparent); border:1px solid var(--border);
+    border-radius:12px; padding:0; box-shadow:0 14px 40px rgba(0,0,0,.55); display:none; z-index:5; overflow:hidden; backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); }
+  #pop .ttl { display:flex; align-items:center; gap:8px; padding:9px 12px; border-bottom:1px solid var(--border); }
+  #pop .ttl .pd { width:8px; height:8px; border-radius:50%; flex:none; box-shadow:0 0 9px currentColor; background:currentColor; }
   #pop h3 { margin:0; font-size:12px; color:var(--strong); word-break:break-all; font-weight:600; }
   #pop table { border-collapse:collapse; width:100%; margin:8px 10px 10px; width:calc(100% - 20px); font-size:11.5px; }
   #pop td { padding:1px 0; vertical-align:top; } #pop td:first-child { color:var(--muted); padding-right:12px; white-space:nowrap; }
   #pop td:last-child { word-break:break-all; }
-  #legend { position:absolute; left:12px; bottom:10px; display:flex; gap:5px; flex-wrap:wrap; max-width:70%; }
-  #legend .chip { font-size:10px; letter-spacing:.06em; text-transform:uppercase; padding:2px 8px; background:color-mix(in srgb, var(--panel) 80%, transparent); }
-  /* statusbar: the deck's */
-  footer { display:flex; align-items:center; gap:18px; padding:6px 14px; font-size:10.5px; letter-spacing:.04em; color:var(--muted);
-    background:color-mix(in srgb, var(--panel) 88%, transparent); border-top:1px solid var(--border); }
-  footer .brand { color:var(--brand); font-weight:600; }
+  #legend { position:absolute; left:12px; bottom:10px; display:flex; gap:5px; flex-wrap:wrap; max-width:calc(100% - 24px); }
+  #legend .chip { font:600 9px var(--sans); letter-spacing:.1em; text-transform:uppercase; padding:4px 8px; }
+  #legend .chip:not(.off) .dot { box-shadow:0 0 7px currentColor; }
+  /* statusbar */
+  footer { display:flex; align-items:center; gap:18px; padding:7px 16px; font-size:10.5px; letter-spacing:.04em; color:var(--muted);
+    background:var(--glass); border-top:1px solid var(--border); }
+  footer .brand { color:var(--brand); font:700 10px var(--sans); letter-spacing:.2em; text-transform:uppercase; }
   footer .spacer { flex:1; }
   footer b { color:var(--text); font-weight:600; font-variant-numeric:tabular-nums; }
   #err { color:var(--err); }
@@ -118,7 +126,18 @@
      above from the palette the server exports from ui/theme, so no color
      lives here: these rules are only the manner. No window lights, glow or
      gradient; thin borders; a state is a shape as well as its one accent. */
-  :root[data-skin] .lights { display:none; }
+  :root[data-skin] .mark { display:none; }
+  :root[data-skin] body { background:var(--bg); }
+  :root[data-skin] header, :root[data-skin] footer { background:var(--panel); backdrop-filter:none; -webkit-backdrop-filter:none; padding-left:14px; padding-right:14px; }
+  :root[data-skin] aside { margin:0; border:0; border-left:1px solid var(--border); border-radius:0; background:var(--panel); box-shadow:none; backdrop-filter:none; -webkit-backdrop-filter:none; }
+  :root[data-skin] .tile, :root[data-skin] .chip, :root[data-skin] button.ctl, :root[data-skin] select.ctl { background:var(--panel); box-shadow:none; border-radius:4px; }
+  :root[data-skin] .tile::before { display:none; }
+  :root[data-skin] .tile .n, :root[data-skin] .mark b { text-shadow:none; }
+  :root[data-skin] .row .k, :root[data-skin] #legend .chip .dot, :root[data-skin] #bar { box-shadow:none; }
+  :root[data-skin] #pop { background:var(--panel); backdrop-filter:none; -webkit-backdrop-filter:none; border-radius:6px; }
+  :root[data-skin] #pop .ttl .pd { display:none; }
+  :root[data-skin] button.ctl, :root[data-skin] select.ctl { color:var(--muted); }
+  :root[data-skin] aside h2::before { content:"$ "; }
   :root[data-skin] header { grid-template-columns:auto 1fr; }
   :root[data-skin] #bar { background:var(--strong); }
   :root[data-skin] #stage { background-image:none; }
@@ -155,7 +174,7 @@
 <div id="bar"></div>
 <div id="app">
   <header>
-    <div class="lights"><i></i><i></i><i></i></div>
+    <div class="mark"><b>◆ chatcli</b> live</div>
     <h1><span id="beat"></span><span id="title">chatcli — live</span><span class="sub" id="subtitle"></span></h1>
     <div class="tools">
       <div class="chips" id="instances"></div>
@@ -711,6 +730,26 @@ function stateMark(x, y, shape, col) {
   else { ctx.moveTo(x, y - 5); ctx.lineTo(x + 5, y); ctx.lineTo(x, y + 5); ctx.lineTo(x - 5, y); ctx.closePath(); }
   ctx.fill();
 }
+// glow paints a soft additive halo: what makes a live mark read as a light.
+function glow(x, y, r, col, a) {
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, col); g.addColorStop(1, "transparent");
+  const ga = ctx.globalAlpha, op = ctx.globalCompositeOperation;
+  ctx.globalAlpha = ga * a; ctx.globalCompositeOperation = "lighter"; ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  ctx.globalAlpha = ga; ctx.globalCompositeOperation = op;
+}
+// Stars behind the stage, fixed on the screen: the default look's backdrop.
+const STARS = Array.from({length: 150}, (_, i) => ({x: (i * 0.61803398875) % 1, y: (i * 0.75487766625) % 1, s: .35 + (i * 37 % 10) / 14, p: i * 1.7}));
+function drawStars(now) {
+  const w = cv.width, h = cv.height, calm = matchMedia("(prefers-reduced-motion:reduce)").matches;
+  ctx.fillStyle = cssVar("--text");
+  for (const st of STARS) {
+    ctx.globalAlpha = .1 + .22 * (calm ? .5 : .5 + .5 * Math.sin(now / 1400 + st.p));
+    ctx.beginPath(); ctx.arc(st.x * w, st.y * h, st.s * dpr, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
 function draw(now) {
   const flat = skinOn();
   const dt = Math.min(.1, (now - last) / 1000); last = now;
@@ -718,6 +757,7 @@ function draw(now) {
   if (state.autoFit) fit();
   const k = state.cam.k;
   ctx.setTransform(1,0,0,1,0,0); ctx.clearRect(0,0,cv.width,cv.height);
+  if (!flat) drawStars(now);
   ctx.setTransform(dpr*k,0,0,dpr*k,dpr*state.cam.x*k,dpr*state.cam.y*k);
   const C = {bg:cssVar("--bg"), border:cssVar("--border"), panel:cssVar("--panel"), panel2:cssVar("--panel2"), text:cssVar("--text"), strong:cssVar("--strong"), muted:cssVar("--muted"), faint:cssVar("--faint"), err:cssVar("--err"), ok:cssVar("--ok"), accent:cssVar("--accent"), brand:cssVar("--brand"), ctl:cssVar("--ctl")};
   const MONO = cssVar("--mono") || "ui-monospace,Menlo,monospace";
@@ -732,18 +772,28 @@ function draw(now) {
   let active = 0, shown = 0;
   for (const b of world.bands) {                       // one terminal window per process, bottom to top
     ctx.globalAlpha = b.inst.alive ? .92 : .5;
+    const BR = flat ? 8 : 14;
     if (!flat && (b.placed || state.bandZ.length > 1)) { ctx.shadowColor = "rgba(0,0,0,.6)"; ctx.shadowBlur = 24; ctx.shadowOffsetY = 6; }
-    ctx.fillStyle = C.bg; rr(b.x, b.y, b.w, b.h, 8); ctx.fill(); ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
-    ctx.fillStyle = C.panel; rr(b.x, b.y, b.w, b.h, 8); ctx.fill();
+    ctx.fillStyle = C.bg; rr(b.x, b.y, b.w, b.h, BR); ctx.fill(); ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+    if (flat) { ctx.fillStyle = C.panel; rr(b.x, b.y, b.w, b.h, BR); ctx.fill(); }
+    else {                                                                   // glass lit from the top-left corner
+      const g = ctx.createLinearGradient(b.x, b.y, b.x + b.w * .6, b.y + b.h);
+      g.addColorStop(0, C.panel2); g.addColorStop(1, C.panel);
+      ctx.fillStyle = g; rr(b.x, b.y, b.w, b.h, BR); ctx.fill();
+    }
     ctx.strokeStyle = drag && drag.band === b.tok ? C.brand : C.border; ctx.lineWidth = 1; ctx.stroke();
-    ctx.save(); rr(b.x, b.y, b.w, b.h, 8); ctx.clip();                      // titlebar strip
-    ctx.fillStyle = C.panel2; ctx.fillRect(b.x, b.y, b.w, 28);
+    ctx.save(); rr(b.x, b.y, b.w, b.h, BR); ctx.clip();                     // titlebar strip
+    if (flat) ctx.fillStyle = C.panel2, ctx.fillRect(b.x, b.y, b.w, 28);
     ctx.fillStyle = C.border; ctx.fillRect(b.x, b.y + 28, b.w, 1);
     ctx.restore();
-    if (!flat) [["#FF5F57", 0], ["#FEBC2E", 1], ["#28C840", 2]].forEach(([c, i]) => { ctx.beginPath(); ctx.arc(b.x + 16 + i * 15, b.y + 14, 5, 0, Math.PI * 2); ctx.fillStyle = c; ctx.globalAlpha = b.inst.alive ? 1 : .45; ctx.fill(); });
+    if (!flat) {                                                             // one live mark instead of window lights
+      const lc = b.inst.alive ? C.ok : C.faint;
+      if (b.inst.alive) glow(b.x + 18, b.y + 14, 11 + 3 * Math.sin(now / 520), lc, .55);
+      ctx.beginPath(); ctx.arc(b.x + 18, b.y + 14, 3.5, 0, Math.PI * 2); ctx.fillStyle = lc; ctx.fill();
+    }
     ctx.globalAlpha = 1; ctx.textBaseline = "middle"; ctx.font = "600 10.5px " + MONO;
     const m = b.inst.meta, title = (m.surface || "chatcli") + " · pid " + m.pid + (m.workdir ? " · ~/" + m.workdir : "") + (b.inst.alive ? "" : " · " + S("ended", "ended"));
-    ctx.fillStyle = b.inst.alive ? C.text : C.muted; ctx.fillText(title, b.x + (flat ? 14 : 60), b.y + 14);
+    ctx.fillStyle = b.inst.alive ? C.text : C.muted; ctx.fillText(title, b.x + (flat ? 14 : 34), b.y + 14);
     const fig = bandFigures(b.tok);
     if (fig) { ctx.textAlign = "right"; ctx.fillStyle = C.brand; ctx.fillText(fig, b.x + b.w - 12, b.y + 14); ctx.textAlign = "left"; }
     ctx.textBaseline = "top";
@@ -760,7 +810,7 @@ function draw(now) {
     if (!a || !b || a.inst !== inst || !visible(a) || !visible(b)) continue;
     const p = bez(a, b), col = cssVar("--k-" + b.kind) || C.accent, hot = b.active > 0;
     ctx.beginPath(); ctx.moveTo(p.x1, p.y1); ctx.bezierCurveTo(p.c1x, p.y1, p.c2x, p.y2, p.x2, p.y2);
-    ctx.strokeStyle = hot || e.fire > 0 ? col : C.border; ctx.globalAlpha = hot ? .9 : .35 + e.fire * .55; ctx.lineWidth = hot ? 1.8 : 1.1 + e.fire;
+    ctx.strokeStyle = col; ctx.globalAlpha = hot ? .9 : .16 + e.fire * .7; ctx.lineWidth = hot ? 1.8 : 1 + e.fire;   // a quiet edge keeps a trace of its kind's color
     // A quiet edge is still information: under a skin it takes the muted ink at full strength, a live one the strong ink.
     if (flat) { ctx.strokeStyle = hot || e.fire > 0 ? C.strong : C.muted; ctx.globalAlpha = 1; ctx.lineWidth = hot ? 1.8 : 1; }
     if (hot) { ctx.setLineDash([7, 6]); ctx.lineDashOffset = -now / 1000 * 30; }
@@ -773,7 +823,10 @@ function draw(now) {
     pt.t += dt * 1.7;
     const q = bezPoint(bez(a, b), pt.t), col = pt.err ? C.err : (cssVar("--k-" + b.kind) || C.accent);
     if (flat) { stateMark(q.x, q.y, pt.err ? "dia" : "dot", pt.err ? C.err : C.strong); return true; }
-    ctx.beginPath(); ctx.arc(q.x, q.y, 3, 0, Math.PI*2); ctx.fillStyle = col; ctx.shadowColor = col; ctx.shadowBlur = 14; ctx.fill(); ctx.shadowBlur = 0;
+    const tail = bezPoint(bez(a, b), Math.max(0, pt.t - .06));           // a spark with a short tail
+    ctx.strokeStyle = col; ctx.globalAlpha = .5; ctx.lineWidth = 2; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(tail.x, tail.y); ctx.lineTo(q.x, q.y); ctx.stroke(); ctx.globalAlpha = 1; ctx.lineCap = "butt";
+    glow(q.x, q.y, 13, col, .85);
+    ctx.beginPath(); ctx.arc(q.x, q.y, 2.4, 0, Math.PI*2); ctx.fillStyle = "#fff"; ctx.fill();
     return true;
   });
   for (const n of state.nodes.values()) {              // nodes
@@ -784,13 +837,18 @@ function draw(now) {
     const failed = (n.errors || n.status === "error") && !hot;
     if (flat) { paintFlatNode(n, C, MONO, hot, failed); ctx.globalAlpha = 1; continue; }
     if (found && state.query) { ctx.shadowColor = C.accent; ctx.shadowBlur = 18; }
-    if (hot || n.flash > 0) { ctx.shadowColor = col; ctx.shadowBlur = 8 + 16 * Math.max(n.flash, hot ? .35 + .3 * Math.abs(Math.sin(now / 420)) : 0); }
-    ctx.fillStyle = hot ? C.panel2 : C.panel; rr(n.x, n.y, NODE_W, NODE_H, 6); ctx.fill(); ctx.shadowBlur = 0;
+    const lit = Math.max(n.flash, hot ? .45 + .3 * Math.abs(Math.sin(now / 420)) : 0);
+    if (lit > 0) { ctx.shadowColor = col; ctx.shadowBlur = 10 + 22 * lit; }
+    ctx.fillStyle = C.panel; rr(n.x, n.y, NODE_W, NODE_H, 10); ctx.fill(); ctx.shadowBlur = 0;
+    const tint = ctx.createLinearGradient(n.x, n.y, n.x + NODE_W, n.y);     // the card is tinted by its kind, more while it runs
+    tint.addColorStop(0, col); tint.addColorStop(1, "transparent");
+    const ga = ctx.globalAlpha; ctx.globalAlpha = ga * (.1 + .16 * lit); ctx.fillStyle = tint; rr(n.x, n.y, NODE_W, NODE_H, 10); ctx.fill(); ctx.globalAlpha = ga;
     ctx.strokeStyle = (n.errors || n.status === "error") && !hot ? C.err : (hot ? col : C.border); // a node whose current state is an error (an MCP server that failed) is red too, not only one with failed calls
-    ctx.lineWidth = hot ? 1.4 : 1; ctx.stroke();
-    ctx.fillStyle = col; rr(n.x, n.y, 4, NODE_H, 2); ctx.fill();
+    ctx.lineWidth = hot ? 1.4 : 1; rr(n.x, n.y, NODE_W, NODE_H, 10); ctx.stroke();
+    if (lit > 0) glow(n.x + 13, n.y + 17, 9 + 7 * lit, col, .7);              // the kind's dot, a small star while the node is lit
+    ctx.fillStyle = col; ctx.beginPath(); ctx.arc(n.x + 13, n.y + 17, 3.2, 0, Math.PI * 2); ctx.fill();
     ctx.textBaseline = "alphabetic"; ctx.fillStyle = C.strong; ctx.font = "600 11.5px " + MONO;
-    ctx.fillText(clip(n.name, NODE_W - 28), n.x + 14, n.y + 21);
+    ctx.fillText(clip(n.name, NODE_W - 40), n.x + 24, n.y + 21);
     ctx.fillStyle = C.muted; ctx.font = "10.5px " + MONO;
     ctx.fillText(clip(subline(n), NODE_W - 28), n.x + 14, n.y + 39);
     if (n.pin) { ctx.strokeStyle = C.muted; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(n.x + NODE_W - 11, n.y + NODE_H - 11, 3, 0, Math.PI*2); ctx.stroke(); }   // placed by hand
@@ -908,7 +966,7 @@ function renderLegend() {
 function showPop(n, sx, sy) {
   const pop = $("pop"); pop.textContent = "";
   const ttl = document.createElement("div"); ttl.className = "ttl";
-  const lights = document.createElement("div"); lights.className = "lights"; for (let i = 0; i < 3; i++) lights.appendChild(document.createElement("i"));
+  const lights = document.createElement("span"); lights.className = "pd"; lights.style.color = kindVar(n.kind, "--accent");
   const h = document.createElement("h3"); h.textContent = n.name; h.style.color = kindVar(n.kind, "--strong");
   ttl.append(lights, h); pop.appendChild(ttl);
   const table = document.createElement("table");
