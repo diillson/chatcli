@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.235.3](https://github.com/diillson/chatcli/compare/v1.235.2...v1.235.3) (2026-12-09)
+
+
+### Bug Fixes
+
+* **agent:** offer builtins under function names every provider accepts ([#2058](https://github.com/diillson/chatcli/issues/2058)) ([36c784e](https://github.com/diillson/chatcli/commit/36c784e886be1ad0cff8ac7890a00ebc533c7455))
+* **llm:** send every tool under a name all providers accept ([#2060](https://github.com/diillson/chatcli/issues/2060)) ([d6eff06](https://github.com/diillson/chatcli/commit/d6eff069dc764c2ad79d59bdc7eb903e1ccc16f0))
+
 ## [1.235.2](https://github.com/diillson/chatcli/compare/v1.235.1...v1.235.2) (2026-12-09)
 
 
