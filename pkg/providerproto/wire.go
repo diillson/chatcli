@@ -24,6 +24,11 @@ const (
 	// EndpointChat is the completion request (streaming or not, with or
 	// without tools).
 	EndpointChat Endpoint = "chat"
+	// EndpointChatStream is the completion request when the client asked
+	// for a stream ("stream": true in the body), for a backend that serves
+	// streaming somewhere else. Unset, it is EndpointChat. The gemini
+	// client never streams.
+	EndpointChatStream Endpoint = "chatStream"
 	// EndpointCountTokens is the token-count request. Only the
 	// anthropic-messages and gemini clients make it.
 	EndpointCountTokens Endpoint = "countTokens"
@@ -32,6 +37,10 @@ const (
 // ModelPlaceholder is replaced by the model id in endpoint paths and query
 // values.
 const ModelPlaceholder = "{model}"
+
+// UUIDPlaceholder is replaced in header values by a random UUID, a new one
+// for every request: a correlation id the backend requires per call.
+const UUIDPlaceholder = "{uuid}"
 
 // WireBodyReserved is the one request field a plugin may not touch: the
 // built-in client decides whether the answer is a stream and parses it
@@ -44,6 +53,7 @@ const (
 	MaxWireBodyRules    = 64
 	MaxWireBodyDepth    = 16
 	MaxWireQueryParams  = 32
+	MaxWireHeaders      = 32
 	MaxWireSetValueSize = 64 << 10
 )
 
@@ -64,6 +74,12 @@ type Wire struct {
 	// Query is added to every request sent to Dialect.BaseURL, replacing
 	// a parameter of the same name. ModelPlaceholder is replaced in values.
 	Query map[string]string `json:"query,omitempty"`
+	// Headers is added to every request sent to Dialect.BaseURL.
+	// ModelPlaceholder and UUIDPlaceholder are replaced in values. A header
+	// of the same name from auth/token or Model.Headers wins. Credentials
+	// do not belong here (auth/token carries them, out of the HTTP log),
+	// and the headers a built-in client authenticates with are refused.
+	Headers map[string]string `json:"headers,omitempty"`
 	// Body edits every JSON request body.
 	Body *WireBody `json:"body,omitempty"`
 }
@@ -93,16 +109,16 @@ type WireBody struct {
 func DefaultEndpointPath(api DialectAPI, ep Endpoint) (path string, ok bool) {
 	switch api {
 	case DialectOpenAIChat:
-		if ep == EndpointChat {
+		if ep == EndpointChat || ep == EndpointChatStream {
 			return "/chat/completions", true
 		}
 	case DialectOpenAIResponses:
-		if ep == EndpointChat {
+		if ep == EndpointChat || ep == EndpointChatStream {
 			return "/responses", true
 		}
 	case DialectAnthropicMessages:
 		switch ep {
-		case EndpointChat:
+		case EndpointChat, EndpointChatStream:
 			return "/messages", true
 		case EndpointCountTokens:
 			return "/messages/count_tokens", true
@@ -120,7 +136,7 @@ func DefaultEndpointPath(api DialectAPI, ep Endpoint) (path string, ok bool) {
 
 // IsZero reports whether w changes nothing.
 func (w *Wire) IsZero() bool {
-	return w == nil || (len(w.Endpoints) == 0 && len(w.Query) == 0 && w.Body.isZero())
+	return w == nil || (len(w.Endpoints) == 0 && len(w.Query) == 0 && len(w.Headers) == 0 && w.Body.isZero())
 }
 
 func (b *WireBody) isZero() bool {
@@ -133,8 +149,8 @@ func (w *Wire) Validate() error {
 		return nil
 	}
 	for _, ep := range sortedKeys(w.Endpoints) {
-		if ep != EndpointChat && ep != EndpointCountTokens {
-			return fmt.Errorf("wire: unknown endpoint %q (want %q or %q)", ep, EndpointChat, EndpointCountTokens)
+		if ep != EndpointChat && ep != EndpointChatStream && ep != EndpointCountTokens {
+			return fmt.Errorf("wire: unknown endpoint %q (want %q, %q or %q)", ep, EndpointChat, EndpointChatStream, EndpointCountTokens)
 		}
 		if err := validateEndpointValue(w.Endpoints[ep]); err != nil {
 			return fmt.Errorf("wire: endpoint %s: %w", ep, err)
@@ -149,6 +165,14 @@ func (w *Wire) Validate() error {
 		}
 		if err := validatePlaceholders(w.Query[k]); err != nil {
 			return fmt.Errorf("wire: query %s: %w", k, err)
+		}
+	}
+	if len(w.Headers) > MaxWireHeaders {
+		return fmt.Errorf("wire: %d headers, at most %d", len(w.Headers), MaxWireHeaders)
+	}
+	for _, k := range sortedKeys(w.Headers) {
+		if err := validateHeader(k, w.Headers[k]); err != nil {
+			return fmt.Errorf("wire: header %w", err)
 		}
 	}
 	return w.Body.validate()
@@ -178,11 +202,41 @@ func validateEndpointValue(v string) error {
 }
 
 // validatePlaceholders rejects any brace that is not part of
-// ModelPlaceholder, so a typo ("{deployment}") fails at load time instead
-// of reaching the backend literally.
-func validatePlaceholders(v string) error {
-	if rest := strings.ReplaceAll(v, ModelPlaceholder, ""); strings.ContainsAny(rest, "{}") {
-		return fmt.Errorf("%q has a placeholder other than %s", v, ModelPlaceholder)
+// ModelPlaceholder (or of one of also), so a typo ("{deployment}") fails at
+// load time instead of reaching the backend literally.
+func validatePlaceholders(v string, also ...string) error {
+	rest := strings.ReplaceAll(v, ModelPlaceholder, "")
+	for _, p := range also {
+		rest = strings.ReplaceAll(rest, p, "")
+	}
+	if strings.ContainsAny(rest, "{}") {
+		return fmt.Errorf("%q has a placeholder other than %s", v, strings.Join(append([]string{ModelPlaceholder}, also...), " and "))
+	}
+	return nil
+}
+
+// reservedWireHeaders cannot come from Wire.Headers: the first four are how
+// a built-in client authenticates (the host replaces them with what
+// auth/token returns), the others belong to the HTTP transport.
+var reservedWireHeaders = map[string]bool{
+	"authorization": true, "x-api-key": true, "x-goog-api-key": true, "api-key": true,
+	"host": true, "content-length": true, "content-type": true, "transfer-encoding": true, "connection": true,
+}
+
+func validateHeader(name, value string) error {
+	if name == "" || strings.ContainsFunc(name, func(r rune) bool {
+		return r <= ' ' || r >= 0x7f || strings.ContainsRune(`()<>@,;:\"/[]?={}`, r)
+	}) {
+		return fmt.Errorf("name %q is not an HTTP header name", name)
+	}
+	if reservedWireHeaders[strings.ToLower(name)] {
+		return fmt.Errorf("%s is set by the host; credentials come from auth/token", name)
+	}
+	if strings.ContainsFunc(value, func(r rune) bool { return (r < ' ' && r != '\t') || r == 0x7f }) {
+		return fmt.Errorf("%s: the value has control characters", name)
+	}
+	if err := validatePlaceholders(value, UUIDPlaceholder); err != nil {
+		return fmt.Errorf("%s: %w", name, err)
 	}
 	return nil
 }
@@ -282,7 +336,7 @@ func validWireKey(s string) bool {
 }
 
 // MergeWire layers a model's Wire over the plugin's: the model's endpoints,
-// query parameters, renames and sets win key by key, and its drops are
+// query parameters, headers, renames and sets win key by key, and its drops are
 // added to the plugin's. Neither argument is modified; nil means no Wire.
 func MergeWire(base, over *Wire) *Wire {
 	if base.IsZero() && over.IsZero() {
@@ -304,6 +358,12 @@ func MergeWire(base, over *Wire) *Wire {
 				out.Query = map[string]string{}
 			}
 			out.Query[k] = v
+		}
+		for k, v := range w.Headers {
+			if out.Headers == nil {
+				out.Headers = map[string]string{}
+			}
+			out.Headers[k] = v
 		}
 		if w.Body.isZero() {
 			continue
@@ -341,8 +401,14 @@ func ResolveEndpoint(baseURL string, api DialectAPI, w *Wire, ep Endpoint, model
 	if !ok {
 		return "", false, nil
 	}
-	if w != nil && w.Endpoints[ep] != "" {
-		path = w.Endpoints[ep]
+	if w != nil {
+		override := w.Endpoints[ep]
+		if override == "" && ep == EndpointChatStream {
+			override = w.Endpoints[EndpointChat]
+		}
+		if override != "" {
+			path = override
+		}
 	}
 	raw := strings.ReplaceAll(path, ModelPlaceholder, url.PathEscape(model))
 	if strings.HasPrefix(raw, "/") {

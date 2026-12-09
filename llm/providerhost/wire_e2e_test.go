@@ -28,6 +28,7 @@ import (
 // seenRequest is what the fake backend received.
 type seenRequest struct {
 	path, query string
+	header      http.Header
 	body        map[string]any
 }
 
@@ -46,7 +47,7 @@ func (b *wireBackend) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var body map[string]any
 	_ = json.Unmarshal(raw, &body)
 	b.mu.Lock()
-	b.seen = append(b.seen, seenRequest{path: r.URL.Path, query: r.URL.RawQuery, body: body})
+	b.seen = append(b.seen, seenRequest{path: r.URL.Path, query: r.URL.RawQuery, header: r.Header.Clone(), body: body})
 	first := len(b.seen) == 1
 	b.mu.Unlock()
 	if first && b.expireFirst {
@@ -330,4 +331,73 @@ func TestWireRejectsMalformedRules(t *testing.T) {
 			t.Fatalf("Models error = %v, want one naming the model", err)
 		}
 	})
+}
+
+// A backend that wants a correlation id of its own on every call and
+// serves streaming at another endpoint: both come from the wire rules, the
+// stream is read by the built-in client, and each call has its own id.
+func TestWireCorrelationHeaderAndStreamEndpoint(t *testing.T) {
+	be := &wireBackend{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/chat-stream" {
+			raw, _ := io.ReadAll(r.Body)
+			var body map[string]any
+			_ = json.Unmarshal(raw, &body)
+			be.mu.Lock()
+			be.seen = append(be.seen, seenRequest{path: r.URL.Path, header: r.Header.Clone(), body: body})
+			be.mu.Unlock()
+			w.Header().Set("Content-Type", "text/event-stream")
+			_, _ = io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"po\"}}]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"ng\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+			return
+		}
+		be.ServeHTTP(w, r)
+	}))
+	defer srv.Close()
+	be.reply = func(path string) string {
+		if path == "/v1/chat/completions" {
+			return `{"choices":[{"message":{"role":"assistant","content":"pong"},"finish_reason":"stop"}]}`
+		}
+		return ""
+	}
+
+	p := wiredPlugin(t, "ph-dialect", srv.URL,
+		`{"endpoints":{"chatStream":"/chat-stream"},"headers":{"x-acme-correlationID":"{uuid}","X-Route":"from-wire"}}`, "", nil)
+	ctx := context.Background()
+	if _, err := p.Models(ctx); err != nil {
+		t.Fatal(err)
+	}
+	c, err := p.NewClient("gw-sonnet")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, err := c.SendPrompt(ctx, "ping", nil, 64); err != nil || out != "pong" {
+		t.Fatalf("SendPrompt = %q, %v (backend saw %+v)", out, err, be.requests())
+	}
+	chunks, err := c.(client.StreamingClient).SendPromptStream(ctx, "ping", nil, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var text strings.Builder
+	for ch := range chunks {
+		if ch.Error != nil {
+			t.Fatalf("stream: %v", ch.Error)
+		}
+		text.WriteString(ch.Text)
+	}
+	if text.String() != "pong" {
+		t.Fatalf("stream text = %q", text.String())
+	}
+
+	seen := be.requests()
+	if len(seen) != 2 || seen[0].path != "/v1/chat/completions" || seen[1].path != "/v1/chat-stream" {
+		t.Fatalf("backend saw %+v, want chat at the API's path and the stream at its own", seen)
+	}
+	first, second := seen[0].header.Get("X-Acme-Correlationid"), seen[1].header.Get("X-Acme-Correlationid")
+	if len(first) != 36 || len(second) != 36 || first == second {
+		t.Fatalf("correlation ids = %q and %q, want two different UUIDs", first, second)
+	}
+	// The model's own header wins over the wire header of the same name.
+	if got := seen[0].header.Get("X-Route"); got != "anthropic" {
+		t.Fatalf("X-Route = %q, want the model's header", got)
+	}
 }

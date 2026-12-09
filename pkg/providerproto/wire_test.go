@@ -34,6 +34,8 @@ func TestWireValidate(t *testing.T) {
 		`{"body":{"rename":{"max_tokens":"max_completion_tokens","generationConfig.maxOutputTokens":"maxTokens"}}}`,
 		`{"body":{"set":{"provider":"acme","metadata.tenant":{"id":7},"flag":null,"$schema":1}}}`,
 		`{"body":{"drop":["options.stream"],"set":{"options.stream":true}}}`,
+		`{"endpoints":{"chat":"/chat-completions","chatStream":"https://stream.example/v1/chat"}}`,
+		`{"headers":{"x-acme-correlationID":"{uuid}","X-Route":"{model}","X-Trace":"req-{uuid}-{model}","X-Fixed":"a b"}}`,
 	}
 	for _, raw := range valid {
 		if err := wireFromJSON(t, raw).Validate(); err != nil {
@@ -52,6 +54,14 @@ func TestWireValidate(t *testing.T) {
 		{`{"endpoints":{"chat":"/chat completions"}}`, "spaces"},
 		{`{"endpoints":{"chat":"/deployments/{deployment}/chat"}}`, "placeholder"},
 		{`{"query":{"":"x"}}`, "query parameter name"},
+		{`{"query":{"id":"{uuid}"}}`, "placeholder"},
+		{`{"headers":{"":"x"}}`, "not an HTTP header name"},
+		{`{"headers":{"X Bad":"x"}}`, "not an HTTP header name"},
+		{`{"headers":{"X-Id":"{guid}"}}`, "placeholder"},
+		{`{"headers":{"X-Id":"a\nb"}}`, "control characters"},
+		{`{"headers":{"Authorization":"Bearer x"}}`, "auth/token"},
+		{`{"headers":{"x-api-key":"k"}}`, "auth/token"},
+		{`{"headers":{"Content-Type":"text/plain"}}`, "set by the host"},
 		{`{"query":{"v":"{region}"}}`, "placeholder"},
 		{`{"body":{"drop":["stream"]}}`, "built-in client"},
 		{`{"body":{"set":{"stream":false}}}`, "built-in client"},
@@ -98,16 +108,25 @@ func TestWireValidateLimits(t *testing.T) {
 	if err := (&Wire{Query: query}).Validate(); err == nil {
 		t.Error("more query parameters than the limit were accepted")
 	}
+	headers := map[string]string{}
+	for i := 0; i <= MaxWireHeaders; i++ {
+		headers[fmt.Sprintf("X-H%d", i)] = "v"
+	}
+	if err := (&Wire{Headers: headers}).Validate(); err == nil {
+		t.Error("more headers than the limit were accepted")
+	}
 }
 
 func TestMergeWire(t *testing.T) {
 	base := wireFromJSON(t, `{
 		"endpoints":{"chat":"/chat-completions","countTokens":"/tokens"},
 		"query":{"api-version":"1","tenant":"a"},
+		"headers":{"X-Id":"{uuid}","X-Team":"a"},
 		"body":{"drop":["stream_options"],"rename":{"max_tokens":"max_completion_tokens"},"set":{"provider":"acme"}}}`)
 	over := wireFromJSON(t, `{
 		"endpoints":{"chat":""},
 		"query":{"api-version":"2"},
+		"headers":{"X-Team":"b"},
 		"body":{"drop":["stream_options","user"],"rename":{"max_tokens":"limit"},"set":{"model":"dep-7"}}}`)
 	baseBefore, _ := json.Marshal(base)
 
@@ -115,6 +134,7 @@ func TestMergeWire(t *testing.T) {
 	want := wireFromJSON(t, `{
 		"endpoints":{"chat":"","countTokens":"/tokens"},
 		"query":{"api-version":"2","tenant":"a"},
+		"headers":{"X-Id":"{uuid}","X-Team":"b"},
 		"body":{"drop":["stream_options","user"],"rename":{"max_tokens":"limit"},"set":{"provider":"acme","model":"dep-7"}}}`)
 	if !reflect.DeepEqual(got, want) {
 		g, _ := json.Marshal(got)
@@ -153,6 +173,9 @@ func TestResolveEndpoint(t *testing.T) {
 		{"anthropic count tokens default", "https://gw.example/v1", DialectAnthropicMessages, nil, EndpointCountTokens, "m", "https://gw.example/v1/messages/count_tokens", true},
 		{"empty override is the default", "https://gw.example/v1", DialectAnthropicMessages, wireFromJSON(t, `{"endpoints":{"chat":""}}`), EndpointChat, "m", "https://gw.example/v1/messages", true},
 		{"never requested", "https://gw.example/v1", DialectOpenAIChat, nil, EndpointCountTokens, "m", "", false},
+		{"stream follows chat", "https://gw.example/v1", DialectOpenAIChat, wireFromJSON(t, `{"endpoints":{"chat":"/chat-completions"}}`), EndpointChatStream, "m", "https://gw.example/v1/chat-completions", true},
+		{"stream on its own host", "https://gw.example/v1", DialectAnthropicMessages, wireFromJSON(t, `{"endpoints":{"chat":"/msg","chatStream":"https://stream.example/msg"}}`), EndpointChatStream, "m", "https://stream.example/msg", true},
+		{"gemini never streams", "https://gw.example/v1", DialectGemini, nil, EndpointChatStream, "m", "", false},
 	}
 	for _, tc := range cases {
 		got, ok, err := ResolveEndpoint(tc.base, tc.api, tc.w, tc.ep, tc.model)

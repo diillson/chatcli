@@ -100,6 +100,7 @@ chat in `full` mode. Everything in it is optional.
   "wire": {
     "endpoints": {"chat": "/chat-completions"},
     "query": {"api-version": "2026-01"},
+    "headers": {"x-acme-correlationID": "{uuid}"},
     "body": {
       "drop": ["stream_options", "messages.*.content.*.cache_control"],
       "rename": {"max_tokens": "max_completion_tokens"},
@@ -115,7 +116,12 @@ keys are the same for every `dialect.api`:
 | Endpoint | `openai-chat` | `openai-responses` | `anthropic-messages` | `gemini` |
 |---|---|---|---|---|
 | `chat` | `/chat/completions` | `/responses` | `/messages` | `/models/{model}:generateContent` |
+| `chatStream` | same as `chat` | same as `chat` | same as `chat` | not requested |
 | `countTokens` | not requested | not requested | `/messages/count_tokens` | `/models/{model}:countTokens` |
+
+`chatStream` is the completion request when the built-in client asked for a
+stream (`"stream": true` in the body), for a backend that serves streaming at
+another path or host. Left out, streaming goes wherever `chat` goes.
 
 - A value starting with `/` is appended to `baseURL`. An absolute `http(s)`
   URL is used as is; it receives the `auth/token` headers like any other
@@ -130,6 +136,15 @@ keys are the same for every `dialect.api`:
 
 **`query`** is added to every request sent to `baseURL`, replacing a parameter
 of the same name. `{model}` is replaced in values. At most 32 parameters.
+
+**`headers`** is added to every request sent to `baseURL`. `{model}` is
+replaced in values, and `{uuid}` becomes a random UUID, a new one for every
+request: the correlation id a backend requires per call. A header of the same
+name from `auth/token` or from the model's `headers` wins. Credentials do not
+belong here — `auth/token` carries them, and keeps them out of the HTTP log —
+so `Authorization`, `X-Api-Key`, `X-Goog-Api-Key` and `Api-Key` are refused,
+as are `Host`, `Content-Type`, `Content-Length`, `Transfer-Encoding` and
+`Connection`. At most 32 headers.
 
 **`body`** edits every JSON request body the client sends (chat and token
 count). The rules run in a fixed order: `drop`, then `rename`, then `set`.
@@ -238,7 +253,7 @@ credential upstream when the backend supports it.
 - `headers` are added to dialect requests for that model only, for gateways
   that route by header. `dialect` overrides the plugin-level API per model.
 - `wire` is layered over `dialect.wire` for that model only. Its `endpoints`,
-  `query`, `rename` and `set` entries win key by key, and its `drop` paths
+  `query`, `headers`, `rename` and `set` entries win key by key, and its `drop` paths
   are added to the plugin's:
 
   ```json

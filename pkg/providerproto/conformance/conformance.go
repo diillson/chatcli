@@ -541,7 +541,10 @@ func (r *runner) dialectWire() {
 		api = entry.Dialect
 	}
 	var urls []string
-	for _, ep := range []providerproto.Endpoint{providerproto.EndpointChat, providerproto.EndpointCountTokens} {
+	for _, ep := range []providerproto.Endpoint{providerproto.EndpointChat, providerproto.EndpointChatStream, providerproto.EndpointCountTokens} {
+		if ep == providerproto.EndpointChatStream && w.Endpoints[ep] == "" {
+			continue // streaming goes to the chat endpoint
+		}
 		u, ok, err := providerproto.ResolveEndpoint(info.Dialect.BaseURL, api, w, ep, r.model)
 		if err != nil {
 			r.add("dialect.wire", start, Fail, "provider.check.detail", err)
@@ -555,7 +558,7 @@ func (r *runner) dialectWire() {
 	if w.Body != nil {
 		rules = len(w.Body.Drop) + len(w.Body.Rename) + len(w.Body.Set)
 	}
-	r.add("dialect.wire", start, Pass, "provider.check.dialect_wire.resolved", strings.Join(urls, ", "), rules)
+	r.add("dialect.wire", start, Pass, "provider.check.dialect_wire.resolved", strings.Join(urls, ", "), len(w.Headers), rules)
 }
 
 func (r *runner) chatParams(stream bool) providerproto.ChatParams {

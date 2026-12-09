@@ -224,3 +224,80 @@ func TestHostValidatesWire(t *testing.T) {
 		t.Fatal("compileWire accepted rules that Validate refuses")
 	}
 }
+
+// A header with the UUID placeholder is new on every request, and the
+// caller's own request never gains it.
+func TestWireHeaders(t *testing.T) {
+	p := testProfile(t, providerproto.DialectOpenAIChat, "https://gw.example/v1",
+		`{"headers":{"x-acme-correlationID":"{uuid}","X-Route":"{model}","X-Team":"a"}}`, `{"headers":{"X-Team":"b"}}`, "gw-1")
+	seen := map[string]bool{}
+	for i := 0; i < 3; i++ {
+		req := newRequest(t, http.MethodPost, "https://gw.example/v1/chat/completions", `{"a":1}`)
+		out, err := p.rewrite(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		id := out.Header.Get("X-Acme-Correlationid")
+		if len(id) != 36 || seen[id] {
+			t.Fatalf("correlation id %q is not a fresh UUID", id)
+		}
+		seen[id] = true
+		if out.Header.Get("X-Route") != "gw-1" || out.Header.Get("X-Team") != "b" {
+			t.Fatalf("headers = %v", out.Header)
+		}
+		if len(req.Header) != 0 {
+			t.Fatalf("the caller's request gained headers: %v", req.Header)
+		}
+		// No body rules and no stream endpoint: the body is not read.
+		if body, _ := io.ReadAll(out.Body); string(body) != `{"a":1}` {
+			t.Fatalf("body = %s", body)
+		}
+	}
+	other, _ := p.rewrite(newRequest(t, http.MethodPost, "https://elsewhere.example/v1/chat/completions", `{}`))
+	if len(other.Header) != 0 {
+		t.Fatalf("another origin received the headers: %v", other.Header)
+	}
+}
+
+// The stream endpoint is chosen by the body the built-in client sends;
+// without one, streaming goes where chat goes.
+func TestWireStreamEndpoint(t *testing.T) {
+	const base = "https://gw.example/v1"
+	p := testProfile(t, providerproto.DialectOpenAIChat, base,
+		`{"endpoints":{"chat":"/chat-completions","chatStream":"https://stream.example/v1/chat-stream"},"body":{"set":{"tenant":"a"}}}`, "", "m")
+	cases := []struct{ body, want string }{
+		{`{"stream":true}`, "https://stream.example/v1/chat-stream"},
+		{`{"stream":false}`, base + "/chat-completions"},
+		{`{"model":"m"}`, base + "/chat-completions"},
+		{`{"stream":"yes"}`, base + "/chat-completions"},
+	}
+	for _, tc := range cases {
+		out, err := p.rewrite(newRequest(t, http.MethodPost, base+"/chat/completions", tc.body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(out.Body)
+		if out.URL.String() != tc.want || !strings.Contains(string(body), `"tenant":"a"`) {
+			t.Errorf("%s went to %s with body %s, want %s", tc.body, out.URL, body, tc.want)
+		}
+	}
+
+	// Only the stream endpoint is set: plain chat keeps the API's path.
+	p = testProfile(t, providerproto.DialectAnthropicMessages, base, `{"endpoints":{"chatStream":"/messages-stream"}}`, "", "m")
+	for body, want := range map[string]string{`{"stream":true}`: base + "/messages-stream", `{"x":1}`: base + "/messages"} {
+		out, err := p.rewrite(newRequest(t, http.MethodPost, base+"/messages", body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := io.ReadAll(out.Body); out.URL.String() != want || string(got) != body {
+			t.Errorf("%s went to %s with body %s, want %s untouched", body, out.URL, got, want)
+		}
+	}
+
+	// One override for chat serves both.
+	p = testProfile(t, providerproto.DialectOpenAIChat, base, `{"endpoints":{"chat":"/chat-completions"}}`, "", "m")
+	out, err := p.rewrite(newRequest(t, http.MethodPost, base+"/chat/completions", `{"stream":true}`))
+	if err != nil || out.URL.String() != base+"/chat-completions" {
+		t.Fatalf("stream without its own endpoint went to %s, %v", out.URL, err)
+	}
+}

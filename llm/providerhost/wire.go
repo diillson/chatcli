@@ -17,6 +17,7 @@ import (
 	"strings"
 
 	"github.com/diillson/chatcli/pkg/providerproto"
+	"github.com/google/uuid"
 )
 
 // wireProfile is a plugin's Dialect.Wire merged with one model's, compiled
@@ -27,12 +28,17 @@ type wireProfile struct {
 	// routes maps the path the built-in client requests (lower case, as
 	// url.URL.Path) to the URL the backend serves it at.
 	routes map[string]*url.URL
-	// query is added to every request to base, sorted by name.
-	query []queryParam
-	body  *bodyRules
+	// streamRoutes is the same for a request whose body asks for a stream,
+	// when the backend serves streaming at an endpoint of its own.
+	streamRoutes map[string]*url.URL
+	// query and headers are added to every request to base, sorted by
+	// name. A header value may still hold UUIDPlaceholder.
+	query   []param
+	headers []param
+	body    *bodyRules
 }
 
-type queryParam struct{ name, value string }
+type param struct{ name, value string }
 
 // compileWire validates the merged Wire and resolves it against the
 // dialect. A nil profile means the requests go out unchanged.
@@ -48,8 +54,8 @@ func compileWire(d *providerproto.Dialect, api providerproto.DialectAPI, model p
 	if err != nil {
 		return nil, fmt.Errorf("wire: baseURL: %w", err)
 	}
-	p := &wireProfile{base: base, routes: map[string]*url.URL{}}
-	for _, ep := range []providerproto.Endpoint{providerproto.EndpointChat, providerproto.EndpointCountTokens} {
+	p := &wireProfile{base: base, routes: map[string]*url.URL{}, streamRoutes: map[string]*url.URL{}}
+	for _, ep := range []providerproto.Endpoint{providerproto.EndpointChat, providerproto.EndpointChatStream, providerproto.EndpointCountTokens} {
 		def, ok := providerproto.DefaultEndpointPath(api, ep)
 		if !ok || w.Endpoints[ep] == "" {
 			continue
@@ -65,17 +71,30 @@ func compileWire(d *providerproto.Dialect, api providerproto.DialectAPI, model p
 			return nil, fmt.Errorf("wire: endpoint %s: %w", ep, err)
 		}
 		// The built-in clients put the model id in the path unescaped.
-		from := base.Path + strings.ReplaceAll(def, providerproto.ModelPlaceholder, modelID)
-		p.routes[strings.ToLower(from)] = u
+		from := strings.ToLower(base.Path + strings.ReplaceAll(def, providerproto.ModelPlaceholder, modelID))
+		if ep == providerproto.EndpointChatStream {
+			p.streamRoutes[from] = u
+		} else {
+			p.routes[from] = u
+		}
 	}
-	for name, value := range w.Query {
-		p.query = append(p.query, queryParam{name, strings.ReplaceAll(value, providerproto.ModelPlaceholder, modelID)})
-	}
-	sort.Slice(p.query, func(i, j int) bool { return p.query[i].name < p.query[j].name })
+	p.query = expandParams(w.Query, modelID)
+	p.headers = expandParams(w.Headers, modelID)
 	if p.body, err = compileBody(w.Body); err != nil {
 		return nil, err
 	}
 	return p, nil
+}
+
+// expandParams resolves ModelPlaceholder and sorts by name, so the outcome
+// never depends on map order.
+func expandParams(m map[string]string, modelID string) []param {
+	out := make([]param, 0, len(m))
+	for name, value := range m {
+		out = append(out, param{name, strings.ReplaceAll(value, providerproto.ModelPlaceholder, modelID)})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].name < out[j].name })
+	return out
 }
 
 // owns reports whether u is a request to the dialect's backend. A redirect
@@ -95,7 +114,29 @@ func (p *wireProfile) rewrite(req *http.Request) (*http.Request, error) {
 		return req, nil
 	}
 	out := req.Clone(req.Context())
-	if target, ok := p.routes[strings.ToLower(req.URL.Path)]; ok {
+	key := strings.ToLower(req.URL.Path)
+	target := p.routes[key]
+	streamTarget := p.streamRoutes[key]
+
+	// The body is read when there are rules to run on it or when it decides
+	// the endpoint; otherwise it goes through untouched.
+	if hasBody := req.Body != nil && req.Body != http.NoBody; hasBody && (p.body != nil || streamTarget != nil) {
+		raw, err := io.ReadAll(req.Body)
+		_ = req.Body.Close()
+		if err != nil {
+			return nil, err
+		}
+		if streamTarget != nil && asksForStream(raw) {
+			target = streamTarget
+		}
+		if p.body != nil {
+			raw = p.body.apply(raw)
+		}
+		out.Body = io.NopCloser(bytes.NewReader(raw))
+		out.GetBody = func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(raw)), nil }
+		out.ContentLength = int64(len(raw))
+	}
+	if target != nil {
 		u := *target
 		u.RawQuery = req.URL.RawQuery
 		out.URL = &u
@@ -108,19 +149,24 @@ func (p *wireProfile) rewrite(req *http.Request) (*http.Request, error) {
 		}
 		out.URL.RawQuery = q.Encode()
 	}
-	if p.body == nil || req.Body == nil || req.Body == http.NoBody {
-		return out, nil
+	for _, h := range p.headers {
+		value := h.value
+		if strings.Contains(value, providerproto.UUIDPlaceholder) {
+			value = strings.ReplaceAll(value, providerproto.UUIDPlaceholder, uuid.NewString())
+		}
+		out.Header.Set(h.name, value)
 	}
-	raw, err := io.ReadAll(req.Body)
-	_ = req.Body.Close()
-	if err != nil {
-		return nil, err
-	}
-	edited := p.body.apply(raw)
-	out.Body = io.NopCloser(bytes.NewReader(edited))
-	out.GetBody = func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(edited)), nil }
-	out.ContentLength = int64(len(edited))
 	return out, nil
+}
+
+// asksForStream reports whether a request body carries "stream": true, the
+// field the built-in clients set when they will read the answer as a
+// stream. The body rules cannot touch it (providerproto.WireBodyReserved).
+func asksForStream(raw []byte) bool {
+	var probe struct {
+		Stream bool `json:"stream"`
+	}
+	return json.Unmarshal(raw, &probe) == nil && probe.Stream
 }
 
 // wireTransport applies a wireProfile above the request logger, so the HTTP
