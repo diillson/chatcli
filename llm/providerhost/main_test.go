@@ -37,6 +37,8 @@ func TestMain(m *testing.M) {
 			api = providerproto.DialectOpenAIResponses
 		}
 		serve(dialectFixture{api: api})
+	case strings.HasPrefix(base, "ph-envauth"):
+		serve(envAuthFixture{})
 	case strings.HasPrefix(base, "ph-crash"):
 		serve(crashFixture{})
 	case strings.HasPrefix(base, "ph-impostor"):
@@ -104,6 +106,50 @@ func (dialectFixture) ListModels(context.Context, providerproto.Credential) ([]p
 		Upstream: &providerproto.Upstream{Provider: "CLAUDEAI", Model: "claude-sonnet-4-6"},
 		Headers:  map[string]string{"X-Route": "anthropic"},
 	}}, nil
+}
+
+// envAuthFixture authenticates with a stored token or, like a plugin
+// deployed on a server, with the key in its declared environment. Its
+// second declared variable is an endpoint, not a credential.
+type envAuthFixture struct{}
+
+func (envAuthFixture) Info() providerproto.ProviderInfo {
+	return providerproto.ProviderInfo{Name: "PH_ENVAUTH", DisplayName: map[string]string{"en": "PH Env Auth"}, Version: "1.0.0"}
+}
+func (envAuthFixture) Mode() providerproto.Mode { return providerproto.ModeFull }
+func (envAuthFixture) AuthEnv() []string        { return []string{"PH_ENV_KEY", "PH_ENV_ENDPOINT"} }
+func (envAuthFixture) key(c providerproto.Credential) string {
+	if c["token"] != "" {
+		return c["token"]
+	}
+	return os.Getenv("PH_ENV_KEY")
+}
+func (f envAuthFixture) AuthStatus(_ context.Context, c providerproto.Credential) (providerproto.AuthStatusResult, error) {
+	if f.key(c) == "" {
+		return providerproto.AuthStatusResult{State: providerproto.AuthLoggedOut}, nil
+	}
+	return providerproto.AuthStatusResult{State: providerproto.AuthLoggedIn}, nil
+}
+func (envAuthFixture) Login(_ context.Context, p providerproto.AuthLoginParams) (providerproto.AuthStep, error) {
+	return providerproto.AuthStep{Kind: providerproto.StepDone, Credential: providerproto.Credential{"token": p.Inputs["token"]}}, nil
+}
+func (envAuthFixture) Continue(context.Context, providerproto.AuthContinueParams) (providerproto.AuthStep, error) {
+	return providerproto.AuthStep{}, providerproto.NewError(providerproto.ErrCodeInvalidParams, "no login in progress")
+}
+func (f envAuthFixture) Token(_ context.Context, c providerproto.Credential) (providerproto.AuthTokenResult, error) {
+	return providerproto.AuthTokenResult{Headers: map[string]string{"Authorization": "Bearer " + f.key(c)}}, nil
+}
+func (envAuthFixture) ListModels(context.Context, providerproto.Credential) ([]providerproto.Model, error) {
+	return []providerproto.Model{{ID: "env-first"}, {ID: "env-second"}}, nil
+}
+func (f envAuthFixture) Chat(_ context.Context, p providerproto.ChatParams, _ func(providerproto.ChatDelta) error) (providerproto.ChatResult, error) {
+	if f.key(p.Credential) == "" {
+		return providerproto.ChatResult{}, providerproto.NewError(providerproto.ErrCodeAuthRequired, "no key")
+	}
+	return providerproto.ChatResult{
+		Message:    providerproto.Message{Role: "assistant", Content: []providerproto.Part{{Type: "text", Text: "served with " + f.key(p.Credential)}}},
+		StopReason: "end",
+	}, nil
 }
 
 // crashFixture dies in the middle of chat/send.

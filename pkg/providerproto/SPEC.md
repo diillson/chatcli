@@ -33,7 +33,9 @@ host                                   plugin
  │ ── exit (notification) ─────────────▶ │   exit with status 0
 ```
 
-- Any request before `initialize` fails with `-32600`.
+- Any request before `initialize` fails with `-32600`. "Before" and "after"
+  mean arrival order: a host may send requests right behind `initialize`
+  without waiting for its reply, and they are served.
 - Requests that **arrived** before `shutdown` are still served; later ones fail
   with `-32600`.
 - After `exit` (or when stdin closes) the process terminates. The host kills a
@@ -69,7 +71,8 @@ host                                   plugin
   capability is false.
 - `authEnv` lists the environment variables the plugin reads. The host passes
   only those, plus a minimal base environment, and treats their values as
-  secrets.
+  secrets. When they are credential enough (an API key on a server or in a
+  pod), say so in `auth/status` — see section 4.
 
 ## 3. Modes
 
@@ -131,8 +134,13 @@ stored one (a rotated refresh token, for example).
 
 `auth/status` answers `{"state":"logged_in"|"logged_out"|"expired"}`.
 Optional fields: `account`, `expiresAt`. With no credential it must not
-report `logged_in`. `auth/logout` revokes the credential upstream when the
-backend supports it.
+report `logged_in` — unless the variables it declares in `authEnv` are a
+credential of their own. When one of them is set, the host asks once, at
+startup, with an empty credential; a `logged_in` answer makes the provider
+available without a login, and `auth/token`, `models/list` and `chat/send`
+then receive an empty `credential` and must fall back to the environment the
+same way. A stored credential always wins. `auth/logout` revokes the
+credential upstream when the backend supports it.
 
 ## 5. models/list
 

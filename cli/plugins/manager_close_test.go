@@ -8,6 +8,9 @@ package plugins
 import (
 	"testing"
 	"time"
+
+	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
 )
 
 // closeWithin fails the test when Close does not return: Close waits for
@@ -64,7 +67,18 @@ func TestManagerCloseWaitsForARunningReload(t *testing.T) {
 	// Hold reloadMu so the debounced reload starts and then blocks inside
 	// Reload, which is the state Close has to wait out.
 	m.reloadMu.Lock()
+	started, logs := observer.New(zap.InfoLevel)
+	m.logger = zap.New(started)
 	m.scheduleReload()
+	// Close cancels a reload whose timer has not fired yet, and returns at
+	// once. Wait for the reload to announce itself, so Close always meets
+	// the running one this test is about.
+	for deadline := time.Now().Add(10 * time.Second); logs.Len() == 0; time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			m.reloadMu.Unlock()
+			t.Fatal("the scheduled reload never started")
+		}
+	}
 	closed := make(chan struct{})
 	go func() {
 		m.Close()

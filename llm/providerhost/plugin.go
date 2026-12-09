@@ -40,6 +40,9 @@ type Plugin struct {
 	headerAt time.Time
 	headerTo time.Time
 	models   []providerproto.Model
+	// envAuth is set when the plugin reports itself logged in on the
+	// variables it declares in authEnv alone, with no stored credential.
+	envAuth bool
 
 	// closed stops new model refreshes; listing tracks the ones in flight
 	// so Close returns only after none can write the cache or the catalog.
@@ -81,14 +84,56 @@ func (p *Plugin) Credential() (providerproto.Credential, bool) {
 }
 
 // Available reports whether the provider can serve now: it needs no login,
-// or a credential is stored. Unavailable plugins stay out of /switch, the
-// same way a built-in provider without credentials does.
+// a credential is stored, or the variables it declares in authEnv are
+// credential enough. Unavailable plugins stay out of /switch, the same way
+// a built-in provider without credentials does.
 func (p *Plugin) Available() bool {
 	if !p.RequiresLogin() {
 		return true
 	}
-	_, ok := p.Credential()
-	return ok
+	if _, ok := p.Credential(); ok {
+		return true
+	}
+	return p.envAuthenticated()
+}
+
+// UsesEnvCredential reports a plugin that serves on its declared authEnv
+// variables alone: there is no stored credential for a logout to delete.
+func (p *Plugin) UsesEnvCredential() bool {
+	if !p.RequiresLogin() {
+		return false
+	}
+	if _, ok := p.Credential(); ok {
+		return false
+	}
+	return p.envAuthenticated()
+}
+
+func (p *Plugin) envAuthenticated() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.envAuth
+}
+
+// probeEnvAuth asks the plugin, once per process, whether the authEnv
+// variables it was started with authenticate it without a stored
+// credential — the way a server or a pod supplies one. Only the plugin can
+// tell: a declared variable may be an endpoint rather than a secret. The
+// plugin's environment is fixed when it starts, so the answer holds for as
+// long as the process does.
+func (p *Plugin) probeEnvAuth(ctx context.Context) {
+	if !p.RequiresLogin() || !p.host.EnvProvided(p.info.AuthEnv) {
+		return
+	}
+	var res providerproto.AuthStatusResult
+	if err := p.host.Call(ctx, providerproto.MethodAuthStatus, providerproto.CredentialParams{}, &res); err != nil {
+		p.logger.Debug("provider plugin did not answer auth/status for its environment credentials",
+			zap.String("provider", p.Name()), zap.Error(err))
+		return
+	}
+	p.mu.Lock()
+	p.envAuth = res.State == providerproto.AuthLoggedIn
+	p.mu.Unlock()
 }
 
 // Descriptor is the catalog entry the plugin contributes.
@@ -585,9 +630,9 @@ func Load(ctx context.Context, opts LoadOptions) *Set {
 				results[i] = loaded{path: path, err: err}
 				return
 			}
-			results[i] = loaded{path: path, plugin: &Plugin{
-				host: host, info: info, store: store, logger: logger, cacheDir: opts.CacheDir,
-			}}
+			plugin := &Plugin{host: host, info: info, store: store, logger: logger, cacheDir: opts.CacheDir}
+			plugin.probeEnvAuth(sctx)
+			results[i] = loaded{path: path, plugin: plugin}
 		}(i, path)
 	}
 	wg.Wait()

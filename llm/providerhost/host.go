@@ -377,7 +377,7 @@ func (h *Host) start(ctx context.Context, authEnv []string) (*process, providerp
 	if environ == nil {
 		environ = os.Environ()
 	}
-	cmd.Env = pluginEnv(environ, authEnv)
+	cmd.Env = pluginEnv(baseEnvKeys, environ, authEnv)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		cancel()
@@ -472,6 +472,21 @@ func (h *Host) Close(ctx context.Context) {
 	h.stop(ctx, p)
 }
 
+// EnvProvided reports whether the environment the plugin process inherits
+// gives a value to at least one of keys (the plugin's declared authEnv).
+func (h *Host) EnvProvided(keys []string) bool {
+	environ := h.opts.Environ
+	if environ == nil {
+		environ = os.Environ()
+	}
+	for _, kv := range pluginEnv(nil, environ, keys) {
+		if _, v, _ := strings.Cut(kv, "="); strings.TrimSpace(v) != "" {
+			return true
+		}
+	}
+	return false
+}
+
 // errSuffix renders an optional cause as ": cause" (empty for nil).
 func errSuffix(err error) string {
 	if err == nil {
@@ -494,17 +509,18 @@ var baseEnvKeys = []string{
 	"USERPROFILE", "HOMEDRIVE", "HOMEPATH", "PROGRAMDATA", "ProgramFiles", "ProgramFiles(x86)",
 }
 
-// pluginEnv filters environ down to baseEnvKeys plus the plugin's declared
-// authEnv. Matching is case-insensitive on Windows, exact elsewhere.
-func pluginEnv(environ, authEnv []string) []string {
-	allowed := make(map[string]bool, len(baseEnvKeys)+len(authEnv))
+// pluginEnv filters environ down to base (baseEnvKeys for a plugin process)
+// plus the plugin's declared authEnv. Matching is case-insensitive on
+// Windows, exact elsewhere.
+func pluginEnv(base, environ, authEnv []string) []string {
+	allowed := make(map[string]bool, len(base)+len(authEnv))
 	norm := func(k string) string {
 		if runtime.GOOS == "windows" {
 			return strings.ToUpper(k)
 		}
 		return k
 	}
-	for _, k := range baseEnvKeys {
+	for _, k := range base {
 		allowed[norm(k)] = true
 	}
 	for _, k := range authEnv {

@@ -100,9 +100,11 @@ func dispatchSubcommand() bool {
 		i18n.Init()
 		os.Exit(workspacetrust.RunCLI(os.Args[2:], os.Stdout, os.Stderr))
 	case "provider":
-		// Provider-plugin tooling (conformance kit). It spawns the plugin
-		// under test only — no LLM manager, no full ChatCLI boot.
-		i18n.Init()
+		// Provider-plugin tooling (install, login, list, conformance kit):
+		// no LLM manager, no full ChatCLI boot. The environment file loads
+		// as in a session, so a plugin sees the variables it declares — and
+		// the plugin signature policy — exactly as it will when it serves.
+		_ = loadDotenvThenI18n()
 		os.Exit(cmd.RunProviderCLI(context.Background(), os.Args[2:], os.Stdout, os.Stderr))
 	case "jwt":
 		// Server token tooling (ML-DSA-87 keys and tokens): what an

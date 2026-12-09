@@ -202,9 +202,12 @@ func runProviderList(ctx context.Context, stdout io.Writer) int {
 		info := p.Info()
 		state := i18n.T("provider.plugin.status.no_login")
 		if p.RequiresLogin() {
-			if p.Available() {
+			switch {
+			case p.UsesEnvCredential():
+				state = i18n.T("provider.plugin.status.logged_in_env")
+			case p.Available():
 				state = i18n.T("provider.plugin.status.logged_in")
-			} else {
+			default:
 				state = i18n.T("provider.plugin.status.logged_out")
 			}
 		}
@@ -286,5 +289,8 @@ func runProviderLogout(ctx context.Context, args []string, stdout, stderr io.Wri
 		return providerExitFail
 	}
 	fmt.Fprintln(stdout, i18n.T("auth.logout.success"))
+	if p.UsesEnvCredential() {
+		fmt.Fprintln(stdout, i18n.T("provider.plugin.logout.env_remains", p.Name(), strings.Join(p.Info().AuthEnv, ", ")))
+	}
 	return providerExitOK
 }

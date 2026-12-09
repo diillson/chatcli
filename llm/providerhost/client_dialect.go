@@ -169,8 +169,40 @@ func (t *headerTransport) send(req *http.Request, force bool) (*http.Response, e
 	return t.next.RoundTrip(r)
 }
 
+// defaultModelTimeout bounds the live model list a client without a model
+// waits for.
+const defaultModelTimeout = 30 * time.Second
+
+// defaultModel is the model a plugin provider serves when none is set: the
+// first one the plugin lists. A plugin has no catalog default, and before
+// its first listing no cached one either, so the list is fetched when
+// neither memory nor the cache has it.
+func (p *Plugin) defaultModel() string {
+	p.mu.Lock()
+	list := p.models
+	p.mu.Unlock()
+	if len(list) == 0 {
+		list = p.CachedModels()
+	}
+	if len(list) == 0 {
+		ctx, cancel := context.WithTimeout(context.Background(), defaultModelTimeout)
+		defer cancel()
+		list, _ = p.Models(ctx)
+	}
+	if len(list) == 0 {
+		return ""
+	}
+	return list[0].ID
+}
+
 // NewClient returns a client for model, the factory the manager registers.
+// An empty model means the plugin's default (see defaultModel).
 func (p *Plugin) NewClient(model string) (client.LLMClient, error) {
+	if strings.TrimSpace(model) == "" {
+		if model = p.defaultModel(); model == "" {
+			return nil, fmt.Errorf("%s: no model set and the plugin lists none; set %s_MODEL", p.Name(), p.Name())
+		}
+	}
 	switch p.info.Mode {
 	case providerproto.ModeDialect:
 		return newDialectClient(p, model, p.logger)

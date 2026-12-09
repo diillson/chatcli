@@ -101,6 +101,8 @@ type runner struct {
 
 	cred  providerproto.Credential
 	model string
+	// env is the environment the plugin process was started with.
+	env []string
 }
 
 // Run spawns the plugin, runs every applicable check and stops the process.
@@ -122,6 +124,7 @@ func Run(ctx context.Context, opts Options) (*Report, error) {
 	cmd := exec.CommandContext(ctx, opts.Command[0], opts.Command[1:]...)
 	cmd.Dir = opts.Dir
 	cmd.Env = append(os.Environ(), opts.Env...)
+	pluginEnviron := cmd.Env
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, fmt.Errorf("conformance: stdin: %w", err)
@@ -141,6 +144,7 @@ func Run(ctx context.Context, opts Options) (*Report, error) {
 		report: &Report{},
 		deltas: map[string][]providerproto.ChatDelta{},
 		cred:   opts.Credential,
+		env:    pluginEnviron,
 	}
 	r.conn = providerproto.NewConn(stdout, stdin, r.handle, providerproto.Options{
 		OnProtocolError: func(error) { r.protoErrs.Add(1) },
@@ -341,11 +345,35 @@ func (r *runner) auth(ctx context.Context) {
 
 	start = time.Now()
 	err = r.call(ctx, providerproto.MethodAuthStatus, providerproto.CredentialParams{}, &st)
-	if err == nil && st.State == providerproto.AuthLoggedIn {
-		r.add("auth.status_without_credential", start, Fail, "provider.check.auth_status_without_credential.reported_logged_in_with_no_credential")
-	} else {
+	switch vars := r.authEnvSet(); {
+	case err != nil || st.State != providerproto.AuthLoggedIn:
 		r.add("auth.status_without_credential", start, Pass, "")
+	case len(vars) > 0:
+		// The declared environment is a credential of its own: the host
+		// offers such a plugin without a login.
+		r.add("auth.status_without_credential", start, Pass, "provider.check.auth_status_without_credential.env_credential", strings.Join(vars, ", "))
+	default:
+		r.add("auth.status_without_credential", start, Fail, "provider.check.auth_status_without_credential.reported_logged_in_with_no_credential")
 	}
+}
+
+// authEnvSet lists the variables the plugin declares in authEnv that have
+// a value in its environment (a later entry overrides an earlier one, as
+// the process sees it).
+func (r *runner) authEnvSet() []string {
+	values := map[string]string{}
+	for _, kv := range r.env {
+		if k, v, ok := strings.Cut(kv, "="); ok {
+			values[k] = v
+		}
+	}
+	var set []string
+	for _, k := range r.report.Plugin.AuthEnv {
+		if strings.TrimSpace(values[k]) != "" {
+			set = append(set, k)
+		}
+	}
+	return set
 }
 
 func validTime(s string) bool {

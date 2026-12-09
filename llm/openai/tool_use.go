@@ -231,7 +231,7 @@ func parseToolResponse(body string, logger *zap.Logger) (*models.LLMResponse, er
 	response := &models.LLMResponse{}
 
 	// Extract content
-	if content, ok := message["content"].(string); ok {
+	if content, ok := messageText(message["content"]); ok {
 		response.Content = content
 	}
 
