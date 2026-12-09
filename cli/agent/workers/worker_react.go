@@ -598,7 +598,7 @@ func emptyWorkerResult(callID, output string, err error, startTime time.Time, ca
 // reports one), the updated history and an error.
 func callWorkerLLM(ctx context.Context, useNativeTools bool, toolAware client.ToolAwareClient, llmClient client.LLMClient, history []models.Message, toolDefs []models.ToolDefinition) (string, []models.ToolCall, string, []models.Message, error) {
 	if useNativeTools {
-		llmResp, err := toolAware.SendPromptWithTools(ctx, "", history, toolDefs, 0)
+		llmResp, err := client.SendWithTools(ctx, toolAware, "", history, toolDefs, 0)
 		if err != nil {
 			return "", nil, "", history, err
 		}

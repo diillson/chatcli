@@ -15,6 +15,7 @@ import (
 
 	"github.com/diillson/chatcli/cli/agent/workers"
 	"github.com/diillson/chatcli/cli/plugins"
+	llmclient "github.com/diillson/chatcli/llm/client"
 	"github.com/diillson/chatcli/models"
 	"go.uber.org/zap"
 )
@@ -192,5 +193,48 @@ func TestBuiltinNativeDefs_NamesAreWireSafe(t *testing.T) {
 	}
 	if _, ok := a.nativeBuiltinCall(models.ToolCall{Name: "  "}); ok {
 		t.Fatal("an empty name must not resolve")
+	}
+}
+
+// Every tool this code base can offer a model, checked against the name
+// rule all providers accept. The request is repaired on the way out
+// anyway (client.SendWithTools); this keeps the names the model reads the
+// same as the names the session uses, and catches a new tool that breaks
+// the rule in the pull request that adds it.
+func TestEveryOfferedToolNameIsWireSafe(t *testing.T) {
+	mgr, _ := plugins.NewManager(zap.NewNop())
+	registerCoreBuiltins(mgr)
+	c := &ChatCLI{pluginManager: mgr}
+	c.registerBuiltinSlashTools()
+	for _, e := range AllSlashTools() {
+		mgr.RegisterBuiltinPlugin(NewSlashToolPlugin(e))
+	}
+	a := &AgentMode{cli: c, logger: zap.NewNop()}
+
+	sources := map[string][]models.ToolDefinition{
+		"builtins": a.builtinNativeDefs(),
+		"plugins":  workers.PluginToolDefinitions(),
+		"coder":    workers.CoderToolDefinitions(nil),
+		"loop": {
+			workers.FindToolsDefinition(), workers.AskUserToolDefinition(), workers.ConsultToolDefinition(),
+			workers.RecallToolDefinition(), workers.MailToolDefinition(),
+		},
+		"chat": {
+			memoryToolDefinition(), graphViewToolDefinition(), contextPullToolDefinition(),
+			knowledgeToolDefinition(), recallToolDefinition(), memoryRecallToolDefinition(),
+		},
+	}
+	for source, defs := range sources {
+		if len(defs) == 0 {
+			t.Errorf("%s: no definitions, the check would prove nothing", source)
+		}
+		for _, d := range defs {
+			if !llmclient.IsWireSafeToolName(d.Function.Name) {
+				t.Errorf("%s: tool name %q is not accepted by every provider (a letter or _ first, then letters, digits, _ and -, 64 at most)", source, d.Function.Name)
+			}
+		}
+	}
+	if n := len(sources["builtins"]); n < 40 {
+		t.Fatalf("only %d builtins got a definition; the registry is not the real one", n)
 	}
 }

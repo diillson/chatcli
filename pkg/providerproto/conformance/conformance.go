@@ -225,6 +225,7 @@ func (r *runner) runChecks(ctx context.Context) {
 	r.auth(ctx)
 	r.models(ctx)
 	r.chat(ctx)
+	r.tools(ctx)
 	r.stream(ctx)
 	r.cancel(ctx)
 	r.countTokens(ctx)
@@ -579,6 +580,61 @@ func (r *runner) chat(ctx context.Context) {
 	} else {
 		r.add("chat.unknown_model", start, Fail, "provider.check.chat_unknown_model.an_unknown_model_must_fail_with", providerproto.ErrCodeModelNotFound, err)
 	}
+}
+
+// conformanceTool is the function the kit offers: the plainest name and
+// schema there are, so a refusal is the plugin's and not the tool's.
+const conformanceTool = "get_weather"
+
+// tools offers one function and asks for it. The model may still answer
+// in text, which passes; what fails is a request the plugin cannot carry
+// or a call that comes back under a name the host never offered, since
+// the host would then have no tool to run.
+func (r *runner) tools(ctx context.Context) {
+	if r.report.Plugin.Mode == providerproto.ModeFull && !r.caps().Chat.Tools {
+		r.add("chat.tools", time.Now(), Skip, "provider.check.chat_tools.plugin_declares_no_tools")
+		return
+	}
+	if !r.chatReady("chat.tools") {
+		return
+	}
+	start := time.Now()
+	params := r.chatParams(false)
+	params.MaxTokens = 256
+	params.Messages[1].Content[0].Text = "What is the weather in Lisbon? Use the " + conformanceTool + " tool."
+	params.Tools = []providerproto.Tool{{
+		Name:        conformanceTool,
+		Description: "Returns the current weather of a city.",
+		Parameters: map[string]any{
+			"type":       "object",
+			"properties": map[string]any{"city": map[string]any{"type": "string", "description": "The city's name"}},
+			"required":   []string{"city"},
+		},
+	}}
+	var res providerproto.ChatResult
+	if err := r.call(ctx, providerproto.MethodChatSend, params, &res); err != nil {
+		r.add("chat.tools", start, Fail, "provider.check.detail", err)
+		return
+	}
+	if problems := validateResult(res); len(problems) > 0 {
+		r.add("chat.tools", start, Fail, "provider.check.problems", strings.Join(problems, "; "))
+		return
+	}
+	for _, tc := range res.Message.ToolCalls {
+		if tc.Name != conformanceTool {
+			r.add("chat.tools", start, Fail, "provider.check.chat_tools.call_names_a_tool_never_offered", tc.Name, conformanceTool)
+			return
+		}
+		if tc.Arguments != "" && !json.Valid([]byte(tc.Arguments)) {
+			r.add("chat.tools", start, Fail, "provider.check.chat_tools.arguments_are_not_json", tc.Arguments)
+			return
+		}
+	}
+	if len(res.Message.ToolCalls) == 0 {
+		r.add("chat.tools", start, Pass, "provider.check.chat_tools.answered_in_text")
+		return
+	}
+	r.add("chat.tools", start, Pass, "provider.check.chat_tools.called", len(res.Message.ToolCalls))
 }
 
 func (r *runner) stream(ctx context.Context) {

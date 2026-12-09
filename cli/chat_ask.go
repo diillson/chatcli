@@ -145,12 +145,12 @@ func (cli *ChatCLI) executeChatAskNative(
 	var budget chatToolBudget
 
 	for {
-		resp, err := tac.SendPromptWithTools(ctx, prompt, history, tools, effectiveMaxTokens)
+		resp, err := client.SendWithTools(ctx, tac, prompt, history, tools, effectiveMaxTokens)
 		if err != nil && cli.refreshClientOnAuthError(err) {
-			resp, err = tac.SendPromptWithTools(ctx, prompt, history, tools, effectiveMaxTokens)
+			resp, err = client.SendWithTools(ctx, tac, prompt, history, tools, effectiveMaxTokens)
 		}
 		if err != nil && cli.describeRejectedImages(ctx, err, resolution.Provider, resolution.Model, &history) {
-			resp, err = tac.SendPromptWithTools(ctx, prompt, history, tools, effectiveMaxTokens)
+			resp, err = client.SendWithTools(ctx, tac, prompt, history, tools, effectiveMaxTokens)
 		}
 		if err != nil {
 			cli.finishSpinner(stopSpinner)

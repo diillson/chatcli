@@ -167,7 +167,7 @@ func (cli *ChatCLI) runMoaTurnNative(
 	history, _ = agent.EnsureToolResultPairing(history, cli.logger)
 
 	for round := 0; ; round++ {
-		resp, err := tac.SendPromptWithTools(ctx, prompt, history, tools, 0)
+		resp, err := client.SendWithTools(ctx, tac, prompt, history, tools, 0)
 		if err != nil {
 			return "", err
 		}

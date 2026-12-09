@@ -1,0 +1,7 @@
+{
+  "provider.check.chat_tools.answered_in_text": "requisição aceita; o modelo respondeu em texto",
+  "provider.check.chat_tools.arguments_are_not_json": "os argumentos da chamada não são JSON: %s",
+  "provider.check.chat_tools.call_names_a_tool_never_offered": "a chamada nomeia %q, mas a única ferramenta oferecida foi %q",
+  "provider.check.chat_tools.called": "%d chamada(s) de ferramenta",
+  "provider.check.chat_tools.plugin_declares_no_tools": "o plugin não declara chamada de ferramentas"
+}
