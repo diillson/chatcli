@@ -279,7 +279,7 @@ func (c *OpenAIClient) processResponse(resp *http.Response) (string, error) {
 		return "", fmt.Errorf("%s", i18n.T("llm.error.missing_message_field", "OpenAI"))
 	}
 
-	content, ok := message["content"].(string)
+	content, ok := messageText(message["content"])
 	if !ok {
 		c.logger.Error(i18n.T("llm.error.invalid_message_content"), zap.Any("content", message["content"]))
 		return "", fmt.Errorf("%s", i18n.T("llm.error.invalid_message_content"))
@@ -528,7 +528,7 @@ func (c *OpenAIClient) consumeStream(resp *http.Response) <-chan client.StreamCh
 			if choices, ok := evt["choices"].([]interface{}); ok && len(choices) > 0 {
 				if choice, ok := choices[0].(map[string]interface{}); ok {
 					if delta, ok := choice["delta"].(map[string]interface{}); ok {
-						if content, ok := delta["content"].(string); ok && content != "" {
+						if content, ok := messageText(delta["content"]); ok && content != "" {
 							chunks <- client.StreamChunk{Text: content}
 						}
 					}
