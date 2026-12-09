@@ -7,7 +7,9 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -146,4 +148,49 @@ func keysOf(m map[string]models.ToolDefinition) []string {
 		out = append(out, k)
 	}
 	return out
+}
+
+// Providers accept only letters, digits, "_" and "-" in a function name,
+// and some refuse the whole turn otherwise. A builtin whose own name has
+// another character (a slash command adapter, "@cmd:help") is offered
+// under a safe name and its call is routed back to it.
+func TestBuiltinNativeDefs_NamesAreWireSafe(t *testing.T) {
+	a := newNativeBuiltinsAgent(t)
+	a.cli.pluginManager.RegisterBuiltinPlugin(NewSlashToolPlugin(&SlashToolEntry{
+		Name:        "/help",
+		Description: "List the commands",
+		Handler:     func(context.Context, map[string]any) (string, error) { return "", nil },
+	}))
+
+	wireSafe := regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`)
+	var offered bool
+	defs := a.builtinNativeDefs()
+	for i, d := range defs {
+		name := d.Function.Name
+		if !wireSafe.MatchString(name) {
+			t.Errorf("native tool name %q is not safe for the wire", name)
+		}
+		if i > 0 && defs[i-1].Function.Name > name {
+			t.Errorf("definitions must be sorted by the name on the wire: %s before %s", defs[i-1].Function.Name, name)
+		}
+		tc, ok := a.nativeBuiltinCall(models.ToolCall{Name: name})
+		if !ok {
+			t.Errorf("a call to %q does not route back to a builtin", name)
+			continue
+		}
+		if _, found := a.cli.pluginManager.GetPlugin(tc.Name); !found {
+			t.Errorf("%q routed to %q, which is not a plugin", name, tc.Name)
+		}
+		offered = offered || (name == "cmd_help" && tc.Name == "@cmd:help")
+	}
+	if !offered {
+		t.Fatalf("@cmd:help must be offered as cmd_help and routed back, got %v", defs)
+	}
+	// A turn recorded under the builtin's own name still routes.
+	if tc, ok := a.nativeBuiltinCall(models.ToolCall{Name: "cmd:help"}); !ok || tc.Name != "@cmd:help" {
+		t.Fatalf("cmd:help = %+v, %v; want @cmd:help", tc, ok)
+	}
+	if _, ok := a.nativeBuiltinCall(models.ToolCall{Name: "  "}); ok {
+		t.Fatal("an empty name must not resolve")
+	}
 }

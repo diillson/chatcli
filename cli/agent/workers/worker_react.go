@@ -173,7 +173,7 @@ func RunWorkerReAct(
 	// Granted session plugins (resolution canonicalizes both native and XML
 	// calls to the def name — see resolveToolCalls).
 	for _, grant := range config.PluginTools {
-		allowed[pluginDefName(grant)] = true
+		allowed[PluginDefName(grant)] = true
 	}
 
 	// Worker-loop microcompact: long runs (up to maxTurns) accumulate tool
@@ -886,7 +886,7 @@ func resolveToolCalls(useNativeTools bool, nativeToolCalls []models.ToolCall, re
 			pluginName := ""
 			if grant, ok := pluginGrantForName(pluginTools, ntc.Name); ok {
 				pluginName = grant
-				subcmd = pluginDefName(grant)
+				subcmd = PluginDefName(grant)
 			}
 			flags := NativeToolArgsToFlags(subcmd, ntc.Arguments)
 			argsJSON, _ := json.Marshal(ntc.Arguments)
@@ -928,7 +928,7 @@ func resolveToolCalls(useNativeTools bool, nativeToolCalls []models.ToolCall, re
 			// be blocked by the allowlist.
 			if grant, ok := pluginGrantForName(pluginTools, tc.Name); ok {
 				rtc.pluginName = grant
-				rtc.Subcmd = pluginDefName(grant)
+				rtc.Subcmd = PluginDefName(grant)
 			}
 			resolved = append(resolved, rtc)
 		}

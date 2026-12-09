@@ -132,10 +132,27 @@ func grantFromContext(ctx context.Context) []string {
 	return NormalizePluginGrant(g.Plugins)
 }
 
-// pluginDefName is the native function name a grant is exposed under:
+// PluginDefName is the native function name a grant is exposed under:
 // builtins drop the "@" ("browser"); MCP proxies keep their name verbatim.
-func pluginDefName(grant string) string {
-	return strings.TrimPrefix(grant, "@")
+// The session side builds the definitions and routes the calls of the main
+// loop with the same rule.
+//
+// A function name travels in the request, where providers accept only
+// letters, digits, "_" and "-". Some enforce it and refuse the whole turn
+// (a slash command adapter is named "@cmd:help"), others let it through,
+// so every other character of a builtin's name becomes "_": the model is
+// offered "cmd_help", and the call is mapped back to the builtin.
+func PluginDefName(grant string) string {
+	if strings.HasPrefix(grant, "mcp_") {
+		return grant
+	}
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '_', r == '-':
+			return r
+		}
+		return '_'
+	}, strings.TrimPrefix(grant, "@"))
 }
 
 // pluginGrantForName maps a resolved call name back to its canonical grant
@@ -143,7 +160,7 @@ func pluginDefName(grant string) string {
 func pluginGrantForName(pluginTools []string, name string) (string, bool) {
 	name = strings.ToLower(strings.TrimSpace(name))
 	for _, grant := range pluginTools {
-		if name == grant || name == pluginDefName(grant) {
+		if name == grant || name == PluginDefName(grant) {
 			return grant, true
 		}
 	}

@@ -48,9 +48,25 @@ func TestGrantFromContext(t *testing.T) {
 	}
 }
 
+func TestPluginDefNameIsWireSafe(t *testing.T) {
+	for grant, want := range map[string]string{
+		"@browser":       "browser",
+		"@cmd:help":      "cmd_help",
+		"@a.b c/d":       "a_b_c_d",
+		"@keep-this_1":   "keep-this_1",
+		"mcp_srv:search": "mcp_srv:search", // MCP proxies keep the server's name
+	} {
+		if got := PluginDefName(grant); got != want {
+			t.Errorf("PluginDefName(%q) = %q, want %q", grant, got, want)
+		}
+	}
+}
+
 func TestPluginGrantForName(t *testing.T) {
-	tools := []string{"@browser", "mcp_search"}
+	tools := []string{"@browser", "mcp_search", "@cmd:help"}
 	for name, want := range map[string]string{
+		"cmd_help":   "@cmd:help",
+		"@cmd:help":  "@cmd:help",
 		"browser":    "@browser",
 		"@browser":   "@browser",
 		"mcp_search": "mcp_search",
