@@ -27,9 +27,14 @@ func TestEnvCredentialMakesPluginAvailable(t *testing.T) {
 	if !p.Available() || !p.UsesEnvCredential() {
 		t.Fatalf("Available = %v, UsesEnvCredential = %v; want both true with the key in the environment", p.Available(), p.UsesEnvCredential())
 	}
-	client, err := p.NewClient("m")
+	// No model is set and nothing is cached yet: the client serves the
+	// first model the plugin lists.
+	client, err := p.NewClient("")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if got := client.GetModelName(); got != "env-first" {
+		t.Fatalf("model of a client created without one = %q, want the first listed", got)
 	}
 	got, err := client.SendPrompt(context.Background(), "hi", nil, 0)
 	if err != nil || !strings.Contains(got, "from-env") {

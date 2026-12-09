@@ -139,6 +139,9 @@ func (envAuthFixture) Continue(context.Context, providerproto.AuthContinueParams
 func (f envAuthFixture) Token(_ context.Context, c providerproto.Credential) (providerproto.AuthTokenResult, error) {
 	return providerproto.AuthTokenResult{Headers: map[string]string{"Authorization": "Bearer " + f.key(c)}}, nil
 }
+func (envAuthFixture) ListModels(context.Context, providerproto.Credential) ([]providerproto.Model, error) {
+	return []providerproto.Model{{ID: "env-first"}, {ID: "env-second"}}, nil
+}
 func (f envAuthFixture) Chat(_ context.Context, p providerproto.ChatParams, _ func(providerproto.ChatDelta) error) (providerproto.ChatResult, error) {
 	if f.key(p.Credential) == "" {
 		return providerproto.ChatResult{}, providerproto.NewError(providerproto.ErrCodeAuthRequired, "no key")
