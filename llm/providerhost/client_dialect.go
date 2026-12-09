@@ -85,14 +85,26 @@ func newDialectClient(p *Plugin, model string, logger *zap.Logger) (client.LLMCl
 		return nil, fmt.Errorf("%s: dialect %q is not supported by this chatcli", p.Name(), api)
 	}
 	base := strings.TrimRight(p.info.Dialect.BaseURL, "/")
+	profile, err := compileWire(p.info.Dialect, api, entry, model)
+	if err != nil {
+		return nil, fmt.Errorf("%s: model %s: %w", p.Name(), model, err)
+	}
 	tokens := auth.NewStaticTokenProvider(placeholderToken, auth.AuthModeAPIKey, auth.ProviderPlugin)
 	wrap := func(next http.RoundTripper) http.RoundTripper {
 		return &headerTransport{plugin: p, model: model, next: next}
 	}
+	// The built-in clients keep requesting the API's own paths; the profile
+	// turns each request into the one this backend serves.
+	var rewrite func(http.RoundTripper) http.RoundTripper
+	if profile != nil {
+		rewrite = func(next http.RoundTripper) http.RoundTripper {
+			return &wireTransport{profile: profile, next: next}
+		}
+	}
 	switch api {
 	case providerproto.DialectOpenAIResponses:
 		inner := openairesponses.NewOpenAIResponsesClientWithOptions(tokens, model, logger, dialectMaxAttempts, dialectBackoff,
-			openairesponses.ClientOptions{ResponsesURL: base + "/responses", WrapTransport: wrap, CatalogProvider: p.Name()})
+			openairesponses.ClientOptions{ResponsesURL: base + "/responses", WrapTransport: wrap, WrapRequest: rewrite, CatalogProvider: p.Name()})
 		return &dialectOpenAIResponses{OpenAIResponsesClient: inner, plugin: p}, nil
 	case providerproto.DialectAnthropicMessages:
 		upstream := ""
@@ -100,15 +112,15 @@ func newDialectClient(p *Plugin, model string, logger *zap.Logger) (client.LLMCl
 			upstream = entry.Upstream.Model
 		}
 		inner := claudeai.NewClaudeClientWithOptions(tokens, model, logger, dialectMaxAttempts, dialectBackoff,
-			claudeai.ClientOptions{MessagesURL: base + "/messages", WrapTransport: wrap, CatalogProvider: p.Name(), UpstreamModel: upstream})
+			claudeai.ClientOptions{MessagesURL: base + "/messages", WrapTransport: wrap, WrapRequest: rewrite, CatalogProvider: p.Name(), UpstreamModel: upstream})
 		return &dialectAnthropic{ClaudeClient: inner, plugin: p}, nil
 	case providerproto.DialectGemini:
 		inner := googleai.NewGeminiClientWithOptions(tokens, model, logger, dialectMaxAttempts, dialectBackoff,
-			googleai.ClientOptions{BaseURL: base, WrapTransport: wrap, CatalogProvider: p.Name()})
+			googleai.ClientOptions{BaseURL: base, WrapTransport: wrap, WrapRequest: rewrite, CatalogProvider: p.Name()})
 		return &dialectGemini{GeminiClient: inner, plugin: p}, nil
 	default:
 		inner := openai.NewOpenAIClientWithOptions(tokens, model, logger, dialectMaxAttempts, dialectBackoff,
-			openai.ClientOptions{ChatURL: base + "/chat/completions", WrapTransport: wrap, CatalogProvider: p.Name()})
+			openai.ClientOptions{ChatURL: base + "/chat/completions", WrapTransport: wrap, WrapRequest: rewrite, CatalogProvider: p.Name()})
 		return &dialectOpenAIChat{OpenAIClient: inner, plugin: p}, nil
 	}
 }

@@ -413,7 +413,7 @@ func (h *Host) start(ctx context.Context, authEnv []string) (*process, providerp
 	err = p.conn.Call(hctx, providerproto.MethodInitialize, providerproto.InitializeParams{
 		ProtocolVersions: []string{providerproto.ProtocolVersion},
 		Host:             providerproto.HostInfo{Name: "chatcli", Version: h.opts.HostVersion},
-		Capabilities:     providerproto.HostCapabilities{InteractiveAuth: h.opts.Interactive},
+		Capabilities:     providerproto.HostCapabilities{InteractiveAuth: h.opts.Interactive, DialectWire: true},
 	}, &info)
 	if err == nil {
 		err = validateInfo(info)

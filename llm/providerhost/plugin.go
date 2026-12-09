@@ -242,6 +242,9 @@ func (p *Plugin) Models(ctx context.Context) ([]providerproto.Model, error) {
 		}
 		return nil, mapError(p.Name(), err)
 	}
+	if err := validateModels(res.Models); err != nil {
+		return p.CachedModels(), fmt.Errorf("%s: %w", p.Name(), err)
+	}
 	p.registerModels(res.Models)
 	p.mu.Lock()
 	p.models = res.Models

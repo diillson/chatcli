@@ -49,7 +49,7 @@ host                                   plugin
 → {"jsonrpc":"2.0","id":1,"method":"initialize","params":{
      "protocolVersions":["1"],
      "host":{"name":"chatcli","version":"1.240.0"},
-     "capabilities":{"interactiveAuth":true}}}
+     "capabilities":{"interactiveAuth":true,"dialectWire":true}}}
 ← {"jsonrpc":"2.0","id":1,"result":{
      "protocolVersion":"1",
      "provider":{"name":"ACME","displayName":{"en":"Acme Gateway","pt-BR":"Gateway Acme"},"version":"1.2.0"},
@@ -84,6 +84,83 @@ host                                   plugin
 `dialect.api` is one of `openai-chat`, `openai-responses`,
 `anthropic-messages` or `gemini`. Prefer `dialect` whenever the backend speaks
 one of these formats; it gives the best feature parity for the least code.
+
+### dialect.wire
+
+A backend often speaks one of these formats with small deviations: chat served
+at `/chat-completions`, a mandatory `api-version` query parameter, the output
+limit under another name, a field of its own. `dialect.wire` describes those
+deviations, so the plugin stays in `dialect` mode instead of reimplementing
+chat in `full` mode. Everything in it is optional.
+
+```json
+"dialect": {
+  "api": "openai-chat",
+  "baseURL": "https://llm.acme.example/v1",
+  "wire": {
+    "endpoints": {"chat": "/chat-completions"},
+    "query": {"api-version": "2026-01"},
+    "body": {
+      "drop": ["stream_options", "messages.*.content.*.cache_control"],
+      "rename": {"max_tokens": "max_completion_tokens"},
+      "set": {"provider": "acme", "metadata.tenant": {"id": 7}}
+    }
+  }
+}
+```
+
+**`endpoints`** replaces the path of a request the built-in client makes. The
+keys are the same for every `dialect.api`:
+
+| Endpoint | `openai-chat` | `openai-responses` | `anthropic-messages` | `gemini` |
+|---|---|---|---|---|
+| `chat` | `/chat/completions` | `/responses` | `/messages` | `/models/{model}:generateContent` |
+| `countTokens` | not requested | not requested | `/messages/count_tokens` | `/models/{model}:countTokens` |
+
+- A value starting with `/` is appended to `baseURL`. An absolute `http(s)`
+  URL is used as is; it receives the `auth/token` headers like any other
+  request.
+- `{model}` is replaced by the model id, path-escaped. It is the only
+  placeholder; any other `{…}` is refused.
+- A value carries no `?` or `#`; parameters go in `query`.
+- An empty value means the default path. That is how a model undoes a
+  plugin-level override.
+- Any other request the client makes (the `gemini` client's `cachedContents`
+  calls) keeps its path under `baseURL`.
+
+**`query`** is added to every request sent to `baseURL`, replacing a parameter
+of the same name. `{model}` is replaced in values. At most 32 parameters.
+
+**`body`** edits every JSON request body the client sends (chat and token
+count). The rules run in a fixed order: `drop`, then `rename`, then `set`.
+
+- A path is dot-separated object keys: `generationConfig.maxOutputTokens`.
+  Keys are letters, digits, `_`, `-` and `$`; at most 16 segments.
+- `drop` removes the fields at the listed paths.
+- `rename` maps a path to a new key **in the same object**:
+  `{"generationConfig.maxOutputTokens": "maxTokens"}`.
+- `set` maps a path to any JSON value. It creates the objects on the way and
+  replaces what is there. A parent path is written before its children.
+- In `drop` and `rename`, a `*` segment matches every element of an array or
+  every value of an object. It cannot be the last segment, and `set` takes no
+  `*`.
+- A path that matches nothing is not an error, so one set of rules can serve
+  models on different `dialect.api` values.
+- The top-level `stream` field cannot be dropped, renamed or set: the
+  built-in client decides whether the answer is a stream and parses it
+  accordingly.
+- At most 64 rules in total, and 64 KiB per `set` value.
+
+The host refuses a plugin whose `wire` breaks these rules, and names the rule.
+The reply is always parsed by the built-in client: `wire` changes what is
+sent, never what is expected back. A backend whose responses differ from the
+format needs `full` mode.
+
+**Host support.** A host that applies `wire` sends
+`capabilities.dialectWire: true` in `initialize`. A host that does not would
+ignore the field and request the default paths, so a plugin that needs `wire`
+must fail `initialize` (or `models/list`, for rules that only a model carries)
+with `-32600` and a message saying so. `pkg/providersdk` does this for you.
 
 ## 4. Authentication
 
@@ -160,6 +237,15 @@ credential upstream when the backend supports it.
 - `pricing` is USD per million tokens.
 - `headers` are added to dialect requests for that model only, for gateways
   that route by header. `dialect` overrides the plugin-level API per model.
+- `wire` is layered over `dialect.wire` for that model only. Its `endpoints`,
+  `query`, `rename` and `set` entries win key by key, and its `drop` paths
+  are added to the plugin's:
+
+  ```json
+  {"id":"gpt-6-eu",
+   "wire":{"endpoints":{"chat":"/deployments/{model}/chat/completions"},
+           "body":{"set":{"model":"gpt-6-deployment-eu"}}}}
+  ```
 
 ## 6. chat/send (full mode)
 

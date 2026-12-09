@@ -120,6 +120,9 @@ func Validate(p Provider) error {
 		if dl.BaseURL == "" {
 			return fmt.Errorf("providersdk: dialect mode requires a BaseURL")
 		}
+		if err := dl.Wire.Validate(); err != nil {
+			return fmt.Errorf("providersdk: dialect %w", err)
+		}
 	case providerproto.ModeFull:
 		if _, ok := p.(Chatter); !ok {
 			return fmt.Errorf("providersdk: full mode requires Chatter")
@@ -205,6 +208,18 @@ type server struct {
 	// requests that arrived before it are still served, later ones refused.
 	shutdownSeq uint64
 	exitCalled  bool
+	// host is who initialized the session and what it can do.
+	host     providerproto.HostInfo
+	hostCaps providerproto.HostCapabilities
+}
+
+// errWireUnsupported is the answer to a host that would ignore the wire
+// rules and send requests the backend does not serve. Failing here names
+// the cause; the alternative is an HTTP error on the first chat.
+func errWireUnsupported(host providerproto.HostInfo, what string) error {
+	return providerproto.NewError(providerproto.ErrCodeInvalidRequest, fmt.Sprintf(
+		"%s customizes the dialect wire (endpoints, query or body), which %s %s does not support; update the host",
+		what, host.Name, host.Version))
 }
 
 func (s *server) exited() bool {
@@ -308,22 +323,7 @@ func (s *server) dispatch(ctx context.Context, req *providerproto.Request) (any,
 		}
 		return a.Continue(ctx, p)
 	case providerproto.MethodModelsList:
-		l, ok := s.p.(ModelLister)
-		if !ok {
-			return nil, notSupported(req.Method)
-		}
-		var p providerproto.CredentialParams
-		if err := decode(req.Params, &p); err != nil {
-			return nil, err
-		}
-		models, err := l.ListModels(ctx, p.Credential)
-		if err != nil {
-			return nil, err
-		}
-		if models == nil {
-			models = []providerproto.Model{}
-		}
-		return providerproto.ModelsListResult{Models: models}, nil
+		return s.models(ctx, req)
 	case providerproto.MethodChatSend:
 		return s.chat(ctx, req)
 	case providerproto.MethodTokensCount:
@@ -359,12 +359,6 @@ func (s *server) initialize(req *providerproto.Request, seq uint64) (any, error)
 		return nil, providerproto.NewError(providerproto.ErrCodeInvalidRequest, fmt.Sprintf(
 			"protocol versions %v not supported; this plugin speaks %q", p.ProtocolVersions, providerproto.ProtocolVersion))
 	}
-	s.mu.Lock()
-	if s.initSeq == 0 {
-		s.initSeq = seq
-	}
-	s.mu.Unlock()
-
 	res := providerproto.InitializeResult{
 		ProtocolVersion: providerproto.ProtocolVersion,
 		Provider:        s.p.Info(),
@@ -373,12 +367,53 @@ func (s *server) initialize(req *providerproto.Request, seq uint64) (any, error)
 	}
 	if d, ok := s.p.(DialectProvider); ok && s.p.Mode() == providerproto.ModeDialect {
 		dl := d.Dialect()
+		if !dl.Wire.IsZero() && !p.Capabilities.DialectWire {
+			return nil, errWireUnsupported(p.Host, "provider "+res.Provider.Name)
+		}
 		res.Dialect = &dl
 	}
+	s.mu.Lock()
+	if s.initSeq == 0 {
+		s.initSeq = seq
+		s.host, s.hostCaps = p.Host, p.Capabilities
+	}
+	s.mu.Unlock()
 	if e, ok := s.p.(AuthEnvDeclarer); ok {
 		res.AuthEnv = e.AuthEnv()
 	}
 	return res, nil
+}
+
+// models serves models/list. Wire rules that only a model carries are
+// checked here, since they are not part of the handshake.
+func (s *server) models(ctx context.Context, req *providerproto.Request) (any, error) {
+	l, ok := s.p.(ModelLister)
+	if !ok {
+		return nil, notSupported(req.Method)
+	}
+	var p providerproto.CredentialParams
+	if err := decode(req.Params, &p); err != nil {
+		return nil, err
+	}
+	models, err := l.ListModels(ctx, p.Credential)
+	if err != nil {
+		return nil, err
+	}
+	if models == nil {
+		models = []providerproto.Model{}
+	}
+	s.mu.Lock()
+	host, hostWire := s.host, s.hostCaps.DialectWire
+	s.mu.Unlock()
+	for _, m := range models {
+		if err := m.Wire.Validate(); err != nil {
+			return nil, providerproto.NewError(providerproto.ErrCodeInternal, fmt.Sprintf("model %s: %v", m.ID, err))
+		}
+		if !m.Wire.IsZero() && !hostWire {
+			return nil, errWireUnsupported(host, "model "+m.ID)
+		}
+	}
+	return providerproto.ModelsListResult{Models: models}, nil
 }
 
 func (s *server) credentialCall(ctx context.Context, req *providerproto.Request) (any, error) {

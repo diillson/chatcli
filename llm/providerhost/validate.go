@@ -47,8 +47,22 @@ func validateInfo(info providerproto.InitializeResult) error {
 		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
 			return fmt.Errorf("provider %s: dialect baseURL %q is not an http(s) URL", name, info.Dialect.BaseURL)
 		}
+		if err := info.Dialect.Wire.Validate(); err != nil {
+			return fmt.Errorf("provider %s: dialect %w", name, err)
+		}
 	default:
 		return fmt.Errorf("provider %s: unknown mode %q", name, info.Mode)
+	}
+	return nil
+}
+
+// validateModels refuses a model list the host could not serve as listed: a
+// model whose wire rules are malformed would fail on its first request.
+func validateModels(models []providerproto.Model) error {
+	for _, m := range models {
+		if err := m.Wire.Validate(); err != nil {
+			return fmt.Errorf("model %s: %w", m.ID, err)
+		}
 	}
 	return nil
 }

@@ -77,6 +77,11 @@ type HostCapabilities struct {
 	// Unattended hosts (servers, CI) set it to false; plugins must then
 	// fail auth/login with ErrCodeAuthRequired instead of prompting.
 	InteractiveAuth bool `json:"interactiveAuth"`
+	// DialectWire is true when the host applies Dialect.Wire and
+	// Model.Wire. A host that does not announce it ignores both and sends
+	// the built-in client's requests unchanged, so a plugin that depends
+	// on them must refuse to initialize (pkg/providersdk does).
+	DialectWire bool `json:"dialectWire,omitempty"`
 }
 
 // InitializeParams opens the session.
@@ -104,6 +109,9 @@ type Dialect struct {
 	// BaseURL is the API root the built-in client targets (for openai-chat,
 	// the URL that "/chat/completions" is appended to).
 	BaseURL string `json:"baseURL"`
+	// Wire adapts the built-in client's requests to a backend that
+	// deviates from the API: endpoint paths, query string, body fields.
+	Wire *Wire `json:"wire,omitempty"`
 }
 
 // AuthCapabilities lists the auth methods the plugin serves.
@@ -277,6 +285,9 @@ type Model struct {
 	Headers map[string]string `json:"headers,omitempty"`
 	// Dialect overrides the plugin-level dialect API for this model.
 	Dialect DialectAPI `json:"dialect,omitempty"`
+	// Wire is layered over the plugin-level Dialect.Wire for this model
+	// only (see MergeWire).
+	Wire *Wire `json:"wire,omitempty"`
 }
 
 // ModelsListResult answers models/list.

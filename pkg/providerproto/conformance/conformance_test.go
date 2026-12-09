@@ -206,3 +206,65 @@ func TestToolCallingCheck(t *testing.T) {
 		t.Fatalf("echo declares no tools: chat.tools = %+v, want skip", c)
 	}
 }
+
+// A dialect plugin with wire rules gets them resolved for the model under
+// test: the report shows the URLs the host will request, the plugin's
+// rules merged with the model's.
+func TestDialectWireIsResolvedInTheReport(t *testing.T) {
+	rep, err := Run(context.Background(), Options{
+		Command: []string{os.Args[0]},
+		Env:     []string{wiredEnv + `={"endpoints":{"chat":"/chat-completions","countTokens":"/tokens/{model}"},"query":{"api-version":"2"},"body":{"drop":["metadata"],"set":{"provider":"acme"}}}`},
+		Timeout: 10 * time.Second,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, ok := statuses(rep)["dialect.wire"]
+	if !ok || c.Status != Pass {
+		t.Fatalf("dialect.wire = %+v, want pass\nchecks: %+v\nstderr: %s", c, rep.Checks, rep.Stderr)
+	}
+	for _, want := range []string{
+		"chat=https://gw.example/v1/chat-completions?api-version=2&deployment=gw-1",
+		"countTokens=https://gw.example/v1/tokens/gw-1?api-version=2&deployment=gw-1",
+		"2 body rule(s)",
+	} {
+		if !strings.Contains(c.Detail, want) {
+			t.Errorf("detail %q lacks %q", c.Detail, want)
+		}
+	}
+	if !rep.Passed() {
+		t.Fatalf("report failed: %+v\nstderr: %s", rep.Checks, rep.Stderr)
+	}
+}
+
+// Plugins without wire rules, or not in dialect mode, skip the check.
+func TestDialectWireIsSkippedWithoutRules(t *testing.T) {
+	bin := build(t, "github.com/diillson/chatcli/pkg/providersdk/examples/echo")
+	rep, err := Run(context.Background(), Options{Command: []string{bin}, Inputs: map[string]string{"token": "demo"}, Timeout: 10 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := statuses(rep)["dialect.wire"]; c.Status != Skip {
+		t.Fatalf("dialect.wire on a full-mode plugin = %+v, want skip", c)
+	}
+}
+
+// Malformed rules from a plugin that has no SDK to stop them fail the
+// handshake check, with the rule named.
+func TestMalformedDialectWireFailsInitialize(t *testing.T) {
+	rep, err := Run(context.Background(), Options{
+		Command: []string{os.Args[0]},
+		Env:     []string{wiredEnv + `={"endpoints":{"chat":"chat-completions"}}`},
+		Timeout: 10 * time.Second,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := statuses(rep)
+	if c := got["initialize"]; c.Status != Fail || !strings.Contains(c.Detail, "chat-completions") {
+		t.Fatalf("initialize = %+v, want a failure naming the endpoint value", c)
+	}
+	if c := got["dialect.wire"]; c.Status != Fail {
+		t.Fatalf("dialect.wire = %+v, want fail", c)
+	}
+}

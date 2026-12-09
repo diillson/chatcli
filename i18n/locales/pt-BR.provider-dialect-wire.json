@@ -1,0 +1,7 @@
+{
+  "provider.check.dialect_wire.none": "o plugin não declara regras de wire",
+  "provider.check.dialect_wire.not_dialect": "o plugin não está em modo dialect",
+  "provider.check.dialect_wire.resolved": "%s; %d regra(s) de corpo",
+  "provider.check.problem.dialect_wire_invalid": "as regras do dialect são inválidas (%s)",
+  "provider.check.problem.model_wire_invalid": "modelo %s: as regras de wire são inválidas (%s)"
+}
