@@ -50,8 +50,8 @@ func backend(t *testing.T, status int, retryAfter string) *mistral {
 		]}`))
 	}))
 	t.Cleanup(srv.Close)
-	t.Setenv(envBaseURL, srv.URL+"/v1/")
-	t.Setenv(envAPIKey, "")
+	t.Setenv(baseURLEnv, srv.URL+"/v1/")
+	t.Setenv(keyEnv, "")
 	return newMistral()
 }
 
@@ -71,11 +71,11 @@ func TestPluginContract(t *testing.T) {
 	if d := m.Dialect(); d.API != providerproto.DialectOpenAIChat || d.BaseURL == "" || d.BaseURL[len(d.BaseURL)-1] == '/' {
 		t.Fatalf("Dialect = %+v, want openai-chat on the base URL without a trailing slash", d)
 	}
-	t.Setenv(envBaseURL, "")
+	t.Setenv(baseURLEnv, "")
 	if got := newMistral().Dialect().BaseURL; got != defaultBaseURL {
 		t.Fatalf("default base URL = %q, want %q", got, defaultBaseURL)
 	}
-	if env := m.AuthEnv(); len(env) != 2 || env[0] != envAPIKey {
+	if env := m.AuthEnv(); len(env) != 2 || env[0] != keyEnv {
 		t.Fatalf("AuthEnv = %v", env)
 	}
 }
@@ -88,16 +88,16 @@ func TestLoginValidatesTheKey(t *testing.T) {
 	if err != nil || step.Kind != providerproto.StepPrompt || len(step.Fields) != 1 || !step.Fields[0].Secret {
 		t.Fatalf("Login without inputs = %+v, %v; want one secret prompt field", step, err)
 	}
-	done, err := m.Continue(ctx, providerproto.AuthContinueParams{Session: step.Session, Inputs: map[string]string{credAPIKey: " " + goodKey + " "}})
-	if err != nil || done.Kind != providerproto.StepDone || done.Credential[credAPIKey] != goodKey {
+	done, err := m.Continue(ctx, providerproto.AuthContinueParams{Session: step.Session, Inputs: map[string]string{keyField: " " + goodKey + " "}})
+	if err != nil || done.Kind != providerproto.StepDone || done.Credential[keyField] != goodKey {
 		t.Fatalf("Continue with a good key = %+v, %v", done, err)
 	}
 	// Inputs on auth/login finish in one step (unattended hosts).
-	if one, err := m.Login(ctx, providerproto.AuthLoginParams{Inputs: map[string]string{credAPIKey: goodKey}}); err != nil || one.Kind != providerproto.StepDone {
+	if one, err := m.Login(ctx, providerproto.AuthLoginParams{Inputs: map[string]string{keyField: goodKey}}); err != nil || one.Kind != providerproto.StepDone {
 		t.Fatalf("Login with inputs = %+v, %v; want done", one, err)
 	}
 
-	if _, err := m.Continue(ctx, providerproto.AuthContinueParams{Session: step.Session, Inputs: map[string]string{credAPIKey: "wrong"}}); code(err) != providerproto.ErrCodeAuthRequired {
+	if _, err := m.Continue(ctx, providerproto.AuthContinueParams{Session: step.Session, Inputs: map[string]string{keyField: "wrong"}}); code(err) != providerproto.ErrCodeAuthRequired {
 		t.Fatalf("a key the backend refuses = %v, want auth required", err)
 	}
 	if _, err := m.Continue(ctx, providerproto.AuthContinueParams{Session: step.Session}); code(err) != providerproto.ErrCodeAuthRequired {
@@ -112,7 +112,7 @@ func TestLoginValidatesTheKey(t *testing.T) {
 // again on first use.
 func TestLoginSurvivesAnUnreachableBackend(t *testing.T) {
 	m := backend(t, http.StatusServiceUnavailable, "")
-	step, err := m.Login(context.Background(), providerproto.AuthLoginParams{Inputs: map[string]string{credAPIKey: goodKey}})
+	step, err := m.Login(context.Background(), providerproto.AuthLoginParams{Inputs: map[string]string{keyField: goodKey}})
 	if err != nil || step.Kind != providerproto.StepDone {
 		t.Fatalf("Login with the backend down = %+v, %v; want done", step, err)
 	}
@@ -132,7 +132,7 @@ func TestStatusAndTokenUseTheStoredKeyOrTheEnvironment(t *testing.T) {
 		t.Fatalf("models with no credential = %v, want auth required", err)
 	}
 
-	stored := providerproto.Credential{credAPIKey: goodKey}
+	stored := providerproto.Credential{keyField: goodKey}
 	if st, _ := m.AuthStatus(ctx, stored); st.State != providerproto.AuthLoggedIn {
 		t.Fatalf("status with a stored key = %q", st.State)
 	}
@@ -141,7 +141,7 @@ func TestStatusAndTokenUseTheStoredKeyOrTheEnvironment(t *testing.T) {
 	}
 
 	// With nothing stored, the declared environment is the credential.
-	t.Setenv(envAPIKey, goodKey)
+	t.Setenv(keyEnv, goodKey)
 	if st, _ := m.AuthStatus(ctx, nil); st.State != providerproto.AuthLoggedIn {
 		t.Fatalf("status with the key in the environment = %q, want logged_in", st.State)
 	}
@@ -152,7 +152,7 @@ func TestStatusAndTokenUseTheStoredKeyOrTheEnvironment(t *testing.T) {
 
 func TestListModelsKeepsChatModels(t *testing.T) {
 	m := backend(t, http.StatusOK, "")
-	models, err := m.ListModels(context.Background(), providerproto.Credential{credAPIKey: goodKey})
+	models, err := m.ListModels(context.Background(), providerproto.Credential{keyField: goodKey})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +169,7 @@ func TestListModelsKeepsChatModels(t *testing.T) {
 }
 
 func TestUpstreamStatusBecomesAProtocolCode(t *testing.T) {
-	stored := providerproto.Credential{credAPIKey: goodKey}
+	stored := providerproto.Credential{keyField: goodKey}
 	for name, tc := range map[string]struct {
 		status     int
 		retryAfter string
@@ -191,7 +191,7 @@ func TestUpstreamStatusBecomesAProtocolCode(t *testing.T) {
 		})
 	}
 
-	t.Setenv(envBaseURL, "http://127.0.0.1:1/v1")
+	t.Setenv(baseURLEnv, "http://127.0.0.1:1/v1")
 	if _, err := newMistral().ListModels(context.Background(), stored); code(err) != providerproto.ErrCodeUnavailable {
 		t.Fatalf("an unreachable backend = %v, want unavailable", err)
 	}

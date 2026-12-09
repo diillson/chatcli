@@ -39,9 +39,9 @@ import (
 
 const (
 	defaultBaseURL = "https://api.mistral.ai/v1"
-	envAPIKey      = "MISTRAL_API_KEY"
-	envBaseURL     = "MISTRAL_BASE_URL"
-	credAPIKey     = "api_key"
+	keyEnv         = "MISTRAL_API_KEY"
+	baseURLEnv     = "MISTRAL_BASE_URL"
+	keyField       = "api_key"
 	loginSession   = "api-key"
 )
 
@@ -51,7 +51,7 @@ type mistral struct {
 }
 
 func newMistral() *mistral {
-	base := strings.TrimRight(strings.TrimSpace(os.Getenv(envBaseURL)), "/")
+	base := strings.TrimRight(strings.TrimSpace(os.Getenv(baseURLEnv)), "/")
 	if base == "" {
 		base = defaultBaseURL
 	}
@@ -78,14 +78,14 @@ func (m *mistral) Dialect() providerproto.Dialect {
 
 // AuthEnv: the key for unattended hosts (servers, pods) and the endpoint
 // override for regional or self-hosted deployments.
-func (*mistral) AuthEnv() []string { return []string{envAPIKey, envBaseURL} }
+func (*mistral) AuthEnv() []string { return []string{keyEnv, baseURLEnv} }
 
 // apiKey prefers the stored credential and falls back to the environment.
 func apiKey(c providerproto.Credential) string {
-	if k := strings.TrimSpace(c[credAPIKey]); k != "" {
+	if k := strings.TrimSpace(c[keyField]); k != "" {
 		return k
 	}
-	return strings.TrimSpace(os.Getenv(envAPIKey))
+	return strings.TrimSpace(os.Getenv(keyEnv))
 }
 
 func (*mistral) AuthStatus(_ context.Context, c providerproto.Credential) (providerproto.AuthStatusResult, error) {
@@ -96,7 +96,7 @@ func (*mistral) AuthStatus(_ context.Context, c providerproto.Credential) (provi
 }
 
 func (m *mistral) Login(ctx context.Context, p providerproto.AuthLoginParams) (providerproto.AuthStep, error) {
-	if key := strings.TrimSpace(p.Inputs[credAPIKey]); key != "" {
+	if key := strings.TrimSpace(p.Inputs[keyField]); key != "" {
 		return m.finishLogin(ctx, key)
 	}
 	return providerproto.AuthStep{
@@ -107,7 +107,7 @@ func (m *mistral) Login(ctx context.Context, p providerproto.AuthLoginParams) (p
 			"pt-BR": "Crie uma chave de API em https://console.mistral.ai/api-keys",
 		},
 		Fields: []providerproto.PromptField{{
-			ID:     credAPIKey,
+			ID:     keyField,
 			Label:  map[string]string{"en": "Mistral API key", "pt-BR": "Chave de API da Mistral"},
 			Secret: true,
 		}},
@@ -118,7 +118,7 @@ func (m *mistral) Continue(ctx context.Context, p providerproto.AuthContinuePara
 	if p.Session != loginSession {
 		return providerproto.AuthStep{}, providerproto.NewError(providerproto.ErrCodeInvalidParams, "unknown login session")
 	}
-	key := strings.TrimSpace(p.Inputs[credAPIKey])
+	key := strings.TrimSpace(p.Inputs[keyField])
 	if key == "" {
 		return providerproto.AuthStep{}, providerproto.NewError(providerproto.ErrCodeAuthRequired, "an API key is required")
 	}
@@ -137,7 +137,7 @@ func (m *mistral) finishLogin(ctx context.Context, key string) (providerproto.Au
 	}
 	return providerproto.AuthStep{
 		Kind:       providerproto.StepDone,
-		Credential: providerproto.Credential{credAPIKey: key},
+		Credential: providerproto.Credential{keyField: key},
 	}, nil
 }
 
