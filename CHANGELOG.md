@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.236.0](https://github.com/diillson/chatcli/compare/v1.235.3...v1.236.0) (2026-12-09)
+
+
+### Features
+
+* **provider:** let dialect plugins adapt endpoints, query, headers and body ([#2062](https://github.com/diillson/chatcli/issues/2062)) ([01a8e83](https://github.com/diillson/chatcli/commit/01a8e83b16bf6b0cc705ad78c0eb313b5757781b))
+
 ## [1.235.3](https://github.com/diillson/chatcli/compare/v1.235.2...v1.235.3) (2026-12-09)
 
 
