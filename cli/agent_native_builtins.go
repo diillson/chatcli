@@ -58,7 +58,29 @@ func (a *AgentMode) builtinNativeDefs() []models.ToolDefinition {
 		}
 		out = append(out, d)
 	}
+	// By the name on the wire, which is not always the plugin's own.
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Function.Name < out[j].Function.Name })
 	return out
+}
+
+// builtinForNativeName returns the builtin a native function name stands
+// for: its own name without the "@", or the name it is offered under when
+// that one had to be made safe for the wire ("cmd_help" → "@cmd:help").
+func (a *AgentMode) builtinForNativeName(native string) (string, bool) {
+	bare := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(native)), "@")
+	if bare == "" {
+		return "", false
+	}
+	if _, ok := a.cli.pluginManager.GetPlugin("@" + bare); ok {
+		return "@" + bare, true
+	}
+	for _, p := range a.cli.pluginManager.GetPlugins() {
+		name := strings.ToLower(strings.TrimSpace(p.Name()))
+		if strings.HasPrefix(name, "@") && workers.PluginDefName(name) == bare {
+			return name, true
+		}
+	}
+	return "", false
 }
 
 // nativeBuiltinEligible says whether a builtin gets a synthesized native
@@ -79,14 +101,11 @@ func (a *AgentMode) nativeBuiltinCall(ntc models.ToolCall) (agent.ToolCall, bool
 	if a == nil || a.cli == nil || a.cli.pluginManager == nil {
 		return agent.ToolCall{}, false
 	}
-	name := "@" + strings.TrimPrefix(strings.ToLower(strings.TrimSpace(ntc.Name)), "@")
-	if !nativeBuiltinEligible(name) {
-		return agent.ToolCall{}, false
-	}
 	if _, coder := workers.NativeToolNameToSubcmd(ntc.Name); coder {
 		return agent.ToolCall{}, false
 	}
-	if _, ok := a.cli.pluginManager.GetPlugin(name); !ok {
+	name, ok := a.builtinForNativeName(ntc.Name)
+	if !ok || !nativeBuiltinEligible(name) {
 		return agent.ToolCall{}, false
 	}
 	args := ntc.Arguments

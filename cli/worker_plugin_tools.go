@@ -108,7 +108,7 @@ func (cli *ChatCLI) workerPluginToolDefs(names []string) []models.ToolDefinition
 			}
 			continue
 		}
-		defName := strings.TrimPrefix(grant, "@")
+		defName := workers.PluginDefName(grant)
 		// A builtin already exposed as a native tool keeps that mapping so
 		// its args schema matches what ResolveNativePluginTool expects.
 		if d, ok := mappedByName[nativeNameForBuiltin(grant)]; ok {
