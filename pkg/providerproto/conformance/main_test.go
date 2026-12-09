@@ -8,8 +8,10 @@ package conformance
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
+	"sync/atomic"
 	"testing"
 
 	"github.com/diillson/chatcli/i18n"
@@ -27,7 +29,30 @@ const noisyEnv = "CHATCLI_CONFORMANCE_NOISY_PLUGIN"
 // one under another name, "text" answers without calling.
 const toolsEnv = "CHATCLI_CONFORMANCE_TOOLS_PLUGIN"
 
+// wiredEnv makes the test binary act as a dialect plugin whose handshake
+// carries the wire rules in the variable's value (JSON).
+const wiredEnv = "CHATCLI_CONFORMANCE_WIRED_PLUGIN"
+
 func TestMain(m *testing.M) {
+	if raw := os.Getenv(wiredEnv); raw != "" {
+		var w providerproto.Wire
+		err := json.Unmarshal([]byte(raw), &w)
+		if err == nil {
+			// ServeConn would refuse malformed rules before the kit could
+			// see them; a plugin in another language has no such guard, so
+			// those are answered by hand.
+			if w.Validate() != nil {
+				err = serveRawDialect(&w)
+			} else {
+				err = providersdk.ServeConn(context.Background(), wiredDialect{wire: &w}, os.Stdin, os.Stdout)
+			}
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if os.Getenv(noisyEnv) == "1" {
 		runNoisy()
 		return
@@ -44,6 +69,69 @@ func TestMain(m *testing.M) {
 	_ = os.Setenv("CHATCLI_LANG", "en")
 	i18n.Init()
 	os.Exit(m.Run())
+}
+
+// wiredDialect is a dialect plugin with wire rules and a model of its own.
+type wiredDialect struct{ wire *providerproto.Wire }
+
+func (wiredDialect) Info() providerproto.ProviderInfo {
+	return providerproto.ProviderInfo{Name: "WIRED", DisplayName: map[string]string{"en": "Wired"}, Version: "1"}
+}
+func (wiredDialect) Mode() providerproto.Mode { return providerproto.ModeDialect }
+func (w wiredDialect) Dialect() providerproto.Dialect {
+	return providerproto.Dialect{API: providerproto.DialectAnthropicMessages, BaseURL: "https://gw.example/v1", Wire: w.wire}
+}
+func (wiredDialect) AuthStatus(_ context.Context, c providerproto.Credential) (providerproto.AuthStatusResult, error) {
+	if c["k"] == "" {
+		return providerproto.AuthStatusResult{State: providerproto.AuthLoggedOut}, nil
+	}
+	return providerproto.AuthStatusResult{State: providerproto.AuthLoggedIn}, nil
+}
+func (wiredDialect) Login(context.Context, providerproto.AuthLoginParams) (providerproto.AuthStep, error) {
+	return providerproto.AuthStep{Kind: providerproto.StepDone, Credential: providerproto.Credential{"k": "v"}}, nil
+}
+func (wiredDialect) Continue(context.Context, providerproto.AuthContinueParams) (providerproto.AuthStep, error) {
+	return providerproto.AuthStep{}, providerproto.NewError(providerproto.ErrCodeInvalidParams, "no login in progress")
+}
+func (wiredDialect) Token(context.Context, providerproto.Credential) (providerproto.AuthTokenResult, error) {
+	return providerproto.AuthTokenResult{Headers: map[string]string{"Authorization": "Bearer t"}}, nil
+}
+func (wiredDialect) ListModels(context.Context, providerproto.Credential) ([]providerproto.Model, error) {
+	return []providerproto.Model{{ID: "gw-1", Wire: &providerproto.Wire{Query: map[string]string{"deployment": providerproto.ModelPlaceholder}}}}, nil
+}
+
+// serveRawDialect answers the handshake with w as it is and nothing else,
+// the way a plugin written without the SDK could.
+func serveRawDialect(w *providerproto.Wire) error {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var initialized atomic.Bool
+	conn := providerproto.NewConn(os.Stdin, os.Stdout, func(_ context.Context, req *providerproto.Request) (json.RawMessage, error) {
+		if req.Method != providerproto.MethodInitialize && !initialized.Load() {
+			return nil, providerproto.NewError(providerproto.ErrCodeInvalidRequest, "initialize must come first")
+		}
+		switch req.Method {
+		case providerproto.MethodInitialize:
+			initialized.Store(true)
+			return json.Marshal(providerproto.InitializeResult{
+				ProtocolVersion: providerproto.ProtocolVersion,
+				Provider:        providerproto.ProviderInfo{Name: "WIRED", DisplayName: map[string]string{"en": "Wired"}, Version: "1"},
+				Mode:            providerproto.ModeDialect,
+				Dialect:         &providerproto.Dialect{API: providerproto.DialectOpenAIChat, BaseURL: "https://gw.example/v1", Wire: w},
+				Capabilities:    providerproto.Capabilities{Auth: providerproto.AuthCapabilities{Token: true}},
+			})
+		case providerproto.MethodInitialized, providerproto.MethodShutdown:
+			return nil, nil
+		case providerproto.MethodExit:
+			cancel()
+			return nil, nil
+		}
+		return nil, providerproto.NewError(providerproto.ErrCodeMethodNotFound, req.Method)
+	}, providerproto.Options{})
+	if err := conn.Run(ctx); err != nil && ctx.Err() == nil {
+		return err
+	}
+	return nil
 }
 
 // noisy writes a banner to stdout and claims a built-in provider's name.

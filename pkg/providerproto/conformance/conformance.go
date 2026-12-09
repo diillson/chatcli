@@ -101,6 +101,8 @@ type runner struct {
 
 	cred  providerproto.Credential
 	model string
+	// listed is what models/list returned, for checks about one model.
+	listed []providerproto.Model
 	// env is the environment the plugin process was started with.
 	env []string
 }
@@ -224,6 +226,7 @@ func (r *runner) runChecks(ctx context.Context) {
 	r.unknownMethod(ctx)
 	r.auth(ctx)
 	r.models(ctx)
+	r.dialectWire()
 	r.chat(ctx)
 	r.tools(ctx)
 	r.stream(ctx)
@@ -237,7 +240,7 @@ func (r *runner) initialize(ctx context.Context) bool {
 	err := r.call(ctx, providerproto.MethodInitialize, providerproto.InitializeParams{
 		ProtocolVersions: []string{providerproto.ProtocolVersion},
 		Host:             providerproto.HostInfo{Name: "chatcli-conformance", Version: providerproto.ProtocolVersion},
-		Capabilities:     providerproto.HostCapabilities{InteractiveAuth: false},
+		Capabilities:     providerproto.HostCapabilities{InteractiveAuth: false, DialectWire: true},
 	}, &res)
 	if err != nil {
 		r.add("initialize", start, Fail, "provider.check.detail", err)
@@ -270,6 +273,11 @@ func (r *runner) initialize(ctx context.Context) bool {
 		}
 		if !res.Capabilities.Auth.Token {
 			problems = append(problems, i18n.T("provider.check.problem.dialect_mode_without_auth_token_sends"))
+		}
+		if res.Dialect != nil {
+			if err := res.Dialect.Wire.Validate(); err != nil {
+				problems = append(problems, i18n.T("provider.check.problem.dialect_wire_invalid", err))
+			}
 		}
 	default:
 		problems = append(problems, i18n.T("provider.check.problem.unknown_mode", res.Mode))
@@ -483,7 +491,11 @@ func (r *runner) models(ctx context.Context) {
 				problems = append(problems, i18n.T("provider.check.problem.upstream_provider_is_not_a_built", m.ID, u.Provider))
 			}
 		}
+		if err := m.Wire.Validate(); err != nil {
+			problems = append(problems, i18n.T("provider.check.problem.model_wire_invalid", m.ID, err))
+		}
 	}
+	r.listed = res.Models
 	if len(res.Models) == 0 {
 		problems = append(problems, i18n.T("provider.check.problem.no_models_listed"))
 	}
@@ -496,6 +508,57 @@ func (r *runner) models(ctx context.Context) {
 	if r.model == "" && len(res.Models) > 0 {
 		r.model = res.Models[0].ID
 	}
+}
+
+// dialectWire reports the requests the host will make for the model under
+// test once the plugin's wire rules are applied: the URL of each endpoint
+// and how many body rules run. It makes a wrong path or a typo in a rule
+// visible here instead of as an HTTP error on the first chat.
+func (r *runner) dialectWire() {
+	start := time.Now()
+	info := r.report.Plugin
+	if info.Mode != providerproto.ModeDialect || info.Dialect == nil {
+		r.add("dialect.wire", start, Skip, "provider.check.dialect_wire.not_dialect")
+		return
+	}
+	var entry providerproto.Model
+	for _, m := range r.listed {
+		if m.ID == r.model {
+			entry = m
+		}
+	}
+	w := providerproto.MergeWire(info.Dialect.Wire, entry.Wire)
+	if w.IsZero() {
+		r.add("dialect.wire", start, Skip, "provider.check.dialect_wire.none")
+		return
+	}
+	if err := w.Validate(); err != nil {
+		r.add("dialect.wire", start, Fail, "provider.check.detail", err)
+		return
+	}
+	api := info.Dialect.API
+	if entry.Dialect != "" {
+		api = entry.Dialect
+	}
+	var urls []string
+	for _, ep := range []providerproto.Endpoint{providerproto.EndpointChat, providerproto.EndpointChatStream, providerproto.EndpointCountTokens} {
+		if ep == providerproto.EndpointChatStream && w.Endpoints[ep] == "" {
+			continue // streaming goes to the chat endpoint
+		}
+		u, ok, err := providerproto.ResolveEndpoint(info.Dialect.BaseURL, api, w, ep, r.model)
+		if err != nil {
+			r.add("dialect.wire", start, Fail, "provider.check.detail", err)
+			return
+		}
+		if ok {
+			urls = append(urls, fmt.Sprintf("%s=%s", ep, u))
+		}
+	}
+	rules := 0
+	if w.Body != nil {
+		rules = len(w.Body.Drop) + len(w.Body.Rename) + len(w.Body.Set)
+	}
+	r.add("dialect.wire", start, Pass, "provider.check.dialect_wire.resolved", strings.Join(urls, ", "), len(w.Headers), rules)
 }
 
 func (r *runner) chatParams(stream bool) providerproto.ChatParams {

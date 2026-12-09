@@ -1,0 +1,7 @@
+{
+  "provider.check.dialect_wire.none": "plugin declares no wire rules",
+  "provider.check.dialect_wire.not_dialect": "plugin is not in dialect mode",
+  "provider.check.dialect_wire.resolved": "%s; %d header(s); %d body rule(s)",
+  "provider.check.problem.dialect_wire_invalid": "dialect rules are invalid (%s)",
+  "provider.check.problem.model_wire_invalid": "model %s: wire rules are invalid (%s)"
+}

@@ -58,6 +58,9 @@ type ClientOptions struct {
 	// WrapTransport wraps the network transport below the request logger,
 	// so headers it injects never appear in the HTTP log.
 	WrapTransport func(http.RoundTripper) http.RoundTripper
+	// WrapRequest wraps the whole transport, above the request logger: the
+	// URL and body it rewrites are the ones the HTTP log shows.
+	WrapRequest func(http.RoundTripper) http.RoundTripper
 	// CatalogProvider names the catalog provider for display names and
 	// max-tokens sizing (and its *_MAX_TOKENS override); empty means OPENAI.
 	CatalogProvider string
@@ -70,6 +73,9 @@ func NewOpenAIClientWithOptions(provider auth.TokenProvider, model string, logge
 	c.catalogProvider = strings.ToUpper(strings.TrimSpace(opts.CatalogProvider))
 	if opts.WrapTransport != nil {
 		c.client = utils.NewHTTPClientWithTransport(logger, 900*time.Second, opts.WrapTransport(utils.NewDefaultTransport()))
+	}
+	if opts.WrapRequest != nil {
+		c.client.Transport = opts.WrapRequest(c.client.Transport)
 	}
 	return c
 }

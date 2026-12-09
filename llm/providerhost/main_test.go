@@ -8,6 +8,7 @@ package providerhost
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -75,7 +76,22 @@ func (dialectFixture) Info() providerproto.ProviderInfo {
 func (dialectFixture) Mode() providerproto.Mode { return providerproto.ModeDialect }
 func (d dialectFixture) Dialect() providerproto.Dialect {
 	raw, _ := os.ReadFile(fixtureURLFile())
-	return providerproto.Dialect{API: d.api, BaseURL: strings.TrimSpace(string(raw)) + "/v1"}
+	return providerproto.Dialect{API: d.api, BaseURL: strings.TrimSpace(string(raw)) + "/v1", Wire: fixtureWire("wire.json")}
+}
+
+// fixtureWire reads wire rules a test left beside the fixture binary; nil
+// when the test left none.
+func fixtureWire(name string) *providerproto.Wire {
+	raw, err := os.ReadFile(filepath.Join(filepath.Dir(os.Args[0]), name))
+	if err != nil {
+		return nil
+	}
+	var w providerproto.Wire
+	if err := json.Unmarshal(raw, &w); err != nil {
+		fmt.Fprintln(os.Stderr, "fixture wire:", err)
+		os.Exit(1)
+	}
+	return &w
 }
 func (dialectFixture) AuthEnv() []string { return []string{"PH_TEST_SECRET"} }
 func (dialectFixture) AuthStatus(_ context.Context, c providerproto.Credential) (providerproto.AuthStatusResult, error) {
@@ -105,6 +121,7 @@ func (dialectFixture) ListModels(context.Context, providerproto.Credential) ([]p
 		ID:       "gw-sonnet",
 		Upstream: &providerproto.Upstream{Provider: "CLAUDEAI", Model: "claude-sonnet-4-6"},
 		Headers:  map[string]string{"X-Route": "anthropic"},
+		Wire:     fixtureWire("model-wire.json"),
 	}}, nil
 }
 
