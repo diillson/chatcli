@@ -31,7 +31,7 @@ func TestIsContextOverflowError_ProviderBodies(t *testing.T) {
 		{"status-aware 400", &utils.APIError{StatusCode: 400, Message: "invalid request: total tokens 300k exceed what the model supports"}, true},
 		{"wrapped", fmt.Errorf("send: %w", &utils.APIError{StatusCode: 413, Message: "prompt length above the limit"}), true},
 		{"field limit is not the context", &utils.APIError{StatusCode: 400, Message: `{"object":"error","message":"Function name was cmd:help but must be a-z, A-Z, 0-9, or contain underscores, dashes, and non consecutive dots with a maximum length of 256.","type":"invalid_request_tool","param":null,"code":"3290","raw_status_code":400}`}, false},
-		{"length with a context word", &utils.APIError{StatusCode: 400, Message: "context length above the maximum"}, true},
+		{"length alone still classifies", &utils.APIError{StatusCode: 400, Message: "input length above the maximum"}, true},
 		{"rate limit", errors.New("Rate limit exceeded: too many requests, retry after 20s"), false},
 		{"rate limit 429", &utils.APIError{StatusCode: 429, Message: "tokens per minute limit exceeded"}, false},
 		{"auth", &utils.APIError{StatusCode: 401, Message: "invalid api key"}, false},

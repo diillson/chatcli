@@ -48,11 +48,11 @@ var overflowPhrases = []string{
 
 // IsContextOverflowError reports whether err is the provider telling us the
 // request does not fit the model's context window (or its input token
-// limit). A 400/413 utils.APIError whose body pairs a token, context or
-// prompt word with an excess word counts too, so unlisted phrasings still
-// classify. A bare "length" is not such a word: a rejected field quotes
-// its own limit ("function name ... with a maximum length of 256"), and
-// compacting the history never cures that.
+// limit). A 400/413 utils.APIError whose body pairs a token/length word
+// with an excess word counts too, so unlisted phrasings still classify —
+// except a refusal of a tool definition, which quotes the limit of the
+// field it rejects ("function name ... with a maximum length of 256") and
+// is never cured by compacting the history.
 func IsContextOverflowError(err error) bool {
 	if err == nil {
 		return false
@@ -69,7 +69,10 @@ func IsContextOverflowError(err error) bool {
 	var apiErr *utils.APIError
 	if errors.As(err, &apiErr) && (apiErr.StatusCode == 400 || apiErr.StatusCode == 413) {
 		body := strings.ToLower(apiErr.Message)
-		hasSubject := strings.Contains(body, "token") || strings.Contains(body, "context") || strings.Contains(body, "prompt")
+		if strings.Contains(body, "function name") || strings.Contains(body, "tool name") || strings.Contains(body, "invalid_request_tool") {
+			return false
+		}
+		hasSubject := strings.Contains(body, "token") || strings.Contains(body, "context") || strings.Contains(body, "length") || strings.Contains(body, "prompt")
 		hasExcess := strings.Contains(body, "exceed") || strings.Contains(body, "too large") || strings.Contains(body, "too long") || strings.Contains(body, "limit") || strings.Contains(body, "maximum")
 		return hasSubject && hasExcess
 	}
