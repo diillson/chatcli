@@ -206,3 +206,49 @@ func TestValidate(t *testing.T) {
 		t.Fatal("ServeConn must refuse an invalid provider")
 	}
 }
+
+// A host that pipelines its requests gets the answers arrival order
+// dictates: what came before initialize is refused, what came after it is
+// served without waiting for its reply, and what came after shutdown is
+// refused.
+func TestLifecycleFollowsArrivalOrderWhenPipelined(t *testing.T) {
+	for round := 0; round < 50; round++ {
+		pr, hw := io.Pipe()
+		hr, pw := io.Pipe()
+		served := make(chan error, 1)
+		go func() {
+			served <- ServeConn(context.Background(), fakeFull{}, pr, pw)
+			_ = pw.Close()
+		}()
+		go func() {
+			_, _ = io.WriteString(hw, strings.Join([]string{
+				`{"jsonrpc":"2.0","id":1,"method":"chat/send","params":{"model":"m"}}`,
+				`{"jsonrpc":"2.0","id":2,"method":"initialize","params":{"protocolVersions":["1"]}}`,
+				`{"jsonrpc":"2.0","id":3,"method":"chat/send","params":{"model":"m"}}`,
+				`{"jsonrpc":"2.0","id":4,"method":"shutdown"}`,
+				`{"jsonrpc":"2.0","id":5,"method":"chat/send","params":{"model":"m"}}`,
+			}, "\n")+"\n")
+		}()
+
+		refused := map[int]bool{}
+		dec := json.NewDecoder(hr)
+		for len(refused) < 5 {
+			var msg struct {
+				ID    int                  `json:"id"`
+				Error *providerproto.Error `json:"error"`
+			}
+			if err := dec.Decode(&msg); err != nil {
+				t.Fatalf("round %d: reading replies: %v", round, err)
+			}
+			refused[msg.ID] = msg.Error != nil && msg.Error.Code == providerproto.ErrCodeInvalidRequest
+		}
+		want := map[int]bool{1: true, 2: false, 3: false, 4: false, 5: true}
+		for id, w := range want {
+			if refused[id] != w {
+				t.Fatalf("round %d: request %d refused = %v, want %v", round, id, refused[id], w)
+			}
+		}
+		_ = hw.Close()
+		<-served
+	}
+}

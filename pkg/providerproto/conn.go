@@ -61,7 +61,8 @@ func (r *Request) IsNotification() bool { return len(r.ID) == 0 }
 // Notifications are handled inline, in arrival order, so a chat/delta is
 // always observed before the chat/send result that follows it; a
 // notification handler must therefore return quickly (hand work off to a
-// channel). Requests run concurrently, bounded by Options.MaxInflight.
+// channel). Requests run concurrently, bounded by Options.MaxInflight,
+// except the ones Options.Ordered names, which are answered inline too.
 type Handler func(ctx context.Context, req *Request) (json.RawMessage, error)
 
 type ctxKey int
@@ -90,6 +91,12 @@ func RequestSeqFromContext(ctx context.Context) uint64 {
 // Options tunes a Conn.
 type Options struct {
 	MaxInflight int
+	// Ordered names the requests answered on the reader loop, before any
+	// later message is read: a method whose effect later requests depend
+	// on (a handshake, a shutdown) then takes hold in arrival order even
+	// when the peer does not wait for its reply. Such a handler must
+	// return quickly, like a notification's.
+	Ordered func(method string) bool
 	// OnProtocolError observes malformed input that was skipped.
 	OnProtocolError func(error)
 }
@@ -363,6 +370,10 @@ func (c *Conn) serve(ctx context.Context, req *Request) {
 		_, _ = c.callHandler(ctx, req)
 		return
 	}
+	if c.opts.Ordered != nil && c.opts.Ordered(req.Method) {
+		c.answer(context.WithValue(ctx, requestIDKey, req.ID), req)
+		return
+	}
 	select {
 	case c.sem <- struct{}{}:
 	case <-ctx.Done():
@@ -384,25 +395,29 @@ func (c *Conn) serve(ctx context.Context, req *Request) {
 			delete(c.inflight, key)
 			c.mu.Unlock()
 		}()
-
-		result, err := c.callHandler(reqCtx, req)
-		if err != nil {
-			var perr *Error
-			if !errors.As(err, &perr) {
-				if errors.Is(reqCtx.Err(), context.Canceled) {
-					perr = NewError(ErrCodeCancelled, "request cancelled")
-				} else {
-					perr = NewError(ErrCodeInternal, fmt.Sprintf("%v", err))
-				}
-			}
-			_ = c.writeError(req.ID, perr)
-			return
-		}
-		if len(result) == 0 {
-			result = json.RawMessage("null")
-		}
-		_ = c.write(context.Background(), wireResult{JSONRPC: "2.0", ID: req.ID, Result: result})
+		c.answer(reqCtx, req)
 	}()
+}
+
+// answer runs the handler for one request and writes its response.
+func (c *Conn) answer(ctx context.Context, req *Request) {
+	result, err := c.callHandler(ctx, req)
+	if err != nil {
+		var perr *Error
+		if !errors.As(err, &perr) {
+			if errors.Is(ctx.Err(), context.Canceled) {
+				perr = NewError(ErrCodeCancelled, "request cancelled")
+			} else {
+				perr = NewError(ErrCodeInternal, fmt.Sprintf("%v", err))
+			}
+		}
+		_ = c.writeError(req.ID, perr)
+		return
+	}
+	if len(result) == 0 {
+		result = json.RawMessage("null")
+	}
+	_ = c.write(context.Background(), wireResult{JSONRPC: "2.0", ID: req.ID, Result: result})
 }
 
 // callHandler converts a handler panic into an internal error so one bad

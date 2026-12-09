@@ -49,8 +49,15 @@ func (echo) ChatCapabilities() providerproto.ChatCapabilities {
 
 // ------------------------------------------------------------------ auth
 
+// token is the credential in use: the one the host stored at login or,
+// with none (a server, a pod), the one in the declared environment — the
+// host then offers the provider without a login.
+func token(cred providerproto.Credential) string {
+	return firstNonEmpty(cred["token"], os.Getenv("ECHO_TOKEN"))
+}
+
 func (echo) AuthStatus(_ context.Context, cred providerproto.Credential) (providerproto.AuthStatusResult, error) {
-	if cred["token"] == "" {
+	if token(cred) == "" {
 		return providerproto.AuthStatusResult{State: providerproto.AuthLoggedOut}, nil
 	}
 	return providerproto.AuthStatusResult{State: providerproto.AuthLoggedIn, Account: "demo"}, nil
@@ -94,11 +101,11 @@ func (echo) done(tok string) providerproto.AuthStep {
 }
 
 func (echo) Token(_ context.Context, cred providerproto.Credential) (providerproto.AuthTokenResult, error) {
-	if cred["token"] == "" {
+	if token(cred) == "" {
 		return providerproto.AuthTokenResult{}, providerproto.NewError(providerproto.ErrCodeAuthRequired, "not logged in")
 	}
 	return providerproto.AuthTokenResult{
-		Headers:   map[string]string{"Authorization": "Bearer " + cred["token"]},
+		Headers:   map[string]string{"Authorization": "Bearer " + token(cred)},
 		ExpiresAt: time.Now().Add(time.Hour).UTC().Format(time.RFC3339),
 	}, nil
 }
@@ -129,7 +136,7 @@ func (echo) ListModels(context.Context, providerproto.Credential) ([]providerpro
 // ------------------------------------------------------------------ chat
 
 func (echo) Chat(ctx context.Context, p providerproto.ChatParams, emit func(providerproto.ChatDelta) error) (providerproto.ChatResult, error) {
-	if p.Credential["token"] == "" {
+	if token(p.Credential) == "" {
 		return providerproto.ChatResult{}, providerproto.NewError(providerproto.ErrCodeAuthRequired, "not logged in")
 	}
 	if p.Model != "echo-1" && p.Model != "echo-slow" {

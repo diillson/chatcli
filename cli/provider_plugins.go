@@ -202,6 +202,9 @@ func (cli *ChatCLI) logoutProviderPlugin(ctx context.Context, name string) bool 
 	}
 	cli.registerProviderPlugins(ctx)
 	fmt.Println(i18n.T("auth.logout.success"))
+	if p.UsesEnvCredential() {
+		fmt.Println(i18n.T("provider.plugin.logout.env_remains", p.Name(), strings.Join(p.Info().AuthEnv, ", ")))
+	}
 	return true
 }
 
@@ -223,6 +226,8 @@ func (cli *ChatCLI) providerPluginStatus(ctx context.Context) string {
 			switch {
 			case err != nil:
 				state = i18n.T("provider.plugin.status.error", err)
+			case st.State == providerproto.AuthLoggedIn && p.UsesEnvCredential():
+				state = i18n.T("provider.plugin.status.logged_in_env")
 			case st.State == providerproto.AuthLoggedIn && st.Account != "":
 				state = i18n.T("provider.plugin.status.logged_in_as", st.Account)
 			case st.State == providerproto.AuthLoggedIn:

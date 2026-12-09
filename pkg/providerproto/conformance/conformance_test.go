@@ -69,6 +69,28 @@ func TestEchoPluginPassesEveryCheck(t *testing.T) {
 	}
 }
 
+// A plugin started with the credential in its declared environment may
+// report logged_in without a stored one; with nothing declared set, that
+// answer stays a failure (see the echo run above).
+func TestEnvCredentialIsNotALoginWithoutCredential(t *testing.T) {
+	bin := build(t, "github.com/diillson/chatcli/pkg/providersdk/examples/echo")
+	rep, err := Run(context.Background(), Options{
+		Command: []string{bin},
+		Env:     []string{"ECHO_TOKEN=from-env"},
+		Timeout: 10 * time.Second,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, ok := statuses(rep)["auth.status_without_credential"]
+	if !ok || c.Status != Pass || !strings.Contains(c.Detail, "ECHO_TOKEN") {
+		t.Fatalf("auth.status_without_credential = %+v, want a pass naming ECHO_TOKEN", c)
+	}
+	if !rep.Passed() {
+		t.Fatalf("report failed: %+v\nstderr: %s", rep.Checks, rep.Stderr)
+	}
+}
+
 // Without login inputs the auth-dependent checks are skipped, never failed:
 // a skip tells the author what to pass, a fail would blame the plugin.
 func TestMissingInputsSkipInsteadOfFailing(t *testing.T) {

@@ -174,7 +174,7 @@ func ServeConn(ctx context.Context, p Provider, r io.Reader, w io.Writer) error 
 	defer cancel()
 
 	s := &server{p: p, caps: Capabilities(p), exit: cancel}
-	conn := providerproto.NewConn(r, w, s.handle, providerproto.Options{})
+	conn := providerproto.NewConn(r, w, s.handle, providerproto.Options{Ordered: lifecycleRequest})
 	s.conn = conn
 	err := conn.Run(ctx)
 	if errors.Is(err, context.Canceled) && s.exited() {
@@ -183,14 +183,24 @@ func ServeConn(ctx context.Context, p Provider, r io.Reader, w io.Writer) error 
 	return err
 }
 
+// lifecycleRequest names the requests that move the session's state. They
+// are answered in arrival order, so a host that pipelines requests behind
+// initialize, or sends one right behind shutdown, gets the same answers as
+// one that waits for each reply.
+func lifecycleRequest(method string) bool {
+	return method == providerproto.MethodInitialize || method == providerproto.MethodShutdown
+}
+
 type server struct {
 	p    Provider
 	caps providerproto.Capabilities
 	conn *providerproto.Conn
 	exit context.CancelFunc
 
-	mu          sync.Mutex
-	initialized bool
+	mu sync.Mutex
+	// initSeq is the arrival order of the accepted initialize (0 = none):
+	// only requests that arrived after it are served.
+	initSeq uint64
 	// shutdownSeq is the arrival order of the shutdown request (0 = none):
 	// requests that arrived before it are still served, later ones refused.
 	shutdownSeq uint64
@@ -244,13 +254,13 @@ func (s *server) dispatch(ctx context.Context, req *providerproto.Request) (any,
 
 	seq := providerproto.RequestSeqFromContext(ctx)
 	s.mu.Lock()
-	initialized := s.initialized
+	initialized := s.initSeq != 0 && seq > s.initSeq
 	shutdown := s.shutdownSeq != 0 && seq > s.shutdownSeq
 	s.mu.Unlock()
 
 	switch req.Method {
 	case providerproto.MethodInitialize:
-		return s.initialize(req)
+		return s.initialize(req, seq)
 	case providerproto.MethodInitialized:
 		return nil, nil
 	case providerproto.MethodExit:
@@ -334,7 +344,7 @@ func (s *server) dispatch(ctx context.Context, req *providerproto.Request) (any,
 	return nil, notSupported(req.Method)
 }
 
-func (s *server) initialize(req *providerproto.Request) (any, error) {
+func (s *server) initialize(req *providerproto.Request, seq uint64) (any, error) {
 	var p providerproto.InitializeParams
 	if err := decode(req.Params, &p); err != nil {
 		return nil, err
@@ -350,7 +360,9 @@ func (s *server) initialize(req *providerproto.Request) (any, error) {
 			"protocol versions %v not supported; this plugin speaks %q", p.ProtocolVersions, providerproto.ProtocolVersion))
 	}
 	s.mu.Lock()
-	s.initialized = true
+	if s.initSeq == 0 {
+		s.initSeq = seq
+	}
 	s.mu.Unlock()
 
 	res := providerproto.InitializeResult{

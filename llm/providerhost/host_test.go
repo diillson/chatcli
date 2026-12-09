@@ -364,7 +364,7 @@ func TestBrokenBinaryOpensBreaker(t *testing.T) {
 
 func TestPluginEnvFilters(t *testing.T) {
 	env := []string{"PATH=/bin", "HOME=/h", "HTTPS_PROXY=http://proxy:8080", "OPENAI_API_KEY=sk-x", "ACME_SECRET=s", "OTHER=o"}
-	got := strings.Join(pluginEnv(env, []string{"ACME_SECRET"}), " ")
+	got := strings.Join(pluginEnv(baseEnvKeys, env, []string{"ACME_SECRET"}), " ")
 	for _, want := range []string{"PATH=/bin", "HOME=/h", "HTTPS_PROXY=http://proxy:8080", "ACME_SECRET=s"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %s in %s", want, got)
