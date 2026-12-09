@@ -8,6 +8,8 @@ package conformance
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -85,6 +87,39 @@ func TestEnvCredentialIsNotALoginWithoutCredential(t *testing.T) {
 	c, ok := statuses(rep)["auth.status_without_credential"]
 	if !ok || c.Status != Pass || !strings.Contains(c.Detail, "ECHO_TOKEN") {
 		t.Fatalf("auth.status_without_credential = %+v, want a pass naming ECHO_TOKEN", c)
+	}
+	if !rep.Passed() {
+		t.Fatalf("report failed: %+v\nstderr: %s", rep.Checks, rep.Stderr)
+	}
+}
+
+// The Mistral example is a dialect plugin for a real backend: against a
+// stand-in for that backend it passes every check that applies to it.
+func TestMistralExamplePassesAgainstAFakeBackend(t *testing.T) {
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/models" || r.Header.Get("Authorization") != "Bearer demo-key" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		_, _ = w.Write([]byte(`{"data":[{"id":"mistral-small-latest","max_context_length":131072,"capabilities":{"completion_chat":true,"function_calling":true}}]}`))
+	}))
+	defer api.Close()
+
+	bin := build(t, "github.com/diillson/chatcli/pkg/providersdk/examples/mistral")
+	rep, err := Run(context.Background(), Options{
+		Command: []string{bin},
+		Inputs:  map[string]string{"api_key": "demo-key"},
+		Env:     []string{"MISTRAL_BASE_URL=" + api.URL + "/v1", "MISTRAL_API_KEY="},
+		Timeout: 10 * time.Second,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := statuses(rep)
+	for _, id := range []string{"initialize", "auth.login", "auth.status", "auth.token", "auth.status_without_credential", "models.list", "lifecycle.exit", "protocol.stdout_clean"} {
+		if c, ok := got[id]; !ok || c.Status != Pass {
+			t.Errorf("%s = %+v, want pass", id, c)
+		}
 	}
 	if !rep.Passed() {
 		t.Fatalf("report failed: %+v\nstderr: %s", rep.Checks, rep.Stderr)
