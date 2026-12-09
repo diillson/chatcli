@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.235.2](https://github.com/diillson/chatcli/compare/v1.235.1...v1.235.2) (2026-12-09)
+
+
+### Bug Fixes
+
+* **providers:** serve a provider plugin on its authEnv credential ([#2056](https://github.com/diillson/chatcli/issues/2056)) ([a38b252](https://github.com/diillson/chatcli/commit/a38b25244d4d4c52d56e2df84843cba972359953))
+
 ## [1.235.1](https://github.com/diillson/chatcli/compare/v1.235.0...v1.235.1) (2026-12-07)
 
 
