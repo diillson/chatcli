@@ -172,3 +172,37 @@ func TestRunRejectsMissingBinary(t *testing.T) {
 		t.Fatal("expected a start error")
 	}
 }
+
+// chat.tools offers one function: a call to it or a text answer passes, a
+// call under a name the host never offered fails, and a plugin that does
+// not declare tools is skipped.
+func TestToolCallingCheck(t *testing.T) {
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for mode, want := range map[string]Status{"call": Pass, "text": Pass, "rename": Fail} {
+		rep, err := Run(context.Background(), Options{
+			Command: []string{self}, Env: []string{toolsEnv + "=" + mode}, Model: "m", Timeout: 10 * time.Second,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		c, ok := statuses(rep)["chat.tools"]
+		if !ok || c.Status != want {
+			t.Errorf("mode %s: chat.tools = %+v, want %s", mode, c, want)
+		}
+		if mode == "rename" && !strings.Contains(c.Detail, "functions.get_weather") {
+			t.Errorf("the failure must name the call that came back: %q", c.Detail)
+		}
+	}
+
+	bin := build(t, "github.com/diillson/chatcli/pkg/providersdk/examples/echo")
+	rep, err := Run(context.Background(), Options{Command: []string{bin}, Inputs: map[string]string{"token": "demo"}, Timeout: 10 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := statuses(rep)["chat.tools"]; c.Status != Skip {
+		t.Fatalf("echo declares no tools: chat.tools = %+v, want skip", c)
+	}
+}

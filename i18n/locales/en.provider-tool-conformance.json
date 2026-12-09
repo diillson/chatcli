@@ -1,0 +1,7 @@
+{
+  "provider.check.chat_tools.answered_in_text": "request accepted; the model answered in text",
+  "provider.check.chat_tools.arguments_are_not_json": "the call's arguments are not JSON: %s",
+  "provider.check.chat_tools.call_names_a_tool_never_offered": "the call names %q, but the only tool offered was %q",
+  "provider.check.chat_tools.called": "%d tool call(s)",
+  "provider.check.chat_tools.plugin_declares_no_tools": "the plugin declares no tool calling"
+}

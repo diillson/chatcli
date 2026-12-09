@@ -2849,7 +2849,7 @@ func (a *AgentMode) processAIResponseAndAct(ctx context.Context, maxTurns int) e
 
 		if canUseNativeTools && len(nativeToolDefs) > 0 {
 			a.cli.notePrefixShape(turnHistory, nativeToolDefs)
-			llmResp, err = toolAwareClient.SendPromptWithTools(turnCtx, "", turnHistory, nativeToolDefs, currentMaxTokens)
+			llmResp, err = llmclient.SendWithTools(turnCtx, toolAwareClient, "", turnHistory, nativeToolDefs, currentMaxTokens)
 			if a.resendTurnAfter(turnCtx, err, &turnHistory) {
 				// The refresh rebuilt the session client; re-resolve the
 				// turn client so the retry runs on a fresh handle for the
@@ -2860,7 +2860,7 @@ func (a *AgentMode) processAIResponseAndAct(ctx context.Context, maxTurns int) e
 				if tac, ok := llmclient.AsToolAware(turnClient); ok && tac.SupportsNativeTools() {
 					toolAwareClient = tac
 				}
-				llmResp, err = toolAwareClient.SendPromptWithTools(turnCtx, "", turnHistory, nativeToolDefs, currentMaxTokens)
+				llmResp, err = llmclient.SendWithTools(turnCtx, toolAwareClient, "", turnHistory, nativeToolDefs, currentMaxTokens)
 			}
 			if err == nil && llmResp != nil {
 				aiResponse = llmResp.Content
