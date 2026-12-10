@@ -8,7 +8,6 @@ package agent
 import (
 	"encoding/json"
 	"fmt"
-	"html"
 	"os"
 	"os/exec"
 	"regexp"
@@ -22,6 +21,7 @@ import (
 	"github.com/diillson/chatcli/pkg/textfold"
 	"github.com/diillson/chatcli/ui/kit"
 	"github.com/diillson/chatcli/ui/theme"
+	"github.com/diillson/chatcli/utils"
 	"go.uber.org/zap"
 )
 
@@ -641,7 +641,7 @@ func (r *UIRenderer) RenderThinking(thought string) {
 // RenderToolCall exibe a chamada da ferramenta de forma limpa (escondendo Base64 e sujeira HTML)
 func (r *UIRenderer) RenderToolCall(toolName, rawArgs string) {
 	// 1. Decodificar HTML entities (&quot; -> ", &#10; -> \n)
-	cleanArgs := html.UnescapeString(rawArgs)
+	cleanArgs := utils.DecodeToolArgEntities(rawArgs)
 
 	// 2. Remover quebras de linha com barra invertida (visualização em linha única)
 	// Isso faz o box ficar igual ao comando que será realmente executado
@@ -693,7 +693,7 @@ func (r *UIRenderer) RenderToolResult(output string, isError bool) {
 
 // RenderToolCallMinimal exibe a chamada de ferramenta em modo compacto
 func (r *UIRenderer) RenderToolCallMinimal(toolName, rawArgs string, current, total int) {
-	displayArgs := html.UnescapeString(rawArgs)
+	displayArgs := utils.DecodeToolArgEntities(rawArgs)
 	reBackslashNewline := regexp.MustCompile(`\\\s*[\r\n]+`)
 	displayArgs = reBackslashNewline.ReplaceAllString(displayArgs, " ")
 	spaceRe := regexp.MustCompile(`\s+`)
@@ -754,7 +754,7 @@ func (r *UIRenderer) RenderToolCallWithProgress(toolName, rawArgs string, curren
 	// 1. Limpeza visual (apenas para exibição, não afeta execução)
 
 	// Decodifica HTML (&quot; -> ")
-	displayArgs := html.UnescapeString(rawArgs)
+	displayArgs := utils.DecodeToolArgEntities(rawArgs)
 
 	// Remove a sequência "barra invertida + quebra de linha" que polui o visual
 	// Ex: "echo hello \ \n world" vira "echo hello   world"
