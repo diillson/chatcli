@@ -7,6 +7,8 @@
 package paste
 
 import (
+	"errors"
+	"strings"
 	"testing"
 
 	prompt "github.com/c-bata/go-prompt"
@@ -94,11 +96,15 @@ func TestBracketedPasteParser_MultiLinePaste(t *testing.T) {
 
 	data := parser.processData(input)
 
-	if string(data) != content {
-		t.Errorf("expected %q, got %q", content, string(data))
-	}
+	// A multi-line paste never reaches the single-line editor as text.
 	if gotPaste == nil {
 		t.Fatal("expected paste detection")
+	}
+	if string(data) != gotPaste.Placeholder || gotPaste.Placeholder == "" {
+		t.Errorf("expected the placeholder %q, got %q", gotPaste.Placeholder, string(data))
+	}
+	if gotPaste.Content != content {
+		t.Errorf("expected content %q, got %q", content, gotPaste.Content)
 	}
 	if gotPaste.LineCount != 3 {
 		t.Errorf("expected 3 lines, got %d", gotPaste.LineCount)
@@ -290,5 +296,162 @@ func TestBracketedPasteParser_UnicodeContent(t *testing.T) {
 	// "olá mundo 🌍" = 11 runes (o, l, á, ' ', m, u, n, d, o, ' ', 🌍)
 	if gotPaste.CharCount != 11 {
 		t.Errorf("expected 11 chars (runes), got %d", gotPaste.CharCount)
+	}
+}
+
+// scriptedParser replays reads and then reports "no data", like a
+// non-blocking terminal read does.
+type scriptedParser struct {
+	mockParser
+}
+
+func (m *scriptedParser) Read() ([]byte, error) {
+	if m.readIdx >= len(m.reads) {
+		return []byte{}, errNoData
+	}
+	return m.mockParser.Read()
+}
+
+var errNoData = errors.New("no data")
+
+// drain reads until the scripted input is exhausted and nothing is held.
+func drain(t *testing.T, p *BracketedPasteParser) []string {
+	t.Helper()
+	var out []string
+	for i := 0; i < 64; i++ {
+		data, err := p.Read()
+		if err != nil {
+			return out
+		}
+		if len(data) > 0 {
+			out = append(out, string(data))
+		}
+	}
+	t.Fatal("parser never drained")
+	return nil
+}
+
+func newScripted(reads ...string) (*BracketedPasteParser, *[]Info) {
+	var pastes []Info
+	inner := &scriptedParser{}
+	for _, r := range reads {
+		inner.reads = append(inner.reads, []byte(r))
+	}
+	p := NewBracketedPasteParser(inner, func(info Info) { pastes = append(pastes, info) })
+	p.enabled = true
+	return p, &pastes
+}
+
+// Terminals send every line break of a paste as CR (alone or as CRLF); the
+// content handed to the application must use LF.
+func TestBracketedPasteParser_CarriageReturnsBecomeNewlines(t *testing.T) {
+	p, pastes := newScripted(string(pasteStartSeq) + "const f = () =>\r  1;\r\n\rend" + string(pasteEndSeq))
+	out := drain(t, p)
+	if len(*pastes) != 1 {
+		t.Fatalf("expected 1 paste, got %d", len(*pastes))
+	}
+	got := (*pastes)[0]
+	if want := "const f = () =>\n  1;\n\nend"; got.Content != want {
+		t.Fatalf("content = %q, want %q", got.Content, want)
+	}
+	if got.LineCount != 4 {
+		t.Errorf("LineCount = %d, want 4", got.LineCount)
+	}
+	if len(out) != 1 || out[0] != got.Placeholder {
+		t.Errorf("the editor must only see the placeholder, got %q", out)
+	}
+}
+
+// Every split point of the stream must yield the same paste: a marker cut in
+// two by the read boundary used to leave the parser pasting forever.
+func TestBracketedPasteParser_MarkersSplitAtEveryBoundary(t *testing.T) {
+	content := "first line\rsecond \u00e7\u00e3o line"
+	stream := "ab" + string(pasteStartSeq) + content + string(pasteEndSeq) + "\r"
+	for cut := 1; cut < len(stream); cut++ {
+		p, pastes := newScripted(stream[:cut], stream[cut:])
+		out := drain(t, p)
+		if len(*pastes) != 1 {
+			t.Fatalf("cut %d: expected 1 paste, got %d (out=%q)", cut, len(*pastes), out)
+		}
+		got := (*pastes)[0]
+		if want := normalizeNewlines(content); got.Content != want {
+			t.Fatalf("cut %d: content = %q, want %q", cut, got.Content, want)
+		}
+		if joined := strings.Join(out, ""); joined != "ab"+got.Placeholder+"\r" {
+			t.Fatalf("cut %d: editor saw %q", cut, joined)
+		}
+		// Enter after the paste is its own read, or go-prompt would insert
+		// it as text instead of submitting.
+		if out[len(out)-1] != "\r" {
+			t.Fatalf("cut %d: Enter must be delivered alone, got %q", cut, out)
+		}
+	}
+}
+
+func TestBracketedPasteParser_TwoPastesInOneRead(t *testing.T) {
+	p, pastes := newScripted(string(pasteStartSeq) + "one" + string(pasteEndSeq) + " and " + string(pasteStartSeq) + "two\rlines" + string(pasteEndSeq))
+	out := strings.Join(drain(t, p), "")
+	if len(*pastes) != 2 {
+		t.Fatalf("expected 2 pastes, got %d", len(*pastes))
+	}
+	if strings.Contains(out, "\x1b") {
+		t.Fatalf("a paste marker leaked into the editor: %q", out)
+	}
+	if got := ExpandPlaceholders(out, *pastes); got != "one and two\nlines" {
+		t.Fatalf("expanded = %q", got)
+	}
+}
+
+// The Windows console read blocks until the next key, so a lone ESC is
+// never held there: it would only come out with the following keypress.
+func TestBracketedPasteParser_WindowsDoesNotHoldEscape(t *testing.T) {
+	p, _ := newScripted("ab\x1b", "x")
+	p.minHeld = minHeldMarkerPrefix("windows")
+	if data, _ := p.Read(); string(data) != "ab\x1b" {
+		t.Fatalf("Escape was held back: %q", data)
+	}
+	if minHeldMarkerPrefix("linux") != 1 || minHeldMarkerPrefix("darwin") != 1 {
+		t.Fatal("POSIX terminals hold any marker prefix")
+	}
+}
+
+// Ordinary escape sequences and a lone ESC are not taken for a paste.
+func TestBracketedPasteParser_KeysPassThrough(t *testing.T) {
+	for _, key := range []string{"\x1b", "\x1b[A", "\x1b[2~", "\x1b[", "\x1b[20", "x\x1b[200"} {
+		p, pastes := newScripted(key)
+		if out := strings.Join(drain(t, p), ""); out != key {
+			t.Errorf("key %q came out as %q", key, out)
+		}
+		if len(*pastes) != 0 {
+			t.Errorf("key %q was taken for a paste", key)
+		}
+	}
+}
+
+func TestExpandPlaceholders(t *testing.T) {
+	a := Info{Content: "AAA\nBBB", Placeholder: MakePlaceholder(7, 2)}
+	b := Info{Content: "has " + MakePlaceholder(7, 2) + " inside", Placeholder: MakePlaceholder(200, 1)}
+	c := Info{Content: "CCC\nDDD", Placeholder: MakePlaceholder(7, 2)}
+	small := Info{Content: "tiny"}
+
+	cases := []struct {
+		name, line string
+		pastes     []Info
+		want       string
+	}{
+		{"none", "plain text", nil, "plain text"},
+		{"single", "see " + a.Placeholder + " ok", []Info{a}, "see AAA\nBBB ok"},
+		{"same placeholder twice keeps paste order", a.Placeholder + " | " + c.Placeholder, []Info{a, c}, "AAA\nBBB | CCC\nDDD"},
+		{"second pasted before the first on the line", b.Placeholder + " then " + a.Placeholder, []Info{a, b}, b.Content + " then AAA\nBBB"},
+		{"content is not searched for placeholders", b.Placeholder + " " + a.Placeholder, []Info{b, a}, b.Content + " AAA\nBBB"},
+		{"deleted placeholder is skipped", "only " + c.Placeholder, []Info{b, c}, "only CCC\nDDD"},
+		{"inline paste has no placeholder", "tiny", []Info{small}, "tiny"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := ExpandPlaceholders(tc.line, tc.pastes); got != tc.want {
+				t.Fatalf("got %q, want %q", got, tc.want)
+			}
+		})
 	}
 }

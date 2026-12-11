@@ -290,7 +290,7 @@ type ChatCLI struct {
 	watcherCancel      context.CancelFunc // cancels the background watcher goroutine
 
 	// Paste detection
-	lastPasteInfo *paste.Info // set by BracketedPasteParser callback when paste is detected
+	pastes pasteInbox // filled by the BracketedPasteParser callback as pastes are detected
 
 	// Remote resource cache (populated on /connect, cleared on /disconnect)
 	remoteAgents []remote.RemoteAgentInfo
@@ -1143,18 +1143,16 @@ func (cli *ChatCLI) executor(in string) {
 	// learns about it on the NEXT boot.
 	cli.drainUpdateNotice()
 
-	// Handle paste: replace placeholder with real content and show notification
-	if cli.lastPasteInfo != nil {
-		info := cli.lastPasteInfo
-		cli.lastPasteInfo = nil
-		// If a placeholder was used (large paste), swap it for the real content
-		if info.Placeholder != "" && strings.Contains(in, info.Placeholder) {
-			in = strings.Replace(in, info.Placeholder, info.Content, 1)
-		}
-		if info.LineCount > 1 {
-			fmt.Printf("  %s\n", i18n.T("paste.detected", info.CharCount, info.LineCount))
-		} else {
-			fmt.Printf("  %s\n", i18n.T("paste.detected.short", info.CharCount))
+	// Handle paste: replace each placeholder with its real content and show
+	// the notification.
+	if pastes := cli.pastes.take(); len(pastes) > 0 {
+		in = paste.ExpandPlaceholders(in, pastes)
+		for _, info := range pastes {
+			if info.LineCount > 1 {
+				fmt.Printf("  %s\n", i18n.T("paste.detected", info.CharCount, info.LineCount))
+			} else {
+				fmt.Printf("  %s\n", i18n.T("paste.detected.short", info.CharCount))
+			}
 		}
 	}
 
@@ -1387,9 +1385,7 @@ func (cli *ChatCLI) Start(ctx context.Context) {
 			}
 			pasteParser := paste.NewBracketedPasteParser(
 				inputParser,
-				func(info paste.Info) {
-					cli.lastPasteInfo = &info
-				},
+				cli.pastes.add,
 			)
 
 			p := prompt.New(
