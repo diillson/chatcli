@@ -1217,8 +1217,7 @@ func (cli *ChatCLI) executor(in string) {
 		return
 	}
 
-	if strings.Contains(strings.ToLower(in), "@command ") {
-		command := strings.TrimPrefix(in, "@command ")
+	if command, ok := directCommandLine(in); ok {
 		cli.executeDirectCommand(command)
 		return
 	}

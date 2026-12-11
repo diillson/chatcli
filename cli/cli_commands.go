@@ -152,32 +152,115 @@ func (cli *ChatCLI) processEnvCommand(userInput string) (string, string) {
 	return userInput, additionalContext
 }
 
+// directCommand is an "@command" line split into what the shell runs and
+// what is meant for the model.
+type directCommand struct {
+	shell       string // the command line handed to the shell, untouched
+	question    string // text after the context operator, for the model
+	interactive bool   // -i / --interactive
+	sendToAI    bool   // --ai, or a question was given
+}
+
+// directCommandLine returns what follows "@command" when the input is an
+// "@command" line. Only a line that starts with it is one: text that merely
+// mentions "@command" is a normal message, and used to be handed to the
+// shell whole.
+func directCommandLine(input string) (string, bool) {
+	const name = "@command"
+	trimmed := strings.TrimSpace(input)
+	if len(trimmed) <= len(name) || !strings.EqualFold(trimmed[:len(name)], name) {
+		return "", false
+	}
+	rest := trimmed[len(name):]
+	if rest[0] != ' ' && rest[0] != '\t' {
+		return "", false
+	}
+	return strings.TrimSpace(rest), true
+}
+
+// parseDirectCommand reads the leading flags of an "@command" line and
+// separates the shell command from the question about its output.
+//
+// Flags are only flags before the command: "ls -ai" keeps its own "-ai".
+// The question starts at the context operator, a '>' with whitespace on both
+// sides and outside quotes. Every other '>' belongs to the shell: "2>&1",
+// ">out.txt", ">>log", "awk '$1 > 5'". A question asks for an answer, so it
+// sends the output to the model even without --ai.
+func parseDirectCommand(raw string) directCommand {
+	var parsed directCommand
+	rest := strings.TrimSpace(raw)
+	for {
+		flag, after, _ := strings.Cut(rest, " ")
+		switch flag {
+		case "-i", "--interactive":
+			parsed.interactive = true
+		case "--ai", "-ai":
+			parsed.sendToAI = true
+		default:
+			flag = ""
+		}
+		if flag == "" {
+			break
+		}
+		rest = strings.TrimSpace(after)
+	}
+
+	if idx := commandQuestionIndex(rest); idx >= 0 {
+		parsed.question = strings.TrimSpace(rest[idx+1:])
+		rest = rest[:idx]
+		if parsed.question != "" {
+			parsed.sendToAI = true
+		}
+	}
+	parsed.shell = strings.TrimSpace(rest)
+	return parsed
+}
+
+// commandQuestionIndex returns the byte offset of the context operator in a
+// shell command line, or -1: the first '>' outside quotes that has
+// whitespace (or the start of the line) before it and whitespace (or the
+// end of the line) after it.
+func commandQuestionIndex(s string) int {
+	var quote byte
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case quote == '\'':
+			if c == '\'' {
+				quote = 0
+			}
+		case c == '\\':
+			i++ // the next byte is escaped, in or out of double quotes
+		case quote != 0:
+			if c == quote {
+				quote = 0
+			}
+		case c == '\'' || c == '"' || c == '`':
+			quote = c
+		case c == '>':
+			before := i == 0 || isBlank(s[i-1])
+			after := i+1 == len(s) || isBlank(s[i+1])
+			if before && after {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
+func isBlank(c byte) bool { return c == ' ' || c == '\t' }
+
 func (cli *ChatCLI) executeDirectCommand(command string) {
 	fmt.Println(i18n.T("command.executing"), command)
 
-	// Verificar se o comando é interativo
-	isInteractive := false
-	if strings.HasPrefix(command, "-i ") || strings.HasPrefix(command, "--interactive ") {
-		isInteractive = true
-		// Remover a flag do comando
-		command = strings.TrimPrefix(command, "-i ")
-		command = strings.TrimPrefix(command, "--interactive ")
-	}
-
-	// Verificar se o comando contém a flag --send-ai e pipe |
-	sendToAI := false
-	var aiContext string
-	if strings.Contains(command, "-ai") {
-		sendToAI = true
-		// Remover a flag do comando
-		command = strings.Replace(command, "-ai", "", 1)
-	}
-
-	// Verificar se há um maior > no comando
-	if strings.Contains(command, ">") {
-		parts := strings.Split(command, ">")
-		command = strings.TrimSpace(parts[0])
-		aiContext = strings.TrimSpace(parts[1])
+	parsed := parseDirectCommand(command)
+	command = parsed.shell
+	isInteractive := parsed.interactive
+	sendToAI := parsed.sendToAI
+	aiContext := parsed.question
+	if command == "" {
+		fmt.Println(i18n.T("command.error.execution"), i18n.T("command.error.empty"))
+		return
 	}
 
 	// Obter o shell do usuário
