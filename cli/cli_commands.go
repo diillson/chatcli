@@ -22,6 +22,7 @@ func (cli *ChatCLI) processSpecialCommands(ctx context.Context, userInput string
 	// Matches @./relative/path, @src/file.go, @~/home/file, @/absolute/path
 	// but NOT @file (already handled), @command, @coder, @websearch, @webfetch
 	userInput = expandPathMentions(userInput)
+	typed := userInput
 
 	// Processar comandos especiais
 	userInput, context := cli.processHistoryCommand(userInput)
@@ -41,16 +42,46 @@ func (cli *ChatCLI) processSpecialCommands(ctx context.Context, userInput string
 	// chokepoint as agent tool outputs.
 	additionalContext = redactSecretsForLLM(additionalContext)
 
-	// Processar '>' como um operador para adicionar contexto
-	if idx := strings.Index(userInput, ">"); idx != -1 {
-		additionalContext += userInput[idx+1:] + "\n"
-		userInput = userInput[:idx]
-	}
+	// '>' é o operador que separa um comando de contexto da pergunta sobre
+	// ele ("@git > resuma"). Só vale quando a entrada usou um desses comandos:
+	// em texto comum um '>' é conteúdo (código, comparação, HTML), e cortar a
+	// mensagem nele apagava o caractere e deslocava o resto do texto.
+	usedContextCommand := userInput != typed || additionalContext != "" || len(images) > 0 || len(docs) > 0
+	userInput, additionalContext = applyContextOperator(userInput, additionalContext, usedContextCommand)
 
 	// Remover espaços extras
 	userInput = strings.TrimSpace(userInput)
 
 	return userInput, additionalContext, images, docs
+}
+
+// applyContextOperator moves what follows the context operator into the
+// additional context. The operator is a '>' that starts a word: at the
+// beginning of the text or after whitespace. A '>' glued to what precedes it
+// ("=>", "->", "</div>", "a>b") is never the operator.
+func applyContextOperator(userInput, additionalContext string, usedContextCommand bool) (string, string) {
+	if !usedContextCommand {
+		return userInput, additionalContext
+	}
+	idx := contextOperatorIndex(userInput)
+	if idx < 0 {
+		return userInput, additionalContext
+	}
+	return userInput[:idx], additionalContext + userInput[idx+1:] + "\n"
+}
+
+// contextOperatorIndex returns the byte offset of the first '>' that starts
+// a word, or -1.
+func contextOperatorIndex(s string) int {
+	for i := 0; i < len(s); i++ {
+		if s[i] != '>' {
+			continue
+		}
+		if i == 0 || s[i-1] == ' ' || s[i-1] == '\t' || s[i-1] == '\n' || s[i-1] == '\r' {
+			return i
+		}
+	}
+	return -1
 }
 
 func removeCommandAndNormalizeSpaces(userInput, command string) string {
