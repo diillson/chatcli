@@ -879,8 +879,8 @@ func runWithCookedTerminalRestore(fd int, fn func() string) string {
 // dance contained in one place.
 func (a *AgentMode) processInteractiveLine(line string, multilineReader *bufio.Reader) (string, error) {
 	// Mirror the chat-mode paste handling: when a large paste was
-	// captured behind a placeholder, swap it back in. Always clear
-	// lastPasteInfo so the next chat-mode prompt doesn't see a stale
+	// captured behind a placeholder, swap it back in. Always empty
+	// the paste inbox so the next chat-mode prompt doesn't see a stale
 	// notification from this coder iteration.
 	line = a.applyPendingPasteInfo(line)
 
@@ -919,9 +919,7 @@ func (a *AgentMode) readLineFromGoPrompt() string {
 	}
 	pasteParser := paste.NewBracketedPasteParser(
 		inputParser,
-		func(info paste.Info) {
-			a.cli.lastPasteInfo = &info
-		},
+		a.cli.pastes.add,
 	)
 	noopCompleter := func(prompt.Document) []prompt.Suggest { return nil }
 	initial := a.promptInitialText
@@ -939,21 +937,16 @@ func (a *AgentMode) readLineFromGoPrompt() string {
 	)
 }
 
-// applyPendingPasteInfo swaps the placeholder bracketed-paste left
-// behind in the line back for the real captured content, then clears
-// the paste-info pointer so the next chat-mode prompt doesn't see a
-// stale notification from this coder iteration. No-op when no paste
-// is pending or the placeholder isn't present in the line.
+// applyPendingPasteInfo swaps every bracketed-paste placeholder left
+// behind in the line back for the real captured content, then empties
+// the paste inbox so the next chat-mode prompt doesn't see a stale
+// notification from this coder iteration. No-op when no paste is
+// pending or no placeholder is present in the line.
 func (a *AgentMode) applyPendingPasteInfo(line string) string {
-	if a.cli == nil || a.cli.lastPasteInfo == nil {
+	if a.cli == nil {
 		return line
 	}
-	info := a.cli.lastPasteInfo
-	a.cli.lastPasteInfo = nil
-	if info.Placeholder != "" && strings.Contains(line, info.Placeholder) {
-		return strings.Replace(line, info.Placeholder, info.Content, 1)
-	}
-	return line
+	return paste.ExpandPlaceholders(line, a.cli.pastes.take())
 }
 
 // isMultilineTrigger reports whether the user typed one of the

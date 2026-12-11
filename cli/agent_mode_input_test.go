@@ -41,39 +41,37 @@ func TestApplyPendingPasteInfoNoPasteIsNoOp(t *testing.T) {
 }
 
 func TestApplyPendingPasteInfoSwapsPlaceholder(t *testing.T) {
-	cli := &ChatCLI{
-		lastPasteInfo: &paste.Info{
-			Placeholder: "<<PASTE>>",
-			Content:     "actual pasted content",
-		},
-	}
+	cli := &ChatCLI{}
+	cli.pastes.add(paste.Info{
+		Placeholder: "<<PASTE>>",
+		Content:     "actual pasted content",
+	})
 	a := &AgentMode{cli: cli}
 	got := a.applyPendingPasteInfo("user typed <<PASTE>> here")
 	if got != "user typed actual pasted content here" {
 		t.Errorf("placeholder not replaced: %q", got)
 	}
-	if cli.lastPasteInfo != nil {
-		t.Error("lastPasteInfo must be cleared so next chat-mode prompt doesn't see stale state")
+	if len(cli.pastes.take()) != 0 {
+		t.Error("the paste inbox must be cleared so next chat-mode prompt doesn't see stale state")
 	}
 }
 
 func TestApplyPendingPasteInfoClearsEvenWhenPlaceholderAbsent(t *testing.T) {
-	// Pinned because the chat-mode REPL relies on lastPasteInfo
+	// Pinned because the chat-mode REPL relies on the paste inbox
 	// being drained at every prompt — leaking it across a coder
 	// iteration would surface a stale "paste detected" banner.
-	cli := &ChatCLI{
-		lastPasteInfo: &paste.Info{
-			Placeholder: "<<PASTE>>",
-			Content:     "actual pasted content",
-		},
-	}
+	cli := &ChatCLI{}
+	cli.pastes.add(paste.Info{
+		Placeholder: "<<PASTE>>",
+		Content:     "actual pasted content",
+	})
 	a := &AgentMode{cli: cli}
 	got := a.applyPendingPasteInfo("no placeholder here")
 	if got != "no placeholder here" {
 		t.Errorf("line should be untouched when placeholder absent: %q", got)
 	}
-	if cli.lastPasteInfo != nil {
-		t.Error("lastPasteInfo must still be cleared even when placeholder did not match")
+	if len(cli.pastes.take()) != 0 {
+		t.Error("the paste inbox must still be cleared even when placeholder did not match")
 	}
 }
 
@@ -196,12 +194,11 @@ func TestProcessInteractiveLineReplaysPasteContent(t *testing.T) {
 	// The chat REPL uses the same placeholder swap; if a coder
 	// iteration receives a placeholder without replay, the user
 	// would see the placeholder submitted as their actual prompt.
-	cli := &ChatCLI{
-		lastPasteInfo: &paste.Info{
-			Placeholder: "<<PASTE>>",
-			Content:     "actual pasted content",
-		},
-	}
+	cli := &ChatCLI{}
+	cli.pastes.add(paste.Info{
+		Placeholder: "<<PASTE>>",
+		Content:     "actual pasted content",
+	})
 	a := &AgentMode{cli: cli}
 	got, err := a.processInteractiveLine(
 		"before <<PASTE>> after",
@@ -213,8 +210,8 @@ func TestProcessInteractiveLineReplaysPasteContent(t *testing.T) {
 	if got != "before actual pasted content after" {
 		t.Errorf("placeholder not replayed: %q", got)
 	}
-	if cli.lastPasteInfo != nil {
-		t.Error("lastPasteInfo must be drained after processing")
+	if len(cli.pastes.take()) != 0 {
+		t.Error("the paste inbox must be drained after processing")
 	}
 }
 

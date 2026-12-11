@@ -66,6 +66,8 @@ type BracketedPasteParser struct {
 	pasting  bool
 	pasteBuf bytes.Buffer
 	pending  []byte // data remaining after processing
+	held     []byte // trailing bytes that may be the start of a paste marker
+	minHeld  int    // shortest marker prefix worth holding back
 	enabled  bool   // whether bracketed paste was actually enabled
 }
 
@@ -75,6 +77,7 @@ func NewBracketedPasteParser(inner prompt.ConsoleParser, onPaste func(Info)) *Br
 	return &BracketedPasteParser{
 		inner:   inner,
 		onPaste: onPaste,
+		minHeld: minHeldMarkerPrefix(runtime.GOOS),
 	}
 }
 
@@ -110,38 +113,91 @@ func (p *BracketedPasteParser) GetWinSize() *prompt.WinSize {
 
 // Read reads bytes from the inner parser and processes bracketed paste sequences.
 func (p *BracketedPasteParser) Read() ([]byte, error) {
-	p.mu.Lock()
-
-	// If we have pending data from a previous read, return it first
-	if len(p.pending) > 0 {
-		data := p.pending
-		p.pending = nil
-		p.mu.Unlock()
-		return data, nil
-	}
-	p.mu.Unlock()
-
-	// Read from the inner parser
-	data, err := p.inner.Read()
-	if err != nil {
-		return data, err
-	}
-
 	if !p.enabled {
-		return data, nil
+		return p.inner.Read()
+	}
+
+	// Input that followed a paste in the same read is delivered on its own
+	// (go-prompt only recognizes a key such as Enter when it is a whole
+	// read), and goes through the detector again: it may hold another paste.
+	p.mu.Lock()
+	pending := p.pending
+	p.pending = nil
+	p.mu.Unlock()
+	if len(pending) > 0 {
+		return p.processData(pending), nil
+	}
+
+	data, err := p.inner.Read()
+	if err != nil || len(data) == 0 {
+		// Nothing more arrived: bytes held back as a possible marker prefix
+		// were ordinary input after all.
+		if held := p.takeHeld(); len(held) > 0 {
+			return held, nil
+		}
+		return data, err
 	}
 
 	return p.processData(data), nil
 }
 
+// takeHeld hands over (and clears) the bytes held back as a possible start
+// of a paste marker.
+func (p *BracketedPasteParser) takeHeld() []byte {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	held := p.held
+	p.held = nil
+	return held
+}
+
+// normalizeNewlines turns the line breaks of pasted text into "\n". A
+// terminal sends each line break of a paste as a carriage return, the same
+// byte the Enter key produces, so without this a pasted block reaches the
+// model as one long line.
+func normalizeNewlines(s string) string {
+	if !strings.Contains(s, "\r") {
+		return s
+	}
+	s = strings.ReplaceAll(s, "\r\n", "\n")
+	return strings.ReplaceAll(s, "\r", "\n")
+}
+
+// minHeldMarkerPrefix is the shortest incomplete paste-start marker that is
+// held back for the next read. Where a read with no input returns at once
+// (POSIX non-blocking reads) a held ESC is released a poll later, so even a
+// lone ESC can wait. The Windows console read blocks until the next key, and
+// holding the Escape key there would swallow it until then.
+func minHeldMarkerPrefix(goos string) int {
+	if goos == "windows" {
+		return 2
+	}
+	return 1
+}
+
+// markerPrefixLen returns how many trailing bytes of data are an incomplete
+// paste-start marker, so they can wait for the next read.
+func (p *BracketedPasteParser) markerPrefixLen(data []byte) int {
+	for n := min(len(pasteStartSeq)-1, len(data)); n >= max(p.minHeld, 1); n-- {
+		if bytes.HasSuffix(data, pasteStartSeq[:n]) {
+			return n
+		}
+	}
+	return 0
+}
+
 // finishPaste handles the end of a paste operation: notifies the callback,
-// and returns either the raw content (small pastes) or a placeholder (large pastes).
+// and returns either the content (small single-line pastes) or a placeholder
+// (large or multi-line pastes).
 func (p *BracketedPasteParser) finishPaste(content string) []byte {
+	content = normalizeNewlines(content)
 	charCount := len([]rune(content))
 	lineCount := strings.Count(content, "\n") + 1
 
-	// For large pastes, use a placeholder to avoid terminal corruption
-	usePlaceholder := charCount > PasteDisplayThreshold
+	// Large pastes use a placeholder to avoid terminal corruption, and so
+	// does any multi-line paste: go-prompt edits a single line, and a line
+	// break written into it would scramble the input line.
+	usePlaceholder := charCount > PasteDisplayThreshold || lineCount > 1
 	var placeholder string
 	if usePlaceholder {
 		placeholder = MakePlaceholder(charCount, lineCount)
@@ -163,80 +219,97 @@ func (p *BracketedPasteParser) finishPaste(content string) []byte {
 }
 
 // processData handles bracketed paste detection in the raw byte stream.
+// A marker may be split across two reads: the end marker is searched in the
+// accumulated paste, and an incomplete start marker at the end of a read is
+// held back until the next one.
 func (p *BracketedPasteParser) processData(data []byte) []byte {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
-	if p.pasting {
-		// We're inside a paste — look for the end sequence
-		endIdx := bytes.Index(data, pasteEndSeq)
-		if endIdx >= 0 {
-			// Found end of paste
-			p.pasteBuf.Write(data[:endIdx])
-			p.pasting = false
-
-			content := p.pasteBuf.String()
-			p.pasteBuf.Reset()
-
-			// Remaining data after the end sequence goes to pending
-			after := data[endIdx+len(pasteEndSeq):]
-			if len(after) > 0 {
-				p.pending = append(p.pending, after...)
-			}
-
-			return p.finishPaste(content)
-		}
-
-		// No end sequence yet — buffer everything
-		p.pasteBuf.Write(data)
-		// Return nil to suppress display while pasting
-		return nil
+	if len(p.held) > 0 {
+		data = append(p.held, data...)
+		p.held = nil
 	}
 
-	// Not pasting — look for the start sequence
-	startIdx := bytes.Index(data, pasteStartSeq)
-	if startIdx >= 0 {
+	var out []byte
+	if !p.pasting {
+		startIdx := bytes.Index(data, pasteStartSeq)
+		if startIdx < 0 {
+			keep := p.markerPrefixLen(data)
+			if keep > 0 {
+				p.held = append([]byte(nil), data[len(data)-keep:]...)
+			}
+			return data[:len(data)-keep]
+		}
+		// Data before the start sequence is normal input
+		out = append(out, data[:startIdx]...)
 		p.pasting = true
 		p.pasteBuf.Reset()
+		data = data[startIdx+len(pasteStartSeq):]
+	}
 
-		// Data before the start sequence is normal input
-		before := data[:startIdx]
-
-		// Data after the start sequence is pasted content
-		afterStart := data[startIdx+len(pasteStartSeq):]
-
-		// Check if the end sequence is also in this chunk
-		endIdx := bytes.Index(afterStart, pasteEndSeq)
-		if endIdx >= 0 {
-			// Complete paste in a single read
-			content := string(afterStart[:endIdx])
-			p.pasting = false
-
-			// Data after end sequence
-			afterEnd := afterStart[endIdx+len(pasteEndSeq):]
-			if len(afterEnd) > 0 {
-				p.pending = append(p.pending, afterEnd...)
-			}
-
-			pasteBytes := p.finishPaste(content)
-
-			// Return before + paste result
-			result := make([]byte, 0, len(before)+len(pasteBytes))
-			result = append(result, before...)
-			result = append(result, pasteBytes...)
-			return result
-		}
-
-		// Start but no end yet — buffer and return only the "before" part
-		p.pasteBuf.Write(afterStart)
-		if len(before) > 0 {
-			return before
+	// Inside a paste: buffer, then look for the end sequence where it can
+	// newly appear, including across the boundary with the previous read.
+	from := max(p.pasteBuf.Len()-(len(pasteEndSeq)-1), 0)
+	p.pasteBuf.Write(data)
+	buffered := p.pasteBuf.Bytes()
+	idx := bytes.Index(buffered[from:], pasteEndSeq)
+	if idx < 0 {
+		// No end sequence yet: nothing of the paste is displayed
+		if len(out) > 0 {
+			return out
 		}
 		return nil
 	}
+	endIdx := from + idx
+	content := string(buffered[:endIdx])
+	// Remaining data after the end sequence goes to pending
+	if after := buffered[endIdx+len(pasteEndSeq):]; len(after) > 0 {
+		p.pending = append(p.pending, after...)
+	}
+	p.pasteBuf.Reset()
+	p.pasting = false
 
-	// No paste sequences — pass through unchanged
-	return data
+	return append(out, p.finishPaste(content)...)
+}
+
+// ExpandPlaceholders swaps each paste placeholder left in line for the
+// content it stands for. Pastes are matched in the order they happened, each
+// to the first placeholder of its text still on the line, wherever the cursor
+// was when it was pasted. A placeholder the user deleted is skipped, and
+// pasted content is never searched for placeholders itself.
+func ExpandPlaceholders(line string, pastes []Info) string {
+	type segment struct {
+		text     string
+		expanded bool
+	}
+	segments := []segment{{text: line}}
+	for _, info := range pastes {
+		if info.Placeholder == "" {
+			continue
+		}
+		for i, seg := range segments {
+			if seg.expanded {
+				continue
+			}
+			idx := strings.Index(seg.text, info.Placeholder)
+			if idx < 0 {
+				continue
+			}
+			split := []segment{
+				{text: seg.text[:idx]},
+				{text: info.Content, expanded: true},
+				{text: seg.text[idx+len(info.Placeholder):]},
+			}
+			segments = append(segments[:i], append(split, segments[i+1:]...)...)
+			break
+		}
+	}
+	var b strings.Builder
+	for _, seg := range segments {
+		b.WriteString(seg.text)
+	}
+	return b.String()
 }
 
 // DetectInLine strips bracketed paste markers from a line read via bufio
