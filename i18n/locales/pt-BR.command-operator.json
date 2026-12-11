@@ -1,0 +1,3 @@
+{
+  "command.error.empty": "nenhum comando para executar. Uso: @command [--ai] <comando> [> pergunta]"
+}
