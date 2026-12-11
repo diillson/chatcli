@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.236.1](https://github.com/diillson/chatcli/compare/v1.236.0...v1.236.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **build:** Go 1.27.5 and x/net v0.64.0 for the HTTP/2 fix (GO-2026-7052) ([#2065](https://github.com/diillson/chatcli/issues/2065)) ([c34614e](https://github.com/diillson/chatcli/commit/c34614e8bdc05d7677600ceded5a7dd0373efe0d))
+* **coder:** keep HTML entities literal inside JSON tool args ([#2064](https://github.com/diillson/chatcli/issues/2064)) ([5ae9870](https://github.com/diillson/chatcli/commit/5ae9870294a54142434a76f17cdfc85dafe6607a))
+
 ## [1.236.0](https://github.com/diillson/chatcli/compare/v1.235.3...v1.236.0) (2026-12-09)
 
 
