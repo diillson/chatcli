@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.236.2](https://github.com/diillson/chatcli/compare/v1.236.1...v1.236.2) (2026-12-11)
+
+
+### Bug Fixes
+
+* **cli:** deliver pasted text to the model intact ([#2067](https://github.com/diillson/chatcli/issues/2067)) ([04a6cf7](https://github.com/diillson/chatcli/commit/04a6cf775aed2cb5082ad602f8db37377071fe29))
+* **cli:** let the shell keep its redirections in direct commands ([#2069](https://github.com/diillson/chatcli/issues/2069)) ([7b0b792](https://github.com/diillson/chatcli/commit/7b0b792241a3ecc635c6b386bb6e8b7c66a5fd33))
+
 ## [1.236.1](https://github.com/diillson/chatcli/compare/v1.236.0...v1.236.1) (2026-12-11)
 
 
