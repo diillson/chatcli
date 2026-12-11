@@ -3,7 +3,6 @@ package coder
 import (
 	"encoding/json"
 	"fmt"
-	"html"
 	"sort"
 	"strings"
 
@@ -31,7 +30,7 @@ var payloadKeys = map[string]bool{
 // When the subcommand cannot be determined, both return values are empty.
 // This is a safe default because Check() will fall through to ActionAsk.
 func NormalizeCoderArgs(args string) (subcommand string, normalized string) {
-	trimmed := strings.TrimSpace(html.UnescapeString(args))
+	trimmed := strings.TrimSpace(utils.DecodeToolArgEntities(args))
 	if trimmed == "" {
 		return "", ""
 	}

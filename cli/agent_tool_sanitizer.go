@@ -9,7 +9,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"html"
 	"regexp"
 	"sort"
 	"strings"
@@ -19,8 +18,16 @@ import (
 )
 
 func sanitizeToolCallArgs(rawArgs string, logger *zap.Logger, toolName string, isCoderMode bool) string {
-	// 1) Decodifica entidades HTML (&quot; -> ", &#10; -> \n, etc.)
-	unescaped := html.UnescapeString(rawArgs)
+	// 0) Args that already are JSON are authoritative: the passes below
+	//    repair CLI-style text and would rewrite characters that, inside a
+	//    JSON string, are the content of the file being written.
+	if utils.IsToolArgsJSON(rawArgs) {
+		return strings.TrimSpace(rawArgs)
+	}
+
+	// 1) Decodifica entidades HTML (&quot; -> ", &#10; -> \n, etc.) quando
+	//    são o escape do atributo XML, nunca dentro de um payload JSON.
+	unescaped := utils.DecodeToolArgEntities(rawArgs)
 
 	// 2) Normaliza quebras de linha (CRLF -> LF)
 	normalized := strings.ReplaceAll(unescaped, "\r\n", "\n")
