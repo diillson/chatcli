@@ -28,6 +28,7 @@ const (
 	ProviderOpenRouter      = "OPENROUTER"
 	ProviderBedrock         = "BEDROCK"
 	ProviderDevin           = "DEVIN"
+	ProviderNvidia          = "NVIDIA"
 )
 
 // PreferredAPI define qual API é preferida para o modelo
@@ -1645,6 +1646,73 @@ var registry = []ModelMeta{
 	// (probed Nov 19 2026), although /v1/models still lists the M2 ids;
 	// plan keys are routed to M3.1 Flash by MiniMax. Pricing rows stay in
 	// llm/pricing so old session logs still price.
+
+	// ── NVIDIA API catalog (build.nvidia.com) ────────────────────────
+	// Nemotron models served by integrate.api.nvidia.com (listed by
+	// /v1/models on Dec 12 2026). Windows, output limits and modalities
+	// come from each model card (build.nvidia.com/nvidia/<model>) and,
+	// where NVIDIA publishes one, the request schema
+	// (docs.api.nvidia.com/nim/reference/<model>-infer). "thinking" marks a
+	// model whose card documents chat_template_kwargs.enable_thinking, the
+	// switch NVIDIA_THINKING drives. A card that gives no output limit
+	// leaves MaxOutputTokens unset, so the provider fallback applies
+	// instead of a guess. Models the API serves that are not listed here
+	// still come from the live listing.
+	{
+		// Card: "up to 1M" context; schema: max_tokens up to 32768.
+		ID:              "nvidia/nemotron-3-ultra-550b-a55b",
+		Aliases:         []string{"nvidia/nemotron-3-ultra-550b-a55b", "nemotron-3-ultra-550b-a55b", "nemotron-3-ultra", "nemotron-ultra"},
+		DisplayName:     "Nemotron 3 Ultra",
+		Provider:        ProviderNvidia,
+		ContextWindow:   1048576,
+		MaxOutputTokens: 32768,
+		PreferredAPI:    APIChatCompletions,
+		Capabilities:    []string{"tools", "thinking"},
+	},
+	{
+		// Card: 262,144 context, image/video/audio in; schema: max_tokens
+		// up to 65536.
+		ID:              "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+		Aliases:         []string{"nvidia/nemotron-3-nano-omni-30b-a3b-reasoning", "nemotron-3-nano-omni-30b-a3b-reasoning", "nemotron-3-nano-omni", "nemotron-nano-omni"},
+		DisplayName:     "Nemotron 3 Nano Omni",
+		Provider:        ProviderNvidia,
+		ContextWindow:   262144,
+		MaxOutputTokens: 65536,
+		PreferredAPI:    APIChatCompletions,
+		Capabilities:    []string{"tools", "vision", "thinking"},
+	},
+	{
+		// Card: 1,048,576 context, text only.
+		ID:            "nvidia/nemotron-3.5-lightning-30b-a3b",
+		Aliases:       []string{"nvidia/nemotron-3.5-lightning-30b-a3b", "nemotron-3.5-lightning-30b-a3b", "nemotron-3.5-lightning", "nemotron-lightning"},
+		DisplayName:   "Nemotron 3.5 Lightning",
+		Provider:      ProviderNvidia,
+		ContextWindow: 1048576,
+		PreferredAPI:  APIChatCompletions,
+		Capabilities:  []string{"tools", "thinking"},
+	},
+	{
+		// The card's specification table says 262,144 and its summary "up
+		// to 1M": the smaller figure is used. Image and video in.
+		ID:            "nvidia/nemotron-3.5-super-vl-120b-a12b",
+		Aliases:       []string{"nvidia/nemotron-3.5-super-vl-120b-a12b", "nemotron-3.5-super-vl-120b-a12b", "nemotron-3.5-super-vl", "nemotron-super-vl"},
+		DisplayName:   "Nemotron 3.5 Super VL",
+		Provider:      ProviderNvidia,
+		ContextWindow: 262144,
+		PreferredAPI:  APIChatCompletions,
+		Capabilities:  []string{"tools", "vision", "thinking"},
+	},
+	{
+		// Card: "up to 64K" on this endpoint, text only. It documents
+		// reasoning but no switch, so no "thinking" toggle is declared.
+		ID:            "nvidia/nemotron-3.5-bolt-e4b",
+		Aliases:       []string{"nvidia/nemotron-3.5-bolt-e4b", "nemotron-3.5-bolt-e4b", "nemotron-3.5-bolt", "nemotron-bolt"},
+		DisplayName:   "Nemotron 3.5 Bolt",
+		Provider:      ProviderNvidia,
+		ContextWindow: 65536,
+		PreferredAPI:  APIChatCompletions,
+		Capabilities:  []string{"tools"},
+	},
 
 	// Moonshot (Kimi) Models.
 	// Native multimodal MoE family from Moonshot AI. K3 is the flagship

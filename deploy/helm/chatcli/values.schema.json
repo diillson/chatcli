@@ -348,6 +348,10 @@
           "type": "string",
           "description": "Moonshot (Kimi) API key."
         },
+        "nvidiaApiKey": {
+          "type": "string",
+          "description": "NVIDIA API key (nvapi-…) for the NVIDIA API catalog (Nemotron and partner models)."
+        },
         "awsAccessKeyId": {
           "type": "string",
           "description": "AWS access key id for the BEDROCK provider. Leave empty to rely on IRSA (serviceAccount.annotations) or an IAM instance profile."

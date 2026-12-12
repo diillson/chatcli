@@ -304,6 +304,19 @@ var builtinProviders = []ProviderDescriptor{
 		FallbackContextWindow: fixedTokens(128000),
 	},
 	{
+		// The /models listing carries ids only, so a model outside the
+		// catalog gets the sizing every current Nemotron chat model
+		// meets or exceeds.
+		Name:                  ProviderNvidia,
+		DisplayName:           "NVIDIA",
+		ModelEnv:              "NVIDIA_MODEL",
+		DefaultModel:          config.DefaultNvidiaModel,
+		MaxOutputEnv:          "NVIDIA_MAX_TOKENS",
+		AuthEnv:               []string{"NVIDIA_API_KEY"},
+		FallbackMaxTokens:     fixedTokens(16384),
+		FallbackContextWindow: fixedTokens(128000),
+	},
+	{
 		Name:         ProviderDevin,
 		DisplayName:  "Devin",
 		ModelEnv:     "DEVIN_MODEL",

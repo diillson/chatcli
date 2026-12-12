@@ -48,6 +48,8 @@ func TestCostTracker_GetTokenPricing(t *testing.T) {
 		// threshold caught it being untested on the first PR run.
 		{"moonshot upper", "MOONSHOT", "", 0.95, 4.0},
 		{"moonshot lower", "moonshot", "", 0.95, 4.0},
+		{"nvidia upper", "NVIDIA", "", 0, 0},
+		{"nvidia lower", "nvidia", "", 0, 0},
 		// Subscriptions are known-zero: Copilot debits premium requests,
 		// the Devin CLI bills the Cognition account, not a per-token
 		// invoice.
@@ -74,5 +76,24 @@ func TestCostTracker_GetTokenPricing(t *testing.T) {
 				t.Errorf("output = %v, want %v", got.OutputPerMillion, tc.wantOut)
 			}
 		})
+	}
+}
+
+// The per-provider defaults stand on their own: a provider the shared
+// engine already prices as a whole keeps the same rate here.
+func TestDefaultProviderPricing(t *testing.T) {
+	cases := map[string]tokenPricing{
+		"NVIDIA":   {InputPerMillion: 0, OutputPerMillion: 0},
+		"nvidia":   {InputPerMillion: 0, OutputPerMillion: 0},
+		"DEVIN":    {InputPerMillion: 0, OutputPerMillion: 0},
+		"MOONSHOT": {InputPerMillion: 0.95, OutputPerMillion: 4.0},
+		"MINIMAX":  {InputPerMillion: 0.3, OutputPerMillion: 1.2},
+		"ZAI":      {InputPerMillion: 1.0, OutputPerMillion: 4.0},
+		"UNKNOWN":  {InputPerMillion: 1.0, OutputPerMillion: 3.0},
+	}
+	for provider, want := range cases {
+		if got := defaultProviderPricing(provider); got != want {
+			t.Errorf("defaultProviderPricing(%q) = %+v, want %+v", provider, got, want)
+		}
 	}
 }

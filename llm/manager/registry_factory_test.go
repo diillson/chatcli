@@ -28,7 +28,7 @@ func TestRegistryFactories(t *testing.T) {
 
 	cases := []string{
 		"CLAUDEAI", "COPILOT", "GOOGLEAI",
-		"MINIMAX", "MOONSHOT", "OPENAI", "OPENAI_RESPONSES",
+		"MINIMAX", "MOONSHOT", "NVIDIA", "OPENAI", "OPENAI_RESPONSES",
 		"OPENROUTER", "XAI", "ZAI",
 	}
 	for _, name := range cases {

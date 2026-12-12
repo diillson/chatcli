@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <sub>14 LLM providers · an autonomous coder agent · a seven-pattern quality harness<br>
+  <sub>15 LLM providers · an autonomous coder agent · a seven-pattern quality harness<br>
   Mixture-of-Agents with cross-review · a live APM-style dashboard</sub>
 </p>
 
@@ -208,7 +208,7 @@ Durable jobs with cron, wait-until conditions and dependencies; a daemon keeps t
 
 ## Providers
 
-14 built-in providers behind one interface, with a fallback chain, cross-provider reasoning control (`/thinking`) and prompt caching where the provider offers it. Provider plugins add more without rebuilding ChatCLI.
+15 built-in providers behind one interface, with a fallback chain, cross-provider reasoning control (`/thinking`) and prompt caching where the provider offers it. Provider plugins add more without rebuilding ChatCLI.
 
 | Provider | `LLM_PROVIDER` | Auth |
 |---|---|---|
@@ -222,6 +222,7 @@ Durable jobs with cron, wait-until conditions and dependencies; a daemon keeps t
 | Moonshot Kimi | `MOONSHOT` | `MOONSHOT_API_KEY` |
 | MiniMax | `MINIMAX` | `MINIMAX_API_KEY` |
 | OpenRouter | `OPENROUTER` | `OPENROUTER_API_KEY` |
+| NVIDIA (Nemotron and partner models) | `NVIDIA` | `NVIDIA_API_KEY` |
 | GitHub Copilot | `COPILOT` | `/auth login github-copilot` (device flow) or `GITHUB_COPILOT_TOKEN` |
 | Ollama | `OLLAMA` | local, no key |
 | StackSpot AI | `STACKSPOT` | `CLIENT_ID` and `CLIENT_KEY` |

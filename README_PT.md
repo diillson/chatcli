@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <sub>14 providers de LLM · um agente coder autônomo · um harness de qualidade com sete padrões<br>
+  <sub>15 providers de LLM · um agente coder autônomo · um harness de qualidade com sete padrões<br>
   Mixture-of-Agents com revisão cruzada · uma dash ao vivo no estilo APM</sub>
 </p>
 
@@ -208,7 +208,7 @@ O `chatcli eval` roda suítes YAML contra o binário real num sandbox, avaliadas
 
 ## Providers
 
-14 providers embutidos atrás de uma interface, com cadeia de fallback, controle de raciocínio entre providers (`/thinking`) e cache de prompt onde o provider oferece. Plugins de provider adicionam mais sem recompilar o ChatCLI.
+15 providers embutidos atrás de uma interface, com cadeia de fallback, controle de raciocínio entre providers (`/thinking`) e cache de prompt onde o provider oferece. Plugins de provider adicionam mais sem recompilar o ChatCLI.
 
 | Provider | `LLM_PROVIDER` | Autenticação |
 |---|---|---|
@@ -222,6 +222,7 @@ O `chatcli eval` roda suítes YAML contra o binário real num sandbox, avaliadas
 | Moonshot Kimi | `MOONSHOT` | `MOONSHOT_API_KEY` |
 | MiniMax | `MINIMAX` | `MINIMAX_API_KEY` |
 | OpenRouter | `OPENROUTER` | `OPENROUTER_API_KEY` |
+| NVIDIA (Nemotron e modelos parceiros) | `NVIDIA` | `NVIDIA_API_KEY` |
 | GitHub Copilot | `COPILOT` | `/auth login github-copilot` (device flow) ou `GITHUB_COPILOT_TOKEN` |
 | Ollama | `OLLAMA` | local, sem chave |
 | StackSpot AI | `STACKSPOT` | `CLIENT_ID` e `CLIENT_KEY` |

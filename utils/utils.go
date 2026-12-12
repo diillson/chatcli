@@ -122,6 +122,8 @@ var sensitiveTextPatterns = []struct {
 	{regexp.MustCompile(`ya29\.[A-Za-z0-9_-]{20,}`), "ya29.[REDACTED]"},
 	// L3: xAI / Grok API keys
 	{regexp.MustCompile(`xai-[a-zA-Z0-9]{20,}`), "xai-[REDACTED]"},
+	// NVIDIA API catalog keys (build.nvidia.com)
+	{regexp.MustCompile(`nvapi-[A-Za-z0-9_-]{20,}`), "nvapi-[REDACTED]"},
 	// L3: StackSpot tokens (stk_ prefix)
 	{regexp.MustCompile(`stk_[a-zA-Z0-9]{20,}`), "stk_[REDACTED]"},
 	// L3: Mistral API keys

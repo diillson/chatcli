@@ -78,6 +78,16 @@ func lookupModelPricing(provider, model string) (inputCost, outputCost float64, 
 	if strings.Contains(provider, "copilot") {
 		return 0, 0, true
 	}
+	// The NVIDIA API catalog (build.nvidia.com) publishes no per-token
+	// price: its hosted endpoints are free for prototyping and production
+	// is licensed per GPU (NVIDIA AI Enterprise). Known-zero, so /cost
+	// shows the token counts — and before the model-name heuristics, which
+	// would bill the partner models it serves (moonshotai/kimi-*,
+	// z-ai/glm-*, minimaxai/minimax-*) at their vendors' API rates.
+	// CHATCLI_MODEL_PRICING, read above, prices a paid deployment.
+	if strings.Contains(provider, "nvidia") {
+		return 0, 0, true
+	}
 
 	for _, fn := range []func(string) (float64, float64, bool){
 		claudePricing,

@@ -87,7 +87,14 @@ func (ct *CostTracker) getTokenPricing(ctx context.Context, namespace, provider,
 		return tokenPricing{InputPerMillion: rates.InputPerMTok, OutputPerMillion: rates.OutputPerMTok}
 	}
 
-	// Defaults for a model the engine does not price.
+	return defaultProviderPricing(provider)
+}
+
+// defaultProviderPricing is the per-provider rate for a model the shared
+// engine does not price. A provider the engine prices as a whole (a
+// subscription, or one with no per-token price) is listed too, so its rate
+// here cannot drift from the engine's should that rule ever change.
+func defaultProviderPricing(provider string) tokenPricing {
 	switch provider {
 	case "CLAUDEAI", "claudeai":
 		return tokenPricing{InputPerMillion: 3.0, OutputPerMillion: 15.0}
@@ -111,6 +118,11 @@ func (ct *CostTracker) getTokenPricing(ctx context.Context, namespace, provider,
 	case "DEVIN", "devin":
 		// Devin CLI wrapper: the binary reports no token usage and cost is
 		// carried by the Cognition subscription — zero, like local providers.
+		return tokenPricing{InputPerMillion: 0, OutputPerMillion: 0}
+	case "NVIDIA", "nvidia":
+		// The NVIDIA API catalog publishes no per-token price (the hosted
+		// endpoints are rate-limited, not billed by token): zero. Override
+		// via ConfigMap chatcli-cost-config for a paid deployment.
 		return tokenPricing{InputPerMillion: 0, OutputPerMillion: 0}
 	case "OPENROUTER", "openrouter":
 		// OpenRouter pricing varies by routed model; use conservative average.

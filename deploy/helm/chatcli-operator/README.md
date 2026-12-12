@@ -137,6 +137,8 @@ kubectl -n chatcli create secret generic chatcli-server-token \
 # chatcli-tls: tls.crt, tls.key and ca.crt -- see the TLS cookbook
 ```
 
+`spec.provider` takes any provider the server knows: `OPENAI`, `OPENAI_ASSISTANT`, `CLAUDEAI`, `BEDROCK`, `GOOGLEAI`, `XAI`, `ZAI`, `MINIMAX`, `MOONSHOT`, `STACKSPOT`, `OLLAMA`, `COPILOT`, `OPENROUTER`, `NVIDIA`, `DEVIN`, or the name of a provider plugin. The API-keys secret carries that provider's key under its environment variable name, for example `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or `NVIDIA_API_KEY`.
+
 ```yaml
 apiVersion: platform.chatcli.io/v1alpha1
 kind: Instance

@@ -83,7 +83,7 @@ tls:
 # LLM Provider configuration
 llm:
   # Default provider: OPENAI, OPENAI_ASSISTANT, CLAUDEAI, BEDROCK, GOOGLEAI, XAI, ZAI,
-  # MINIMAX, MOONSHOT, STACKSPOT, OLLAMA, COPILOT, OPENROUTER
+  # MINIMAX, MOONSHOT, STACKSPOT, OLLAMA, COPILOT, OPENROUTER, NVIDIA
   # DEVIN is a local-CLI transport and is not available in the server image.
   # For BEDROCK: use IRSA via serviceAccount.annotations, or static AWS keys in secrets.*
   provider: ""
@@ -167,6 +167,8 @@ secrets:
   openrouterApiKey: ""
   # Moonshot (Kimi)
   moonshotApiKey: ""
+  # NVIDIA API catalog (Nemotron and partner models)
+  nvidiaApiKey: ""
   # AWS Bedrock — leave empty and use IRSA (serviceAccount.annotations) for IAM-based auth,
   # or set the static credentials below. Region is required either way (BEDROCK_REGION or AWS_REGION).
   awsAccessKeyId: ""
