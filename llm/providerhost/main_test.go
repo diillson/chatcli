@@ -119,6 +119,7 @@ func (dialectFixture) Token(_ context.Context, c providerproto.Credential) (prov
 func (dialectFixture) ListModels(context.Context, providerproto.Credential) ([]providerproto.Model, error) {
 	return []providerproto.Model{{
 		ID:       "gw-sonnet",
+		Aliases:  []string{"sonnet", "Fast"},
 		Upstream: &providerproto.Upstream{Provider: "CLAUDEAI", Model: "claude-sonnet-4-6"},
 		Headers:  map[string]string{"X-Route": "anthropic"},
 		Wire:     fixtureWire("model-wire.json"),

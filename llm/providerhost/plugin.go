@@ -253,20 +253,25 @@ func (p *Plugin) Models(ctx context.Context) ([]providerproto.Model, error) {
 	return res.Models, nil
 }
 
-// Model returns the listed (or cached) entry for id.
-func (p *Plugin) Model(id string) (providerproto.Model, bool) {
+// Model returns the listed (or cached) entry that name refers to: a model
+// id or one of the aliases the plugin declared for it.
+func (p *Plugin) Model(name string) (providerproto.Model, bool) {
 	p.mu.Lock()
 	list := p.models
 	p.mu.Unlock()
 	if list == nil {
 		list = p.CachedModels()
 	}
-	for _, m := range list {
-		if strings.EqualFold(m.ID, id) {
-			return m, true
-		}
+	return providerproto.ResolveModel(list, name)
+}
+
+// canonicalModel turns an alias into the id the backend serves. A name the
+// plugin did not list is returned as given: the backend decides.
+func (p *Plugin) canonicalModel(name string) string {
+	if m, ok := p.Model(name); ok {
+		return m.ID
 	}
-	return providerproto.Model{}, false
+	return name
 }
 
 // registerModels contributes each model to the catalog (sizing, display
@@ -277,6 +282,7 @@ func (p *Plugin) registerModels(models []providerproto.Model) {
 	for _, m := range models {
 		meta := catalog.ModelMeta{
 			ID:              m.ID,
+			Aliases:         append([]string(nil), m.Aliases...),
 			DisplayName:     m.DisplayName,
 			Provider:        name,
 			ContextWindow:   m.ContextWindow,

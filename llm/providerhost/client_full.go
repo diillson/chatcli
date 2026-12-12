@@ -203,6 +203,26 @@ func (c *fullClient) CountTokens(ctx context.Context, prompt string, history []m
 	return res.Tokens, nil
 }
 
+// listedName is what pickers show beside a model id: its display name (the
+// id when the plugin gave none) followed by the aliases it answers to, so
+// people can find the short names without reading the plugin's docs.
+func listedName(m providerproto.Model) string {
+	name := strings.TrimSpace(m.DisplayName)
+	if name == "" {
+		name = m.ID
+	}
+	var aliases []string
+	for _, a := range m.Aliases {
+		if a = strings.TrimSpace(a); a != "" && !strings.EqualFold(a, m.ID) {
+			aliases = append(aliases, a)
+		}
+	}
+	if len(aliases) == 0 {
+		return name
+	}
+	return name + " [" + strings.Join(aliases, ", ") + "]"
+}
+
 // listModels serves ModelLister for both modes: the plugin's live list
 // tagged [api], or its cached list tagged [catalog] when the live call
 // fails.
@@ -217,11 +237,7 @@ func listModels(ctx context.Context, p *Plugin) ([]client.ModelInfo, error) {
 	}
 	out := make([]client.ModelInfo, 0, len(models))
 	for _, m := range models {
-		name := m.DisplayName
-		if name == "" {
-			name = m.ID
-		}
-		out = append(out, client.ModelInfo{ID: m.ID, DisplayName: strings.TrimSpace(name), Source: source})
+		out = append(out, client.ModelInfo{ID: m.ID, DisplayName: listedName(m), Source: source})
 	}
 	return out, nil
 }

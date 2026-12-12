@@ -268,3 +268,41 @@ func TestMalformedDialectWireFailsInitialize(t *testing.T) {
 		t.Fatalf("dialect.wire = %+v, want fail", c)
 	}
 }
+
+// Aliases that would not say which model was meant fail models.list, each
+// one named; valid aliases pass.
+func TestModelAliasesAreChecked(t *testing.T) {
+	rep, err := Run(context.Background(), Options{
+		Command: []string{os.Args[0]},
+		Env:     []string{aliasedEnv + "=bad"},
+		Timeout: 10 * time.Second,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := statuses(rep)["models.list"]
+	if c.Status != Fail {
+		t.Fatalf("models.list = %+v, want fail\nstderr: %s", c, rep.Stderr)
+	}
+	for _, want := range []string{
+		"model gw-1 has an empty alias",
+		`alias "FAST" of model gw-2 is already an alias of model gw-1`,
+		`model gw-2: alias "gw-1" is the id of another model`,
+	} {
+		if !strings.Contains(c.Detail, want) {
+			t.Errorf("detail %q lacks %q", c.Detail, want)
+		}
+	}
+
+	rep, err = Run(context.Background(), Options{
+		Command: []string{os.Args[0]},
+		Env:     []string{aliasedEnv + "=ok"},
+		Timeout: 10 * time.Second,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := statuses(rep)["models.list"]; c.Status != Pass {
+		t.Fatalf("models.list with valid aliases = %+v, want pass\nstderr: %s", c, rep.Stderr)
+	}
+}

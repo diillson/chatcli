@@ -117,7 +117,9 @@ func (echo) Logout(context.Context, providerproto.Credential) error { return nil
 func (echo) ListModels(context.Context, providerproto.Credential) ([]providerproto.Model, error) {
 	return []providerproto.Model{
 		{
-			ID:              "echo-1",
+			ID: "echo-1",
+			// Other names people may type; the host sends "echo-1".
+			Aliases:         []string{"echo"},
 			DisplayName:     "Echo 1",
 			ContextWindow:   32000,
 			MaxOutputTokens: 4096,
