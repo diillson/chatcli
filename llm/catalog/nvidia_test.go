@@ -26,7 +26,7 @@ func TestNvidiaCatalog(t *testing.T) {
 		{"nvidia/nemotron-3-nano-omni-30b-a3b-reasoning", "Nemotron 3 Nano Omni", 262144, 65536, true, true},
 		{"nvidia/nemotron-3.5-lightning-30b-a3b", "Nemotron 3.5 Lightning", 1048576, 16384, false, true},
 		{"nvidia/nemotron-3.5-super-vl-120b-a12b", "Nemotron 3.5 Super VL", 262144, 16384, true, true},
-		{"nvidia/nemotron-3.5-bolt-e4b", "Nemotron 3.5 Bolt", 65536, 16384, false, false},
+		{"nvidia/nemotron-3.5-bolt-e4b", "Nemotron 3.5 Bolt", 65536, 16384, true, false},
 	}
 	for _, c := range cases {
 		meta, ok := ResolveExact(ProviderNvidia, c.id)
@@ -69,8 +69,8 @@ func TestNvidiaPartnerCatalog(t *testing.T) {
 		{"stepfun-ai/step-5-preview", "step-5", "Step 5 Preview", 1048576, 16384, true, true},
 		{"thinkingmachines/inkling-2-small", "inkling-2-small", "Inkling 2 Small", 1048576, 131072, true, true},
 		{"thinkingmachines/inkling-2-mini", "inkling-2-mini", "Inkling 2 Mini", 1048576, 16384, true, true},
-		{"z-ai/glm-5.3-flash", "glm-5.3", "GLM-5.3 Flash", 1048576, 16384, false, false},
-		{"poolside/laguna-xs-2.1", "laguna-xs", "Laguna XS 2.1", 262144, 16384, false, false},
+		{"z-ai/glm-5.3-flash", "glm-5.3", "GLM-5.3 Flash", 1048576, 16384, true, false},
+		{"poolside/laguna-xs-2.1", "laguna-xs", "Laguna XS 2.1", 262144, 16384, true, false},
 		{"nvidia/ising-calibration-1.5-31b", "ising-calibration", "Ising Calibration 1.5", 262144, 32768, false, true},
 		{"nvidia/riva-translate-4b-instruct-v2", "riva-translate", "Riva Translate 4B Instruct v2", 8000, 4096, false, false},
 	}

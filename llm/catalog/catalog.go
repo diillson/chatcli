@@ -1703,7 +1703,8 @@ var registry = []ModelMeta{
 		Capabilities:  []string{"tools", "vision", "thinking"},
 	},
 	{
-		// Card: "up to 64K" on this endpoint, text only. It documents
+		// Card: "up to 64K" on this endpoint. The card says text only, but
+		// the live endpoint reads images (Dec 12 2026). It documents
 		// reasoning but no switch, so no "thinking" toggle is declared.
 		ID:            "nvidia/nemotron-3.5-bolt-e4b",
 		Aliases:       []string{"nvidia/nemotron-3.5-bolt-e4b", "nemotron-3.5-bolt-e4b", "nemotron-3.5-bolt", "nemotron-bolt"},
@@ -1711,11 +1712,13 @@ var registry = []ModelMeta{
 		Provider:      ProviderNvidia,
 		ContextWindow: 65536,
 		PreferredAPI:  APIChatCompletions,
-		Capabilities:  []string{"tools"},
+		Capabilities:  []string{"tools", "vision"},
 	},
 	// Partner and other chat models on the same endpoint, from their NVIDIA
-	// model cards and request schemas (Dec 2026). Where the two disagree the
-	// request schema decides capabilities and the smaller figure is used.
+	// model cards and request schemas (Dec 2026), checked against the live
+	// endpoints. Where card and schema disagree the smaller figure is used,
+	// and a capability is declared only if the schema has it or the live
+	// endpoint was seen honoring it.
 	// google/gemma-3-* and nvidia/cosmos-reason2-8b have no card of their
 	// own, so they stay with the live listing.
 	{
@@ -1791,20 +1794,23 @@ var registry = []ModelMeta{
 		Capabilities:  []string{"tools", "vision"},
 	},
 	{
-		// Card: 1,048,576 context. The card lists tools and image input, but
-		// the published request schema is closed and has neither, so none is
-		// declared until the endpoint is seen accepting them.
+		// Card: 1,048,576 context. The published request schema has no
+		// tools field, but the live endpoint takes tools and answers with
+		// tool calls (Dec 12 2026). Image input is on the card only and was
+		// not seen working, so it is not declared.
 		ID:            "z-ai/glm-5.3-flash",
 		Aliases:       []string{"z-ai/glm-5.3-flash", "glm-5.3-flash", "glm-5.3"},
 		DisplayName:   "GLM-5.3 Flash",
 		Provider:      ProviderNvidia,
 		ContextWindow: 1048576,
 		PreferredAPI:  APIChatCompletions,
+		Capabilities:  []string{"tools"},
 	},
 	{
-		// Card: 262,144 context; schema: max_tokens up to 16384. The card
-		// lists function calling, but the closed request schema has no tools
-		// field, so it is not declared.
+		// Card: 262,144 context; schema: max_tokens up to 16384. The
+		// published request schema has no tools field, but the live endpoint
+		// takes tools and answers with tool calls (Dec 12 2026). It refuses
+		// image input.
 		ID:              "poolside/laguna-xs-2.1",
 		Aliases:         []string{"poolside/laguna-xs-2.1", "laguna-xs-2.1", "laguna-xs"},
 		DisplayName:     "Laguna XS 2.1",
@@ -1812,6 +1818,7 @@ var registry = []ModelMeta{
 		ContextWindow:   262144,
 		MaxOutputTokens: 16384,
 		PreferredAPI:    APIChatCompletions,
+		Capabilities:    []string{"tools"},
 	},
 	{
 		// Card: 262,144 context, image input, no function calling; schema:
