@@ -26,7 +26,7 @@ import (
 // ModelInfo describes one image-capable model.
 type ModelInfo struct {
 	Name     string // model id
-	Provider string // openai | google | xai | zai | minimax | bedrock | sdwebui
+	Provider string // openai | google | xai | zai | minimax | nvidia | bedrock | sdwebui
 	API      string // images | responses | gemini | native | stability
 	Note     string
 
@@ -145,6 +145,16 @@ func allModels() []ModelInfo {
 		{Name: "MiniMax-H3-Image", Provider: "minimax", API: "native", Generate: true, Status: "active", Note: "H3 Image; explicit sizes up to 20M pixels, up to 10 images per call."},
 		{Name: "MiniMax-H3-Image-Highspeed", Provider: "minimax", API: "native", Generate: true, Status: "active", Note: "Faster H3 Image at a higher output price."},
 		{Name: "image-01", Provider: "minimax", API: "native", Generate: true, Status: "active", Default: true, Note: "Image-01; up to 9 images per call."},
+		// NVIDIA API catalog (build.nvidia.com, Dec 2026): text-to-image
+		// only. The hosted endpoints edit a predefined set of example
+		// images, not the caller's, so no model is marked Edit; for the same
+		// reason FLUX.1 Kontext, which requires an input image, is left
+		// out. Sizes are snapped to each model's grid (nvidia.go).
+		{Name: "black-forest-labs/flux.2-klein-4b", Provider: "nvidia", API: "native", Generate: true, Status: "active", Default: true, Note: "FLUX.2 klein; 4-step generation, 768-1344 px per side."},
+		{Name: "black-forest-labs/flux-3-image-klein", Provider: "nvidia", API: "native", Generate: true, Status: "active", Note: "FLUX.3 klein; 512-1568 px per side, about 1 megapixel per image."},
+		{Name: "black-forest-labs/flux.1-schnell", Provider: "nvidia", API: "native", Generate: true, Status: "active", Note: "FLUX.1 schnell; 4-step generation."},
+		{Name: "black-forest-labs/flux.1-dev", Provider: "nvidia", API: "native", Generate: true, Status: "active", Note: "FLUX.1 dev; 50 steps by default."},
+		{Name: "nvidia/cosmos3-nano", Provider: "nvidia", API: "native", Generate: true, Status: "active", Note: "Cosmos 3 Nano text-to-image; fixed 720p square output, SynthID watermark."},
 		// AWS Bedrock: Stability only (Nova Canvas reached EOL on
 		// 2026-09-30; Titan Image is gone). Core/Ultra/SD3.5 run In-Region
 		// in us-west-2 only; the Image Services only through "us." profiles.

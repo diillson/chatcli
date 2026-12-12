@@ -107,7 +107,7 @@ Subcommands (cmd + args):
 }
 
 // Version is semver.
-func (*BuiltinImagePlugin) Version() string { return "1.2.0" }
+func (*BuiltinImagePlugin) Version() string { return "1.3.0" }
 
 // Path is empty for builtin plugins.
 func (*BuiltinImagePlugin) Path() string { return "" }
@@ -147,7 +147,7 @@ func (*BuiltinImagePlugin) Schema() string {
 				"name":        "models",
 				"description": "List image models per backend: availability on this account (live), gen/edit support, shutdown dates, Bedrock regions.",
 				"flags": []map[string]interface{}{
-					{"name": "provider", "type": "string", "required": false, "description": "Only this backend: openai|responses|google|xai|zai|minimax|bedrock|sdwebui|url."},
+					{"name": "provider", "type": "string", "required": false, "description": "Only this backend: openai|responses|google|xai|zai|minimax|nvidia|bedrock|sdwebui|url."},
 					{"name": "catalogOnly", "type": "boolean", "required": false, "description": "true: answer from the built-in catalog, no network. Omitted: ask the providers' APIs."},
 				},
 				"examples": []string{`{"cmd":"models"}`, `{"cmd":"models","args":{"provider":"bedrock"}}`},
@@ -156,7 +156,7 @@ func (*BuiltinImagePlugin) Schema() string {
 				"name":        "use",
 				"description": "Switch the image backend and/or model for this session. Only a model: the provider is inferred. Only a provider: its default model. for=edit pins the backend used for edits when the active one cannot edit.",
 				"flags": []map[string]interface{}{
-					{"name": "provider", "type": "string", "required": false, "description": "openai|responses|google|xai|zai|minimax|bedrock|sdwebui|url."},
+					{"name": "provider", "type": "string", "required": false, "description": "openai|responses|google|xai|zai|minimax|nvidia|bedrock|sdwebui|url."},
 					{"name": "model", "type": "string", "required": false, "description": "Model id, as @image models lists it."},
 					{"name": "for", "type": "string", "required": false, "description": "gen (default) or edit."},
 				},
@@ -203,7 +203,7 @@ func (p *BuiltinImagePlugin) ExecuteWithStream(ctx context.Context, args []strin
 		live := (in.Live == nil || *in.Live) && !imageCatalogOnly(inner)
 		if in.Provider != "" {
 			if _, ok := imagegen.LookupBackend(in.Provider); !ok {
-				return "", fmt.Errorf("@image models: unknown provider %q (valid: openai, responses, google, xai, zai, minimax, bedrock, sdwebui, url)", in.Provider)
+				return "", fmt.Errorf("@image models: unknown provider %q (valid: openai, responses, google, xai, zai, minimax, nvidia, bedrock, sdwebui, url)", in.Provider)
 			}
 		}
 		return RenderImageModels(imagegen.ListModels(ctx, in.Provider, imagegen.ActiveBackend(provider), live, nil)), nil

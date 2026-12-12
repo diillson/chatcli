@@ -9,7 +9,7 @@
  * default (we never rewrite .env — user territory).
  *
  *   /config image                      # status
- *   /config image provider <name>      # sdwebui|url|openai|responses|google|xai|zai|minimax|bedrock|auto
+ *   /config image provider <name>      # sdwebui|url|openai|responses|google|xai|zai|minimax|nvidia|bedrock|auto
  *   /config image api images|responses # OpenAI: Images API vs Responses API
  *   /config image model <id>           # model, and the provider that serves it
  *   /config image edit <provider|model> [model] # backend used when the active one cannot edit
@@ -204,6 +204,7 @@ func (cli *ChatCLI) getConfigImageSuggestions(d prompt.Document) []prompt.Sugges
 				{Text: "xai", Description: i18n.T("complete.configimage.val")},
 				{Text: "zai", Description: i18n.T("complete.configimage.val")},
 				{Text: "minimax", Description: i18n.T("complete.configimage.val")},
+				{Text: "nvidia", Description: i18n.T("complete.configimage.val")},
 				{Text: "bedrock", Description: i18n.T("complete.configimage.val")},
 				{Text: "url", Description: i18n.T("complete.configimage.val")},
 			}, word, true)
