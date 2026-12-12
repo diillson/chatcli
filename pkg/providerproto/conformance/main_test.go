@@ -33,7 +33,37 @@ const toolsEnv = "CHATCLI_CONFORMANCE_TOOLS_PLUGIN"
 // carries the wire rules in the variable's value (JSON).
 const wiredEnv = "CHATCLI_CONFORMANCE_WIRED_PLUGIN"
 
+// aliasedEnv makes the test binary act as a dialect plugin whose models
+// declare aliases: "bad" for conflicting ones, anything else for valid ones.
+const aliasedEnv = "CHATCLI_CONFORMANCE_ALIASED_PLUGIN"
+
+// aliasedDialect is wiredDialect with aliases on its models.
+type aliasedDialect struct {
+	wiredDialect
+	bad bool
+}
+
+func (a aliasedDialect) ListModels(context.Context, providerproto.Credential) ([]providerproto.Model, error) {
+	if a.bad {
+		return []providerproto.Model{
+			{ID: "gw-1", Aliases: []string{"fast", " "}},
+			{ID: "gw-2", Aliases: []string{"FAST", "gw-1"}},
+		}, nil
+	}
+	return []providerproto.Model{
+		{ID: "gw-1", Aliases: []string{"fast", "GW-1"}},
+		{ID: "gw-2", Aliases: []string{"smart"}},
+	}, nil
+}
+
 func TestMain(m *testing.M) {
+	if mode := os.Getenv(aliasedEnv); mode != "" {
+		if err := providersdk.ServeConn(context.Background(), aliasedDialect{bad: mode == "bad"}, os.Stdin, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if raw := os.Getenv(wiredEnv); raw != "" {
 		var w providerproto.Wire
 		err := json.Unmarshal([]byte(raw), &w)

@@ -57,14 +57,30 @@ func validateInfo(info providerproto.InitializeResult) error {
 }
 
 // validateModels refuses a model list the host could not serve as listed: a
-// model whose wire rules are malformed would fail on its first request.
+// model whose wire rules are malformed would fail on its first request, and
+// an alias that names two models would pick one of them silently.
 func validateModels(models []providerproto.Model) error {
 	for _, m := range models {
 		if err := m.Wire.Validate(); err != nil {
 			return fmt.Errorf("model %s: %w", m.ID, err)
 		}
 	}
+	if conflicts := providerproto.AliasConflicts(models); len(conflicts) > 0 {
+		return aliasError(conflicts[0])
+	}
 	return nil
+}
+
+// aliasError names the alias that would not say which model was meant.
+func aliasError(c providerproto.AliasConflict) error {
+	switch c.Reason {
+	case providerproto.AliasEmpty:
+		return fmt.Errorf("model %s: empty alias", c.Model)
+	case providerproto.AliasShadowsID:
+		return fmt.Errorf("model %s: alias %q is the id of another model", c.Model, c.Alias)
+	default:
+		return fmt.Errorf("model %s: alias %q is already an alias of model %s", c.Model, c.Alias, c.Other)
+	}
 }
 
 // supportedDialect lists the wire formats this host can drive with a

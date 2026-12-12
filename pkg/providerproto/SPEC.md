@@ -239,6 +239,7 @@ credential upstream when the backend supports it.
 ```json
 ← {"result":{"models":[
      {"id":"claude-sonnet-4-6","displayName":"Claude Sonnet 4.6",
+      "aliases":["sonnet","smart"],
       "upstream":{"provider":"CLAUDEAI","model":"claude-sonnet-4-6"},
       "headers":{"X-Upstream":"anthropic"}},
      {"id":"gpt-5.4-mini","contextWindow":400000,"maxOutputTokens":128000,
@@ -246,6 +247,16 @@ credential upstream when the backend supports it.
       "capabilities":["tools","vision","prompt_cache"]}]}}
 ```
 
+- `displayName` is the name pickers and the status line show for the model.
+- `aliases` are other names people may type for the model. The host accepts
+  an alias wherever it accepts the id (`/switch --model`, `--model`,
+  `<NAME>_MODEL`), resolves limits, pricing and per-model `headers` and `wire`
+  through it, and always sends `id` to the backend: in `dialect` mode in the
+  request, in `full` mode as `chat/send`'s `model`. Ids and aliases share one
+  namespace, compared without regard to case: an alias must not be empty,
+  must not be the id of another model and must not appear on two models. A
+  host refuses a list that breaks these rules and names the alias. A host
+  older than this field ignores it and sends what the person typed.
 - `upstream` names the built-in provider and model a gateway model fronts.
   The host then reuses what it already knows about that model: context
   window, output limit, pricing and capabilities. Explicit fields win.
