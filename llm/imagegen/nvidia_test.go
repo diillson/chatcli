@@ -78,24 +78,14 @@ func TestNvidiaFluxRequestAndResponse(t *testing.T) {
 	}
 }
 
-func TestNvidiaCosmosRequestAndResponse(t *testing.T) {
-	srv, calls := fakeNvidia(t, func(string) (int, string) {
-		return 200, `{"b64_image":"` + base64.StdEncoding.EncodeToString(pngBytes) + `"}`
-	})
-	p, _ := NewNvidia(srv.URL+"/v1", "k", "nvidia/cosmos3-nano", zap.NewNop())
-	imgs, err := p.Generate(context.Background(), "a city at dawn", Options{Size: "512x512"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(imgs) != 1 || imgs[0].Mime != "image/png" || imgs[0].Ext != "png" {
-		t.Fatalf("images = %+v", imgs)
-	}
-	c := (*calls)[0]
-	if c.path != "/v1/cosmos/nvidia/cosmos3-nano" {
-		t.Fatalf("path = %q", c.path)
-	}
-	if len(c.body) != 2 || c.body["model_mode"] != "text2image" || c.body["prompt"] != "a city at dawn" {
-		t.Fatalf("body = %v", c.body)
+// The endpoints answer with JPEG today; the bytes decide the type, so a
+// PNG would still be saved with the right extension.
+func TestNvidiaImageTypeFollowsTheBytes(t *testing.T) {
+	srv, _ := fakeNvidia(t, func(string) (int, string) { return 200, fluxReply(pngBytes) })
+	p, _ := NewNvidia(srv.URL, "k", "", zap.NewNop())
+	imgs, err := p.Generate(context.Background(), "x", Options{})
+	if err != nil || len(imgs) != 1 || imgs[0].Mime != "image/png" || imgs[0].Ext != "png" {
+		t.Fatalf("images = %+v, %v", imgs, err)
 	}
 }
 
@@ -125,7 +115,7 @@ func TestNvidiaErrors(t *testing.T) {
 	}
 	for _, c := range cases {
 		srv, _ := fakeNvidia(t, func(string) (int, string) { return c.status, c.body })
-		p, _ := NewNvidia(srv.URL, "k", "black-forest-labs/flux.1-dev", zap.NewNop())
+		p, _ := NewNvidia(srv.URL, "k", "black-forest-labs/flux-3-image-klein", zap.NewNop())
 		_, err := p.Generate(context.Background(), "x", Options{})
 		if err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: err = %v, want it to contain %q", c.name, err, c.want)
@@ -213,7 +203,7 @@ func TestNvidiaFactoryAndSelection(t *testing.T) {
 	if p := NewFromEnv(nil); p.Name() != "nvidia" {
 		t.Fatalf("key chain picked %q", p.Name())
 	}
-	for _, model := range []string{"black-forest-labs/flux.1-schnell", "nvidia/cosmos3-nano", "black-forest-labs/flux-9-future"} {
+	for _, model := range []string{"black-forest-labs/flux-3-image-klein", "black-forest-labs/flux-9-future"} {
 		t.Setenv("CHATCLI_IMAGE_MODEL", model)
 		if p := NewFromEnv(nil); p.Name() != "nvidia" || ModelOf(p) != model {
 			t.Fatalf("model %s routed to %q / %q", model, p.Name(), ModelOf(p))
@@ -236,6 +226,13 @@ func TestNvidiaFactoryAndSelection(t *testing.T) {
 	if m, _, ok := LookupModel("black-forest-labs/flux.2-klein-4b"); !ok || m.Provider != "nvidia" || !m.Generate || m.Edit || !m.Default {
 		t.Fatalf("catalog entry = %+v, %v", m, ok)
 	}
+	// The FLUX.1 endpoints were shut down: asking for one says so instead
+	// of sending a request that can only fail.
+	t.Setenv("CHATCLI_IMAGE_MODEL", "black-forest-labs/flux.1-dev")
+	if _, err := NewFromEnv(nil).Generate(context.Background(), "x", Options{}); err == nil || !strings.Contains(err.Error(), "2026-12-06") {
+		t.Fatalf("a retired model must be refused with its shutdown date, got %v", err)
+	}
+	t.Setenv("CHATCLI_IMAGE_MODEL", "")
 	if got := DefaultModelFor("nvidia", ""); got != defaultNvidiaImageModel {
 		t.Fatalf("catalog default = %q", got)
 	}

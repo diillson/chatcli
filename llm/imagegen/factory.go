@@ -19,7 +19,7 @@
  *   5. XAI_API_KEY                    → native xAI grok-image.
  *   6. ZAI_API_KEY                    → Z.AI CogView-4 / GLM-Image.
  *   7. MINIMAX_API_KEY               → MiniMax Image-01.
- *   8. NVIDIA_API_KEY                → NVIDIA API catalog (FLUX, Cosmos).
+ *   8. NVIDIA_API_KEY                → NVIDIA API catalog (FLUX).
  *   9. otherwise                      → Null (image generation disabled).
  *
  * CHATCLI_IMAGE_PROVIDER pins a backend (sdwebui|url|openai|google|xai|zai|
@@ -393,7 +393,7 @@ func minimaxOrNull(model string, logger *zap.Logger, missingMsg string) Provider
 	return p
 }
 
-// nvidiaOrNull builds the NVIDIA API catalog backend (FLUX and Cosmos, each
+// nvidiaOrNull builds the NVIDIA API catalog backend (FLUX, each model
 // on its own endpoint). Reuses the NVIDIA_API_KEY of the chat provider. The
 // hosted endpoints edit only predefined example images, so the backend is
 // generate-only.
@@ -502,7 +502,7 @@ func providerFromModel(model string) string {
 		return "zai"
 	case strings.HasPrefix(model, "image-0"), strings.HasPrefix(model, "minimax"), strings.HasPrefix(model, "hailuo"):
 		return "minimax"
-	case strings.HasPrefix(model, "black-forest-labs/"), strings.HasPrefix(model, "nvidia/cosmos"):
+	case strings.HasPrefix(model, "black-forest-labs/"):
 		// Owner-qualified ids are how the NVIDIA API catalog names its
 		// visual models.
 		return "nvidia"

@@ -4,24 +4,22 @@
  * License: Apache-2.0
  *
  * The NVIDIA API catalog (build.nvidia.com) serves its visual models at
- * ai.api.nvidia.com, one endpoint per model and none of them OpenAI-shaped:
- *
- *   - FLUX (black-forest-labs/*): POST /v1/genai/<owner>/<model> with a
- *     prompt and explicit width/height; the answer is
- *     {"artifacts":[{"base64","finishReason","seed"}]}, one JPEG per call.
- *   - Cosmos 3 Nano (nvidia/cosmos3-nano): POST /v1/cosmos/nvidia/cosmos3-nano
- *     with model_mode "text2image"; the answer is {"b64_image"}.
+ * ai.api.nvidia.com, one endpoint per model and none of them OpenAI-shaped.
+ * FLUX (black-forest-labs/*) is POST /v1/genai/<owner>/<model> with a prompt
+ * and explicit width/height; the answer is
+ * {"artifacts":[{"base64","finishReason"}]}, one JPEG per call.
  *
  * Each request schema is closed to fields it does not declare and has
- * model-specific ranges (FLUX.1 schnell and FLUX.2 klein require cfg_scale
- * 0, FLUX.1 dev forbids it), so only the prompt and the size are sent and
- * every other parameter stays at the model's own default.
+ * model-specific ranges (FLUX.2 klein requires cfg_scale 0, FLUX.3 klein
+ * forbids it), so only the prompt and the size are sent and every other
+ * parameter stays at the model's own default.
  *
  * The hosted endpoints edit only a predefined set of example images, not
  * the caller's, so the backend is generate-only. Credentials reuse the
  * NVIDIA_API_KEY of the chat provider. Sources: the request schemas at
  * docs.api.nvidia.com/nim/reference/black-forest-labs-<model>-infer and
- * build.nvidia.com/<owner>/<model>/apireference (Dec 2026).
+ * build.nvidia.com/<owner>/<model>/apireference, checked against the live
+ * endpoints (Dec 2026).
  */
 package imagegen
 
@@ -48,7 +46,6 @@ const (
 	// defaultNvidiaImageModel: FLUX.2 klein, a 4-step model with a
 	// published request schema.
 	defaultNvidiaImageModel = "black-forest-labs/flux.2-klein-4b"
-	nvidiaCosmosNano        = "nvidia/cosmos3-nano"
 	nvidiaFlux3Klein        = "black-forest-labs/flux-3-image-klein"
 
 	// FLUX.3 klein caps the pixel count of one image.
@@ -127,14 +124,6 @@ func (n *Nvidia) Generate(ctx context.Context, prompt string, opts Options) ([]I
 
 // request returns the endpoint and body for the configured model.
 func (n *Nvidia) request(prompt string, opts Options) (string, map[string]interface{}) {
-	if strings.EqualFold(n.model, nvidiaCosmosNano) {
-		// Cosmos takes a resolution preset, not pixels; its default
-		// (720p, 1:1) is used.
-		return n.baseURL + "/cosmos/" + n.model, map[string]interface{}{
-			"model_mode": "text2image",
-			"prompt":     prompt,
-		}
-	}
 	w, h := parseSize(opts.Size)
 	if strings.EqualFold(n.model, nvidiaFlux3Klein) {
 		w, h = nvidiaFlux3Size(w, h)
@@ -173,12 +162,11 @@ func (n *Nvidia) generateOne(ctx context.Context, url string, body []byte) (Imag
 			Base64       string `json:"base64"`
 			FinishReason string `json:"finishReason"`
 		} `json:"artifacts"`
-		B64Image string `json:"b64_image"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
 		return Image{}, fmt.Errorf("imagegen: NVIDIA decode: %w", err)
 	}
-	encoded := out.B64Image
+	encoded := ""
 	for _, a := range out.Artifacts {
 		if reason := strings.ToUpper(a.FinishReason); reason == "CONTENT_FILTERED" || reason == "ERROR" {
 			return Image{}, fmt.Errorf("imagegen: NVIDIA did not return an image (%s)", strings.ToLower(a.FinishReason))
