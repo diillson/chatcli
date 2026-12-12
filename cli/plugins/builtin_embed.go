@@ -7,7 +7,7 @@
  * BuiltinEmbedPlugin — text embeddings as an @embed ReAct tool.
  *
  * It exposes the configured embedding backend (CHATCLI_EMBED_PROVIDER:
- * voyage/openai/google/bedrock) directly to the model: embed texts to
+ * voyage/openai/google/nvidia/bedrock) directly to the model: embed texts to
  * vectors (optionally saved to JSONL for external pipelines), compare two
  * texts by cosine similarity, or rank candidate texts against a query —
  * ad-hoc semantic operations without building an index. For persistent
@@ -46,7 +46,7 @@ func (*BuiltinEmbedPlugin) Name() string { return "@embed" }
 
 // Description surfaces the tool.
 func (*BuiltinEmbedPlugin) Description() string {
-	return "Semantic text operations via the configured embedding backend (CHATCLI_EMBED_PROVIDER: voyage/openai/google/bedrock). Use 'similarity' to compare two texts, 'rank' to order candidate texts by relevance to a query (ad-hoc semantic matching, dedupe, clustering hints), 'text' to embed texts and save vectors to a JSONL file for external pipelines, 'status' to inspect the backend. For persistent RAG over documents use @context (build/attach) + @knowledge (query) instead."
+	return "Semantic text operations via the configured embedding backend (CHATCLI_EMBED_PROVIDER: voyage/openai/google/nvidia/bedrock). Use 'similarity' to compare two texts, 'rank' to order candidate texts by relevance to a query (ad-hoc semantic matching, dedupe, clustering hints), 'text' to embed texts and save vectors to a JSONL file for external pipelines, 'status' to inspect the backend. For persistent RAG over documents use @context (build/attach) + @knowledge (query) instead."
 }
 
 // Usage explains the canonical invocation.
@@ -67,7 +67,7 @@ Subcommands (cmd + args):
 }
 
 // Version is semver.
-func (*BuiltinEmbedPlugin) Version() string { return "1.0.0" }
+func (*BuiltinEmbedPlugin) Version() string { return "1.1.0" }
 
 // Path is empty for builtin plugins.
 func (*BuiltinEmbedPlugin) Path() string { return "" }
@@ -139,12 +139,12 @@ func (p *BuiltinEmbedPlugin) ExecuteWithStream(ctx context.Context, args []strin
 	}
 	if cmd == "status" {
 		if embedding.IsNull(provider) {
-			return "@embed: no embedding backend configured. Set CHATCLI_EMBED_PROVIDER=voyage|openai|google|bedrock (plus the provider's API key). For persistent RAG over documents use @context + @knowledge.", nil
+			return "@embed: no embedding backend configured. Set CHATCLI_EMBED_PROVIDER=voyage|openai|google|nvidia|bedrock (plus the provider's API key). For persistent RAG over documents use @context + @knowledge.", nil
 		}
 		return fmt.Sprintf("@embed backend: %s (dimension %d)", provider.Name(), provider.Dimension()), nil
 	}
 	if embedding.IsNull(provider) {
-		return "", errors.New("@embed: no embedding backend configured (set CHATCLI_EMBED_PROVIDER=voyage|openai|google|bedrock)")
+		return "", errors.New("@embed: no embedding backend configured (set CHATCLI_EMBED_PROVIDER=voyage|openai|google|nvidia|bedrock)")
 	}
 
 	switch cmd {

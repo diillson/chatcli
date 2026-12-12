@@ -1703,7 +1703,8 @@ var registry = []ModelMeta{
 		Capabilities:  []string{"tools", "vision", "thinking"},
 	},
 	{
-		// Card: "up to 64K" on this endpoint, text only. It documents
+		// Card: "up to 64K" on this endpoint. The card says text only, but
+		// the live endpoint reads images (Dec 12 2026). It documents
 		// reasoning but no switch, so no "thinking" toggle is declared.
 		ID:            "nvidia/nemotron-3.5-bolt-e4b",
 		Aliases:       []string{"nvidia/nemotron-3.5-bolt-e4b", "nemotron-3.5-bolt-e4b", "nemotron-3.5-bolt", "nemotron-bolt"},
@@ -1711,7 +1712,136 @@ var registry = []ModelMeta{
 		Provider:      ProviderNvidia,
 		ContextWindow: 65536,
 		PreferredAPI:  APIChatCompletions,
+		Capabilities:  []string{"tools", "vision"},
+	},
+	// Partner and other chat models on the same endpoint, from their NVIDIA
+	// model cards and request schemas (Dec 2026), checked against the live
+	// endpoints. Where card and schema disagree the smaller figure is used,
+	// and a capability is declared only if the schema has it or the live
+	// endpoint was seen honoring it.
+	// google/gemma-3-* and nvidia/cosmos-reason2-8b have no card of their
+	// own, so they stay with the live listing.
+	{
+		// Card: 1,048,576 context; schema: max_tokens up to 65536, tools,
+		// image parts.
+		ID:              "moonshotai/kimi-k3.1-pro",
+		Aliases:         []string{"moonshotai/kimi-k3.1-pro", "kimi-k3.1-pro", "kimi-k3.1"},
+		DisplayName:     "Kimi K3.1 Pro",
+		Provider:        ProviderNvidia,
+		ContextWindow:   1048576,
+		MaxOutputTokens: 65536,
+		PreferredAPI:    APIChatCompletions,
+		Capabilities:    []string{"tools", "vision"},
+	},
+	{
+		// The card's specification table says 262,144 and its prose 1,000,000:
+		// the smaller figure is used. Schema: max_tokens up to 65536, tools,
+		// image and video parts.
+		ID:              "minimaxai/minimax-m3.1-flash",
+		Aliases:         []string{"minimaxai/minimax-m3.1-flash", "minimax-m3.1-flash", "minimax-m3.1"},
+		DisplayName:     "MiniMax M3.1 Flash",
+		Provider:        ProviderNvidia,
+		ContextWindow:   262144,
+		MaxOutputTokens: 65536,
+		PreferredAPI:    APIChatCompletions,
+		Capabilities:    []string{"tools", "vision"},
+	},
+	{
+		// The card's specification table says 262,144 and its prose "up to
+		// 1M" combined: the smaller figure is used. The schema lets max_tokens
+		// reach the whole window, which is no output cap, so none is declared.
+		// Reasoning is set by reasoning_effort, not by enable_thinking.
+		ID:            "mistralai/mistral-large-4-1t-a52b",
+		Aliases:       []string{"mistralai/mistral-large-4-1t-a52b", "mistral-large-4-1t-a52b", "mistral-large-4"},
+		DisplayName:   "Mistral Large 4",
+		Provider:      ProviderNvidia,
+		ContextWindow: 262144,
+		PreferredAPI:  APIChatCompletions,
+		Capabilities:  []string{"tools", "vision"},
+	},
+	{
+		// Card: 1,048,576 context; the schema lets max_tokens reach the whole
+		// window, so no output cap is declared. Reasoning cannot be turned
+		// off on this endpoint.
+		ID:            "stepfun-ai/step-5-preview",
+		Aliases:       []string{"stepfun-ai/step-5-preview", "step-5-preview", "step-5"},
+		DisplayName:   "Step 5 Preview",
+		Provider:      ProviderNvidia,
+		ContextWindow: 1048576,
+		PreferredAPI:  APIChatCompletions,
+		Capabilities:  []string{"tools", "vision"},
+	},
+	{
+		// Card: 1,048,576 context; schema: max_tokens up to 131072, tools,
+		// image parts.
+		ID:              "thinkingmachines/inkling-2-small",
+		Aliases:         []string{"thinkingmachines/inkling-2-small", "inkling-2-small"},
+		DisplayName:     "Inkling 2 Small",
+		Provider:        ProviderNvidia,
+		ContextWindow:   1048576,
+		MaxOutputTokens: 131072,
+		PreferredAPI:    APIChatCompletions,
+		Capabilities:    []string{"tools", "vision"},
+	},
+	{
+		// Card: 1,048,576 context; the schema states no max_tokens maximum.
+		ID:            "thinkingmachines/inkling-2-mini",
+		Aliases:       []string{"thinkingmachines/inkling-2-mini", "inkling-2-mini"},
+		DisplayName:   "Inkling 2 Mini",
+		Provider:      ProviderNvidia,
+		ContextWindow: 1048576,
+		PreferredAPI:  APIChatCompletions,
+		Capabilities:  []string{"tools", "vision"},
+	},
+	{
+		// Card: 1,048,576 context. The published request schema has no
+		// tools field, but the live endpoint takes tools and answers with
+		// tool calls (Dec 12 2026). Image input is on the card only and was
+		// not seen working, so it is not declared.
+		ID:            "z-ai/glm-5.3-flash",
+		Aliases:       []string{"z-ai/glm-5.3-flash", "glm-5.3-flash", "glm-5.3"},
+		DisplayName:   "GLM-5.3 Flash",
+		Provider:      ProviderNvidia,
+		ContextWindow: 1048576,
+		PreferredAPI:  APIChatCompletions,
 		Capabilities:  []string{"tools"},
+	},
+	{
+		// Card: 262,144 context; schema: max_tokens up to 16384. The
+		// published request schema has no tools field, but the live endpoint
+		// takes tools and answers with tool calls (Dec 12 2026). It refuses
+		// image input.
+		ID:              "poolside/laguna-xs-2.1",
+		Aliases:         []string{"poolside/laguna-xs-2.1", "laguna-xs-2.1", "laguna-xs"},
+		DisplayName:     "Laguna XS 2.1",
+		Provider:        ProviderNvidia,
+		ContextWindow:   262144,
+		MaxOutputTokens: 16384,
+		PreferredAPI:    APIChatCompletions,
+		Capabilities:    []string{"tools"},
+	},
+	{
+		// Card: 262,144 context, image input, no function calling; schema:
+		// max_tokens up to 32768.
+		ID:              "nvidia/ising-calibration-1.5-31b",
+		Aliases:         []string{"nvidia/ising-calibration-1.5-31b", "ising-calibration-1.5-31b", "ising-calibration"},
+		DisplayName:     "Ising Calibration 1.5",
+		Provider:        ProviderNvidia,
+		ContextWindow:   262144,
+		MaxOutputTokens: 32768,
+		PreferredAPI:    APIChatCompletions,
+		Capabilities:    []string{"vision"},
+	},
+	{
+		// Translation model on the chat endpoint. Card: "8K" context, no
+		// function calling; schema: max_tokens up to 4096.
+		ID:              "nvidia/riva-translate-4b-instruct-v2",
+		Aliases:         []string{"nvidia/riva-translate-4b-instruct-v2", "riva-translate-4b-instruct-v2", "riva-translate"},
+		DisplayName:     "Riva Translate 4B Instruct v2",
+		Provider:        ProviderNvidia,
+		ContextWindow:   8000,
+		MaxOutputTokens: 4096,
+		PreferredAPI:    APIChatCompletions,
 	},
 
 	// Moonshot (Kimi) Models.

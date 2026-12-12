@@ -27,7 +27,8 @@ func TestNvidiaUsageIsSubset(t *testing.T) {
 		[]models.Message{{Role: "user", Content: "Hi"}}, 0); err != nil {
 		t.Fatalf("SendPrompt: %v", err)
 	}
-	if u := c.LastUsage(); u == nil || u.InputTokensTotal != 30000 {
+	// The API reports the prefix it served from its automatic cache.
+	if u := c.LastUsage(); u == nil || u.InputTokensTotal != 30000 || u.CacheReadInputTokens != 29000 {
 		t.Fatalf("usage not normalized: %+v", u)
 	}
 }

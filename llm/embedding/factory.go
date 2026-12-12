@@ -18,7 +18,7 @@ import (
 )
 
 // NewByName returns a provider by short name. Supported names: "voyage",
-// "openai", "google", "bedrock", "ollama" (keyless, local), "null", ""
+// "openai", "google", "nvidia", "bedrock", "ollama" (keyless, local), "null", ""
 // (== "null"). Unknown names return ErrUnknownProvider.
 //
 // Required env vars per provider:
@@ -28,6 +28,9 @@ import (
 //   - google: GEMINI_API_KEY / GOOGLEAI_API_KEY / GOOGLE_API_KEY (model:
 //     CHATCLI_EMBED_MODEL or "gemini-embedding-2"; dim:
 //     CHATCLI_EMBED_DIMENSIONS, 128–3072 via Matryoshka, default 3072)
+//   - nvidia: NVIDIA_API_KEY (model: CHATCLI_EMBED_MODEL or
+//     "nvidia/nemotron-3.5-embed-1b"; dim: CHATCLI_EMBED_DIMENSIONS,
+//     128–2048 on the default model, native 2048 when unset)
 //   - ollama: no key; OLLAMA_HOST (default http://localhost:11434), model:
 //     CHATCLI_EMBED_MODEL or "nomic-embed-text"; dimension learned on first use.
 //   - bedrock: AWS credential chain (AWS_PROFILE / AWS_ACCESS_KEY_ID /
@@ -58,6 +61,14 @@ func NewByName(name string) (Provider, error) {
 		}
 		key := firstNonEmpty(os.Getenv("GEMINI_API_KEY"), os.Getenv("GOOGLEAI_API_KEY"), os.Getenv("GOOGLE_API_KEY"))
 		return NewGoogle(key, os.Getenv("CHATCLI_EMBED_MODEL"), dim)
+	case "nvidia", "nim":
+		dim := 0
+		if v := os.Getenv("CHATCLI_EMBED_DIMENSIONS"); v != "" {
+			if n, err := strconv.Atoi(v); err == nil {
+				dim = n
+			}
+		}
+		return NewNvidia(os.Getenv("NVIDIA_API_KEY"), os.Getenv("CHATCLI_EMBED_MODEL"), dim)
 	case "ollama", "local":
 		dim := 0
 		if v := os.Getenv("CHATCLI_EMBED_DIMENSIONS"); v != "" {

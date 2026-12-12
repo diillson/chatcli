@@ -74,6 +74,10 @@ func (c *NvidiaClient) SendPromptWithTools(ctx context.Context, prompt string, h
 	if len(toolDefs) > 0 {
 		c.applyToolTemplate(payload)
 	}
+	// No prompt_cache_key: the API caches prompt prefixes on its own and
+	// reports the cached tokens without it, and several hosted models
+	// (MiniMax, Inkling, Ising) answer 422 when the field is present
+	// (seen live, Dec 12 2026).
 
 	jsonValue, err := json.Marshal(payload)
 	if err != nil {

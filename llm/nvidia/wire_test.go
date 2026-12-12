@@ -43,8 +43,8 @@ func capture(t *testing.T, model, thinking string) []map[string]interface{} {
 	return payloads
 }
 
-// The request schema is closed to undeclared fields, so the routing hint
-// other OpenAI-compatible providers accept must not be sent.
+// The API caches prompts without a routing hint, and several hosted models
+// reject a request that carries one, so neither request path sends it.
 func TestRequest_OmitsPromptCacheKey(t *testing.T) {
 	for _, p := range capture(t, "nvidia/nemotron-3-ultra-550b-a55b", "") {
 		assert.NotContains(t, p, "prompt_cache_key")

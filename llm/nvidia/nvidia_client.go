@@ -186,9 +186,11 @@ func (c *NvidiaClient) SendPrompt(ctx context.Context, prompt string, history []
 		"messages":   messages,
 		"max_tokens": effectiveMaxTokens,
 	}
-	// No prompt_cache_key: the request schema is closed to fields it does
-	// not declare, and the API reports no cached tokens.
 	c.applyThinking(payload)
+	// No prompt_cache_key: the API caches prompt prefixes on its own and
+	// reports the cached tokens without it, and several hosted models
+	// (MiniMax, Inkling, Ising) answer 422 when the field is present
+	// (seen live, Dec 12 2026).
 
 	jsonValue, err := json.Marshal(payload)
 	if err != nil {
