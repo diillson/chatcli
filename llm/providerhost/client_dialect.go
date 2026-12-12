@@ -208,13 +208,16 @@ func (p *Plugin) defaultModel() string {
 }
 
 // NewClient returns a client for model, the factory the manager registers.
-// An empty model means the plugin's default (see defaultModel).
+// model is an id or an alias the plugin declared; an empty one means the
+// plugin's default (see defaultModel).
 func (p *Plugin) NewClient(model string) (client.LLMClient, error) {
 	if strings.TrimSpace(model) == "" {
 		if model = p.defaultModel(); model == "" {
 			return nil, fmt.Errorf("%s: no model set and the plugin lists none; set %s_MODEL", p.Name(), p.Name())
 		}
 	}
+	// An alias is a name for people; the backend only knows the id.
+	model = p.canonicalModel(model)
 	switch p.info.Mode {
 	case providerproto.ModeDialect:
 		return newDialectClient(p, model, p.logger)

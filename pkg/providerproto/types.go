@@ -271,7 +271,12 @@ type Upstream struct {
 
 // Model is one entry of models/list.
 type Model struct {
-	ID              string    `json:"id"`
+	ID string `json:"id"`
+	// Aliases are other names people may type for this model ("sonnet",
+	// "fast"). The host accepts them wherever it accepts the id — /switch,
+	// LLM_MODEL, --model — and always sends ID to the backend. Ids and
+	// aliases share one namespace (see AliasConflicts).
+	Aliases         []string  `json:"aliases,omitempty"`
 	DisplayName     string    `json:"displayName,omitempty"`
 	Upstream        *Upstream `json:"upstream,omitempty"`
 	ContextWindow   int       `json:"contextWindow,omitempty"`

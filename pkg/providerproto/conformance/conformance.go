@@ -495,6 +495,16 @@ func (r *runner) models(ctx context.Context) {
 			problems = append(problems, i18n.T("provider.check.problem.model_wire_invalid", m.ID, err))
 		}
 	}
+	for _, c := range providerproto.AliasConflicts(res.Models) {
+		switch c.Reason {
+		case providerproto.AliasEmpty:
+			problems = append(problems, i18n.T("provider.check.problem.empty_model_alias", c.Model))
+		case providerproto.AliasShadowsID:
+			problems = append(problems, i18n.T("provider.check.problem.alias_is_another_model_id", c.Model, c.Alias))
+		default:
+			problems = append(problems, i18n.T("provider.check.problem.duplicate_model_alias", c.Alias, c.Model, c.Other))
+		}
+	}
 	r.listed = res.Models
 	if len(res.Models) == 0 {
 		problems = append(problems, i18n.T("provider.check.problem.no_models_listed"))
