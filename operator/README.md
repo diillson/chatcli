@@ -82,6 +82,8 @@ kubectl create secret generic chatcli-api-keys \
 kubectl apply -f config/samples/platform_v1alpha1_instance.yaml
 ```
 
+`spec.provider` takes any provider the server knows: `OPENAI`, `OPENAI_ASSISTANT`, `CLAUDEAI`, `BEDROCK`, `GOOGLEAI`, `XAI`, `ZAI`, `MINIMAX`, `MOONSHOT`, `STACKSPOT`, `OLLAMA`, `COPILOT`, `OPENROUTER`, `NVIDIA`, `DEVIN`, or the name of a provider plugin. The API-keys secret carries that provider's key under its environment variable name, for example `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or `NVIDIA_API_KEY`.
+
 ## AIOps Pipeline Flow
 
 The operator implements a fully autonomous pipeline:
