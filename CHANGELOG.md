@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.237.0](https://github.com/diillson/chatcli/compare/v1.236.2...v1.237.0) (2026-12-12)
+
+
+### Features
+
+* **llm:** add NVIDIA as a built-in provider ([#2071](https://github.com/diillson/chatcli/issues/2071)) ([da007b3](https://github.com/diillson/chatcli/commit/da007b30e43d09cf9f49cb4c835451a958588abb))
+* **llm:** add NVIDIA image, embeddings and partner model catalog ([#2072](https://github.com/diillson/chatcli/issues/2072)) ([85b7d01](https://github.com/diillson/chatcli/commit/85b7d01af84272eaeab6ff6d8b9008954a97fe8f))
+* **provider:** let provider plugins give their models aliases ([#2070](https://github.com/diillson/chatcli/issues/2070)) ([5717a88](https://github.com/diillson/chatcli/commit/5717a88c2de03d136f574299406262945a64d3ab))
+
 ## [1.236.2](https://github.com/diillson/chatcli/compare/v1.236.1...v1.236.2) (2026-12-11)
 
 
