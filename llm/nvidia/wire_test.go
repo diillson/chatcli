@@ -74,3 +74,45 @@ func TestRequest_ThinkingIgnoredWithoutTheToggle(t *testing.T) {
 		}
 	}
 }
+
+// toolPayload sends one request that carries a tool and returns its payload.
+func toolPayload(t *testing.T, model, thinking string) map[string]interface{} {
+	t.Helper()
+	t.Setenv("NVIDIA_THINKING", thinking)
+	var payload map[string]interface{}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		require.NoError(t, json.NewDecoder(r.Body).Decode(&payload))
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}]}`))
+	}))
+	defer server.Close()
+
+	c := NewNvidiaClient(testProvider("k"), model, zap.NewNop(), 1, 0)
+	c.apiURL = server.URL
+	tools := []models.ToolDefinition{{Type: "function", Function: models.ToolFunctionDef{
+		Name: "read", Description: "Read a file", Parameters: map[string]interface{}{"type": "object"},
+	}}}
+	_, err := c.SendPromptWithTools(context.Background(), "Hi", []models.Message{{Role: "user", Content: "Hi"}}, tools, 0)
+	require.NoError(t, err)
+	return payload
+}
+
+// The Nemotron 3 Ultra card asks agents that call tools to force a
+// non-empty content; the flag rides with the reasoning switch, not over it.
+func TestRequest_ForceNonEmptyContentWithTools(t *testing.T) {
+	const ultra = "nvidia/nemotron-3-ultra-550b-a55b"
+	kwargs, ok := toolPayload(t, ultra, "")["chat_template_kwargs"].(map[string]interface{})
+	require.True(t, ok)
+	assert.Equal(t, map[string]interface{}{"force_nonempty_content": true}, kwargs)
+
+	kwargs, ok = toolPayload(t, "nemotron-ultra", "disabled")["chat_template_kwargs"].(map[string]interface{})
+	require.True(t, ok, "the alias is the same model")
+	assert.Equal(t, map[string]interface{}{"enable_thinking": false, "force_nonempty_content": true}, kwargs)
+
+	// Only the model that documents it, and only when tools are sent.
+	for _, model := range []string{"nvidia/nemotron-3.5-lightning-30b-a3b", "moonshotai/kimi-k3.1-pro", "acme/custom-nim"} {
+		assert.NotContains(t, toolPayload(t, model, ""), "chat_template_kwargs", model)
+	}
+	for _, p := range capture(t, ultra, "") {
+		assert.NotContains(t, p, "chat_template_kwargs", "no tools in the request")
+	}
+}

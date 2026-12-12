@@ -133,6 +133,29 @@ func (c *NvidiaClient) applyThinking(payload map[string]interface{}) {
 	}
 }
 
+// nonEmptyContentModels lists the models whose card asks agents that call
+// tools to send chat_template_kwargs.force_nonempty_content: without it a
+// turn that only calls tools can come back with the reasoning and the tool
+// calls parsed wrong. Source: the Nemotron 3 Ultra model card (Dec 2026).
+var nonEmptyContentModels = map[string]bool{
+	"nvidia/nemotron-3-ultra-550b-a55b": true,
+}
+
+// applyToolTemplate adds force_nonempty_content to a request that carries
+// tools, for the models that document it. It keeps an enable_thinking value
+// applyThinking already set.
+func (c *NvidiaClient) applyToolTemplate(payload map[string]interface{}) {
+	if !nonEmptyContentModels[strings.ToLower(c.model)] {
+		return
+	}
+	kwargs, ok := payload["chat_template_kwargs"].(map[string]interface{})
+	if !ok {
+		kwargs = map[string]interface{}{}
+		payload["chat_template_kwargs"] = kwargs
+	}
+	kwargs["force_nonempty_content"] = true
+}
+
 // SendPrompt sends a prompt and returns the model's answer.
 func (c *NvidiaClient) SendPrompt(ctx context.Context, prompt string, history []models.Message, maxTokens int) (string, error) {
 	effectiveMaxTokens := maxTokens

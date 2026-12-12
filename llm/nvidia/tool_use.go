@@ -71,6 +71,9 @@ func (c *NvidiaClient) SendPromptWithTools(ctx context.Context, prompt string, h
 		payload["tools"] = toolDefs
 	}
 	c.applyThinking(payload)
+	if len(toolDefs) > 0 {
+		c.applyToolTemplate(payload)
+	}
 
 	jsonValue, err := json.Marshal(payload)
 	if err != nil {
