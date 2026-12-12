@@ -5,7 +5,7 @@
  *
  * Centralizes env reading. In `auto` mode (no CHATCLI_IMAGE_PROVIDER) the chosen
  * CHATCLI_IMAGE_MODEL decides the provider — e.g. `glm-image`/`cogview-*` → Z.AI,
- * `image-01` → MiniMax, `gpt-image-*` → OpenAI, `stability.*` → Bedrock — so a
+ * `image-01` → MiniMax, `black-forest-labs/*` → NVIDIA, `gpt-image-*` → OpenAI, `stability.*` → Bedrock — so a
  * user only picks a model (via /model-image) and the right backend + key are
  * used, no URL or provider env needed. Only an unrecognized/empty model falls
  * back to the key-presence chain below:
@@ -19,10 +19,11 @@
  *   5. XAI_API_KEY                    → native xAI grok-image.
  *   6. ZAI_API_KEY                    → Z.AI CogView-4 / GLM-Image.
  *   7. MINIMAX_API_KEY               → MiniMax Image-01.
- *   8. otherwise                      → Null (image generation disabled).
+ *   8. NVIDIA_API_KEY                → NVIDIA API catalog (FLUX, Cosmos).
+ *   9. otherwise                      → Null (image generation disabled).
  *
  * CHATCLI_IMAGE_PROVIDER pins a backend (sdwebui|url|openai|google|xai|zai|
- * minimax|bedrock); a pinned backend whose config is missing degrades to Null
+ * minimax|nvidia|bedrock); a pinned backend whose config is missing degrades to Null
  * rather than silently switching. Beyond these, any provider speaking the
  * OpenAI image shape works by pointing CHATCLI_IMAGE_URL at it.
  */
@@ -103,6 +104,8 @@ func NewFromEnvContext(ctx context.Context, logger *zap.Logger) Provider {
 		return zaiOrNull(model, logger, "CHATCLI_IMAGE_PROVIDER=zai set but ZAI_API_KEY is empty")
 	case "minimax", "hailuo":
 		return minimaxOrNull(model, logger, "CHATCLI_IMAGE_PROVIDER=minimax set but MINIMAX_API_KEY is empty")
+	case "nvidia", "nim":
+		return nvidiaOrNull(model, logger, "CHATCLI_IMAGE_PROVIDER=nvidia set but NVIDIA_API_KEY is empty")
 	case "bedrock", "aws":
 		return bedrockOrNull(ctx, model, logger)
 	case "", "auto":
@@ -137,12 +140,18 @@ func NewFromEnvContext(ctx context.Context, logger *zap.Logger) Provider {
 		return zaiOrNull(model, logger, "image model "+model+" implies Z.AI but ZAI_API_KEY is empty")
 	case "minimax":
 		return minimaxOrNull(model, logger, "image model "+model+" implies MiniMax but MINIMAX_API_KEY is empty")
+	case "nvidia":
+		return nvidiaOrNull(model, logger, "image model "+model+" implies NVIDIA but NVIDIA_API_KEY is empty")
 	case "bedrock":
 		return bedrockOrNull(ctx, model, logger)
 	}
-	// Cloud fallbacks: any provider whose key is present. OpenAI first for
-	// back-compat, then Google (Gemini image) — so @image is not limited to a
-	// single provider.
+	return keyChainProvider(model, logger)
+}
+
+// keyChainProvider is the last step of auto mode: the first backend whose
+// key is present. OpenAI first for back-compat, then Google (Gemini image)
+// and the others, so @image is not limited to a single provider.
+func keyChainProvider(model string, logger *zap.Logger) Provider {
 	if key := strings.TrimSpace(os.Getenv("OPENAI_API_KEY")); key != "" {
 		if openAIWantsResponses() {
 			return responsesOrNull(model, logger, "")
@@ -160,6 +169,9 @@ func NewFromEnvContext(ctx context.Context, logger *zap.Logger) Provider {
 	}
 	if strings.TrimSpace(os.Getenv("MINIMAX_API_KEY")) != "" {
 		return minimaxOrNull(model, logger, "")
+	}
+	if strings.TrimSpace(os.Getenv("NVIDIA_API_KEY")) != "" {
+		return nvidiaOrNull(model, logger, "")
 	}
 	return NewNull()
 }
@@ -267,6 +279,8 @@ func buildEditProvider(ctx context.Context, name, model string, logger *zap.Logg
 		return zaiOrNull(model, logger, "")
 	case "minimax", "hailuo":
 		return minimaxOrNull(model, logger, "")
+	case "nvidia", "nim":
+		return nvidiaOrNull(model, logger, "")
 	case "bedrock", "aws":
 		return bedrockOrNull(ctx, model, logger)
 	}
@@ -379,6 +393,26 @@ func minimaxOrNull(model string, logger *zap.Logger, missingMsg string) Provider
 	return p
 }
 
+// nvidiaOrNull builds the NVIDIA API catalog backend (FLUX and Cosmos, each
+// on its own endpoint). Reuses the NVIDIA_API_KEY of the chat provider. The
+// hosted endpoints edit only predefined example images, so the backend is
+// generate-only.
+func nvidiaOrNull(model string, logger *zap.Logger, missingMsg string) Provider {
+	key := strings.TrimSpace(os.Getenv("NVIDIA_API_KEY"))
+	if key == "" {
+		if missingMsg != "" {
+			logger.Warn("imagegen: " + missingMsg + "; image generation disabled")
+		}
+		return NewNull()
+	}
+	p, err := NewNvidia(nvidiaImageBaseURL, key, model, logger)
+	if err != nil {
+		logger.Warn("imagegen: NVIDIA init failed; image generation disabled", zap.Error(err))
+		return NewNull()
+	}
+	return p
+}
+
 func googleOrNull(model string, logger *zap.Logger, missingMsg string) Provider {
 	key := googleImageKey()
 	if key == "" {
@@ -468,6 +502,10 @@ func providerFromModel(model string) string {
 		return "zai"
 	case strings.HasPrefix(model, "image-0"), strings.HasPrefix(model, "minimax"), strings.HasPrefix(model, "hailuo"):
 		return "minimax"
+	case strings.HasPrefix(model, "black-forest-labs/"), strings.HasPrefix(model, "nvidia/cosmos"):
+		// Owner-qualified ids are how the NVIDIA API catalog names its
+		// visual models.
+		return "nvidia"
 	case strings.HasPrefix(model, "grok"):
 		return "xai"
 	case strings.HasPrefix(model, "imagen"), strings.HasPrefix(model, "gemini"), strings.Contains(model, "nano-banana"):
