@@ -766,6 +766,13 @@ func (cli *ChatCLI) showConfigProviders() {
 	kv(p, "MOONSHOT_THINKING", envOr("MOONSHOT_THINKING"))
 	kv(p, "MOONSHOT_API_URL", envOr("MOONSHOT_API_URL"))
 
+	subheader(p, "cfg.sub.prov.nvidia")
+	kv(p, "NVIDIA_API_KEY", presence(os.Getenv("NVIDIA_API_KEY")))
+	kv(p, "NVIDIA_MODEL", envOr("NVIDIA_MODEL"))
+	kv(p, "NVIDIA_MAX_TOKENS", envOr("NVIDIA_MAX_TOKENS"))
+	kv(p, "NVIDIA_THINKING", envOr("NVIDIA_THINKING"))
+	kv(p, "NVIDIA_API_URL", envOr("NVIDIA_API_URL"))
+
 	fmt.Println(p)
 	subheader(p, "cfg.sub.prov.stackspot")
 	kv(p, "CLIENT_ID", presence(os.Getenv("CLIENT_ID")))

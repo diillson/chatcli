@@ -112,6 +112,11 @@ func (ct *CostTracker) getTokenPricing(ctx context.Context, namespace, provider,
 		// Devin CLI wrapper: the binary reports no token usage and cost is
 		// carried by the Cognition subscription — zero, like local providers.
 		return tokenPricing{InputPerMillion: 0, OutputPerMillion: 0}
+	case "NVIDIA", "nvidia":
+		// The NVIDIA API catalog publishes no per-token price (the hosted
+		// endpoints are rate-limited, not billed by token): zero. Override
+		// via ConfigMap chatcli-cost-config for a paid deployment.
+		return tokenPricing{InputPerMillion: 0, OutputPerMillion: 0}
 	case "OPENROUTER", "openrouter":
 		// OpenRouter pricing varies by routed model; use conservative average.
 		// Override via ConfigMap chatcli-cost-config for accurate per-model pricing.

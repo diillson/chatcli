@@ -109,6 +109,7 @@ func TestFallbackSizingUnchanged(t *testing.T) {
 		{ProviderZAI, unknown, 65535, 202752, APIChatCompletions},
 		{ProviderMiniMax, unknown, 131072, 204800, APIChatCompletions},
 		{ProviderMoonshot, unknown, 131072, 262144, APIChatCompletions},
+		{ProviderNvidia, unknown, 16384, 128000, APIChatCompletions},
 		{ProviderStackSpot, unknown, 128000, 128000, APIChatCompletions},
 		{ProviderOllama, unknown, 8192, 8192, APIChatCompletions},
 		{ProviderCopilot, unknown, 16384, 128000, APIChatCompletions},

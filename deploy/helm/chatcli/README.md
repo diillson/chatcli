@@ -12,7 +12,7 @@ Deploy **ChatCLI** as a security-hardened gRPC server on Kubernetes -- a multi-p
 
 ## Features
 
-- **Multi-Provider LLM**: OpenAI, OpenAI Assistants, Anthropic Claude, AWS Bedrock, Google Gemini, xAI Grok, ZAI (Zhipu AI), MiniMax, Moonshot (Kimi), StackSpot AI, GitHub Copilot, OpenRouter, Ollama (local)
+- **Multi-Provider LLM**: OpenAI, OpenAI Assistants, Anthropic Claude, AWS Bedrock, Google Gemini, xAI Grok, ZAI (Zhipu AI), MiniMax, Moonshot (Kimi), StackSpot AI, GitHub Copilot, OpenRouter, NVIDIA, Ollama (local)
 - **Automatic Failover**: Provider fallback chain with error classification (rate limit, timeout, auth error, context overflow), exponential cooldown and health tracking
 - **Agent & Coder Modes**: ReAct agent loop and a software-engineering agent with strict tool contracts, served over the pipeline RPCs (`pipeline.enabled`)
 - **MCP Integration**: Model Context Protocol servers over stdio and SSE
@@ -226,7 +226,7 @@ A strict mode (anything but `prefer`) also has no plaintext: the server refuses 
 
 | Parameter | Description | Default |
 |-----------|-------------|---------|
-| `llm.provider` | Default provider: `OPENAI`, `OPENAI_ASSISTANT`, `CLAUDEAI`, `BEDROCK`, `GOOGLEAI`, `XAI`, `ZAI`, `MINIMAX`, `MOONSHOT`, `STACKSPOT`, `OLLAMA`, `COPILOT`, `OPENROUTER` (empty = first provider with credentials), or the name of a provider plugin delivered with `plugins.initImage`. `DEVIN` is a local-CLI transport and is not available in the server image | `""` |
+| `llm.provider` | Default provider: `OPENAI`, `OPENAI_ASSISTANT`, `CLAUDEAI`, `BEDROCK`, `GOOGLEAI`, `XAI`, `ZAI`, `MINIMAX`, `MOONSHOT`, `STACKSPOT`, `OLLAMA`, `COPILOT`, `OPENROUTER`, `NVIDIA` (empty = first provider with credentials), or the name of a provider plugin delivered with `plugins.initImage`. `DEVIN` is a local-CLI transport and is not available in the server image | `""` |
 | `llm.model` | Default model | `""` |
 | `secrets.existingSecret` | Use an existing Secret (loaded with `envFrom`) instead of creating one | `""` |
 | `secrets.openaiApiKey` | `OPENAI_API_KEY` | `""` |
@@ -238,6 +238,7 @@ A strict mode (anything but `prefer`) also has no plaintext: the server refuses 
 | `secrets.minimaxApiCompat` | `MINIMAX_API_COMPAT`: empty = native API, `anthropic` = Anthropic Messages API compatibility | `""` |
 | `secrets.moonshotApiKey` | `MOONSHOT_API_KEY` (Kimi) | `""` |
 | `secrets.openrouterApiKey` | `OPENROUTER_API_KEY` | `""` |
+| `secrets.nvidiaApiKey` | `NVIDIA_API_KEY` (NVIDIA API catalog) | `""` |
 | `secrets.githubCopilotToken` | `GITHUB_COPILOT_TOKEN` | `""` |
 | `secrets.stackspotClientId` | StackSpot client ID (`CLIENT_ID`) | `""` |
 | `secrets.stackspotClientKey` | StackSpot client key (`CLIENT_KEY`) | `""` |

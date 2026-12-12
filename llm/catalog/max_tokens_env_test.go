@@ -14,7 +14,7 @@ import (
 
 func TestMaxTokensEnvVar_KnowsEveryProviderWithAnOverride(t *testing.T) {
 	for _, p := range []string{ProviderOpenAI, ProviderClaudeAI, ProviderGoogleAI, ProviderXAI, ProviderZAI,
-		ProviderMiniMax, ProviderMoonshot, ProviderOllama, ProviderStackSpot, ProviderCopilot, ProviderBedrock, ProviderOpenRouter} {
+		ProviderMiniMax, ProviderMoonshot, ProviderOllama, ProviderStackSpot, ProviderCopilot, ProviderBedrock, ProviderOpenRouter, ProviderNvidia} {
 		name, ok := MaxTokensEnvVar(p)
 		assert.True(t, ok, p)
 		assert.Contains(t, name, "_MAX_TOKENS", p)

@@ -39,6 +39,8 @@ func TestCreateClientWithKey_SupportedProviders(t *testing.T) {
 		{"ZAI", "z-key", "glm-4.7"},
 		{"MINIMAX", "mm-key", "MiniMax-M2.7"},
 		{"MOONSHOT", "ms-key", "kimi-k2.6"},
+		{"NVIDIA", "nvapi-key", "nvidia/nemotron-3-ultra-550b-a55b"},
+		{"NVIDIA", "nvapi-key", ""},
 		{"COPILOT", "token:gho_test", "gpt-4o"},
 		{"OPENROUTER", "or-key", "anthropic/claude-3-haiku"},
 	}

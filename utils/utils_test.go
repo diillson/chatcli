@@ -154,3 +154,15 @@ func TestIsCustomEndpoint(t *testing.T) {
 		})
 	}
 }
+
+func TestSanitizeSensitiveText_NvidiaKey(t *testing.T) {
+	key := "nvapi-" + "Ab3dEf6hIj9kLm2nOp5qRs8tUv1wXy4z_-Ab3dEf6hIj9kLm2nOp5qRs8tUv1wXy"
+	got := SanitizeSensitiveText(`{"detail":"key ` + key + ` is not authorized"}`)
+	if got != `{"detail":"key nvapi-[REDACTED] is not authorized"}` {
+		t.Fatalf("NVIDIA key not masked: %s", got)
+	}
+	// A short string that merely starts with the prefix is not a key.
+	if got := SanitizeSensitiveText("nvapi-docs"); got != "nvapi-docs" {
+		t.Fatalf("unexpected mask: %s", got)
+	}
+}

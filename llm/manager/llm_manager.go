@@ -29,6 +29,7 @@ import (
 	"github.com/diillson/chatcli/llm/googleai"
 	"github.com/diillson/chatcli/llm/minimax"
 	"github.com/diillson/chatcli/llm/moonshot"
+	"github.com/diillson/chatcli/llm/nvidia"
 	"github.com/diillson/chatcli/llm/ollama"
 	"github.com/diillson/chatcli/llm/openai"
 	"github.com/diillson/chatcli/llm/openaiassistant"
@@ -171,6 +172,7 @@ func NewLLMManager(logger *zap.Logger) (LLMManager, error) {
 	manager.configurarZAIClient(maxRetries, initialBackoff)
 	manager.configurarMiniMaxClient(maxRetries, initialBackoff)
 	manager.configurarMoonshotClient(maxRetries, initialBackoff)
+	manager.configurarNvidiaClient(maxRetries, initialBackoff)
 	manager.configurarOllamaClient(maxRetries, initialBackoff)
 	manager.configurarCopilotClient(maxRetries, initialBackoff)
 	manager.configurarOpenRouterClient(maxRetries, initialBackoff)
@@ -449,6 +451,28 @@ func (m *LLMManagerImpl) configurarMoonshotClient(maxRetries int, initialBackoff
 		}
 	} else {
 		m.logger.Warn(i18n.T("llm.warn.provider_not_available", "MOONSHOT_API_KEY", "MOONSHOT"))
+	}
+}
+
+func (m *LLMManagerImpl) configurarNvidiaClient(maxRetries int, initialBackoff time.Duration) {
+	apiKey := config.Global.GetString("NVIDIA_API_KEY")
+	if apiKey != "" {
+		m.logger.Info(i18n.T("llm.info.configuring_provider", "NVIDIA"))
+		m.clients["NVIDIA"] = func(model string) (client.LLMClient, error) {
+			if model == "" {
+				model = config.DefaultNvidiaModel
+			}
+			provider := auth.NewStaticTokenProvider(apiKey, auth.AuthModeAPIKey, "")
+			return nvidia.NewNvidiaClient(
+				provider,
+				model,
+				m.logger,
+				maxRetries,
+				initialBackoff,
+			), nil
+		}
+	} else {
+		m.logger.Warn(i18n.T("llm.warn.provider_not_available", "NVIDIA_API_KEY", "NVIDIA"))
 	}
 }
 
@@ -814,6 +838,7 @@ func (m *LLMManagerImpl) RefreshProviders() {
 	m.configurarZAIClient(maxRetries, initialBackoff)
 	m.configurarMiniMaxClient(maxRetries, initialBackoff)
 	m.configurarMoonshotClient(maxRetries, initialBackoff)
+	m.configurarNvidiaClient(maxRetries, initialBackoff)
 	m.configurarOpenRouterClient(maxRetries, initialBackoff)
 
 	// Binary-gated provider: re-probe so a runtime env fix (DEVIN_CLI_PATH is
@@ -889,6 +914,13 @@ func (m *LLMManagerImpl) CreateClientWithKey(provider, model, apiKey string) (cl
 		}
 		tp := auth.NewStaticTokenProvider(apiKey, auth.AuthModeAPIKey, "")
 		return moonshot.NewMoonshotClient(tp, model, m.logger, maxRetries, initialBackoff), nil
+
+	case "NVIDIA":
+		if model == "" {
+			model = config.DefaultNvidiaModel
+		}
+		tp := auth.NewStaticTokenProvider(apiKey, auth.AuthModeAPIKey, "")
+		return nvidia.NewNvidiaClient(tp, model, m.logger, maxRetries, initialBackoff), nil
 
 	case "COPILOT":
 		if model == "" {

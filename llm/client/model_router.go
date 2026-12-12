@@ -301,7 +301,7 @@ func FamilyProviderOf(model string) string {
 var KnownProviders = []string{
 	"OPENAI", "OPENAI_ASSISTANT", "CLAUDEAI", "BEDROCK", "GOOGLEAI", "XAI",
 	"ZAI", "MOONSHOT", "MINIMAX", "STACKSPOT", "OLLAMA", "COPILOT",
-	"OPENROUTER", "DEVIN",
+	"OPENROUTER", "NVIDIA", "DEVIN",
 }
 
 // SplitQualifiedHint recognizes the explicit "PROVIDER:model" hint form and

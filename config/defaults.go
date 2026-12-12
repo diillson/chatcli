@@ -82,6 +82,12 @@ const (
 	DefaultMoonshotModel = "kimi-k3.1-pro"
 	MoonshotAPIURL       = "https://api.moonshot.ai/v1/chat/completions"
 
+	// Valores padrão para NVIDIA (API catalog, build.nvidia.com)
+	// nvidia/nemotron-3-ultra-550b-a55b: the largest Nemotron served by
+	// integrate.api.nvidia.com/v1/models (listed live on Dec 12 2026).
+	DefaultNvidiaModel = "nvidia/nemotron-3-ultra-550b-a55b"
+	NvidiaAPIURL       = "https://integrate.api.nvidia.com/v1/chat/completions"
+
 	// Valores padrão para GitHub Copilot
 	// gpt-6.2-sol, the same default as OpenAI: GitHub's supported-models
 	// table lists GPT-6.2 Sol as GA since Nov 17 2026 (Pro+, Max, Business

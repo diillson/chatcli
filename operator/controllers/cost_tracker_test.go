@@ -48,6 +48,8 @@ func TestCostTracker_GetTokenPricing(t *testing.T) {
 		// threshold caught it being untested on the first PR run.
 		{"moonshot upper", "MOONSHOT", "", 0.95, 4.0},
 		{"moonshot lower", "moonshot", "", 0.95, 4.0},
+		{"nvidia upper", "NVIDIA", "", 0, 0},
+		{"nvidia lower", "nvidia", "", 0, 0},
 		// Subscriptions are known-zero: Copilot debits premium requests,
 		// the Devin CLI bills the Cognition account, not a per-token
 		// invoice.

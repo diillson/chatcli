@@ -24,6 +24,7 @@ func TestProviderDefaultsAreCataloged(t *testing.T) {
 		{catalog.ProviderZAI, config.DefaultZAIModel, true},
 		{catalog.ProviderMiniMax, config.DefaultMiniMaxModel, true},
 		{catalog.ProviderMoonshot, config.DefaultMoonshotModel, true},
+		{catalog.ProviderNvidia, config.DefaultNvidiaModel, false},
 		{catalog.ProviderOpenRouter, config.DefaultOpenRouterModel, true},
 		{catalog.ProviderBedrock, config.DefaultBedrockModel, true},
 		{catalog.ProviderCopilot, config.DefaultCopilotModel, false},

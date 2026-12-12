@@ -215,6 +215,14 @@ func TestListPrice_ProviderFallbacks(t *testing.T) {
 		{"MOONSHOT", "kimi-k2.7-code", 0.95, 4, true},
 		{"MOONSHOT", "kimi-k2.6", 0.95, 4, true},
 		{"MOONSHOT", "moonshot-v1-8k", 0.95, 4, true},
+		// NVIDIA publishes no per-token price: known-zero for every model
+		// it serves, its own and the partners' alike.
+		{"NVIDIA", "nvidia/nemotron-3-ultra-550b-a55b", 0, 0, true},
+		{"NVIDIA", "google/gemma-3-12b-it", 0, 0, true},
+		// A partner model keeps NVIDIA's terms, not its vendor's rate.
+		{"NVIDIA", "moonshotai/kimi-k3.1-pro", 0, 0, true},
+		{"NVIDIA", "z-ai/glm-5.3-flash", 0, 0, true},
+		{"NVIDIA", "minimaxai/minimax-m3.1-flash", 0, 0, true},
 		{"COPILOT", "gpt-4o", 0, 0, true},
 		{"COPILOT", "claude-sonnet-5", 0, 0, true},
 		{"OLLAMA", "llama3", 0, 0, true},
@@ -377,4 +385,16 @@ func TestRatesFor_CarriesEveryKnob(t *testing.T) {
 	u := RatesFor("UNKNOWN", "mystery")
 	assert.False(t, u.Known)
 	assert.Zero(t, u.InputPerMTok)
+}
+
+// CHATCLI_MODEL_PRICING is how a paid NVIDIA deployment gets a cost line.
+func TestListPrice_NvidiaOverride(t *testing.T) {
+	t.Setenv(OverrideEnv, "NVIDIA:nvidia/nemotron-3-ultra-550b-a55b=1.5/6")
+	in, out, known := ListPrice("NVIDIA", "nvidia/nemotron-3-ultra-550b-a55b")
+	if !known || in != 1.5 || out != 6 {
+		t.Fatalf("override not applied: in=%v out=%v known=%v", in, out, known)
+	}
+	if in, out, known := ListPrice("NVIDIA", "nvidia/nemotron-3.5-bolt-e4b"); !known || in != 0 || out != 0 {
+		t.Fatalf("a model without an override must stay known-zero: in=%v out=%v known=%v", in, out, known)
+	}
 }
