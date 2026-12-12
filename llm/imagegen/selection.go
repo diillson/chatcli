@@ -24,7 +24,7 @@ import (
 
 // Backend describes one image backend.
 type Backend struct {
-	Name string // the CHATCLI_IMAGE_PROVIDER value: openai, responses, google, xai, zai, minimax, bedrock, sdwebui, url
+	Name string // the CHATCLI_IMAGE_PROVIDER value: openai, responses, google, xai, zai, minimax, nvidia, bedrock, sdwebui, url
 	// Catalog is the catalog provider name its models carry ("openai" for
 	// both OpenAI backends).
 	Catalog string
@@ -45,6 +45,7 @@ func Backends() []Backend {
 		{Name: "xai", Catalog: "xai", Requires: "XAI_API_KEY", Configured: strings.TrimSpace(os.Getenv("XAI_API_KEY")) != ""},
 		{Name: "zai", Catalog: "zai", Requires: "ZAI_API_KEY", Configured: strings.TrimSpace(os.Getenv("ZAI_API_KEY")) != ""},
 		{Name: "minimax", Catalog: "minimax", Requires: "MINIMAX_API_KEY", Configured: strings.TrimSpace(os.Getenv("MINIMAX_API_KEY")) != ""},
+		{Name: "nvidia", Catalog: "nvidia", Requires: "NVIDIA_API_KEY", Configured: strings.TrimSpace(os.Getenv("NVIDIA_API_KEY")) != ""},
 		{Name: "bedrock", Catalog: "bedrock", Requires: "AWS credentials (AWS_PROFILE/BEDROCK_PROFILE, access keys or AWS_BEARER_TOKEN_BEDROCK)", Configured: bedrockConfigured()},
 		{Name: "sdwebui", Catalog: "sdwebui", Requires: "CHATCLI_IMAGE_URL", Configured: strings.TrimSpace(os.Getenv("CHATCLI_IMAGE_URL")) != ""},
 		{Name: "url", Catalog: "url", Requires: "CHATCLI_IMAGE_URL", Configured: strings.TrimSpace(os.Getenv("CHATCLI_IMAGE_URL")) != ""},
@@ -90,6 +91,8 @@ func canonicalBackend(name string) string {
 		return "zai"
 	case "minimax", "hailuo":
 		return "minimax"
+	case "nvidia", "nim":
+		return "nvidia"
 	case "bedrock", "aws":
 		return "bedrock"
 	case "sdwebui", "automatic1111", "sd":
@@ -200,7 +203,7 @@ func mergeLive(models []ListedModel, live []LiveModel, provider string) []Listed
 			// request shape cannot be driven.
 			nm.Note = "Offered by Bedrock; @image has no request shape for it yet."
 		} else {
-			nm.Generate, nm.Edit, nm.Supported = true, provider != "zai" && provider != "minimax", true
+			nm.Generate, nm.Edit, nm.Supported = true, provider != "zai" && provider != "minimax" && provider != "nvidia", true
 			nm.Note = "Reported by the provider; not in the catalog yet."
 		}
 		models = append(models, nm)
@@ -242,7 +245,7 @@ func Select(backend, model string, forEdit bool) (Selection, error) {
 	}
 	b, ok := LookupBackend(backend)
 	if !ok {
-		return Selection{}, fmt.Errorf("unknown image provider %q (valid: openai, responses, google, xai, zai, minimax, bedrock, sdwebui, url)", backend)
+		return Selection{}, fmt.Errorf("unknown image provider %q (valid: openai, responses, google, xai, zai, minimax, nvidia, bedrock, sdwebui, url)", backend)
 	}
 	if !b.Configured {
 		return Selection{}, fmt.Errorf("provider %s is not configured: set %s", b.Name, b.Requires)
