@@ -78,3 +78,22 @@ func TestCostTracker_GetTokenPricing(t *testing.T) {
 		})
 	}
 }
+
+// The per-provider defaults stand on their own: a provider the shared
+// engine already prices as a whole keeps the same rate here.
+func TestDefaultProviderPricing(t *testing.T) {
+	cases := map[string]tokenPricing{
+		"NVIDIA":   {InputPerMillion: 0, OutputPerMillion: 0},
+		"nvidia":   {InputPerMillion: 0, OutputPerMillion: 0},
+		"DEVIN":    {InputPerMillion: 0, OutputPerMillion: 0},
+		"MOONSHOT": {InputPerMillion: 0.95, OutputPerMillion: 4.0},
+		"MINIMAX":  {InputPerMillion: 0.3, OutputPerMillion: 1.2},
+		"ZAI":      {InputPerMillion: 1.0, OutputPerMillion: 4.0},
+		"UNKNOWN":  {InputPerMillion: 1.0, OutputPerMillion: 3.0},
+	}
+	for provider, want := range cases {
+		if got := defaultProviderPricing(provider); got != want {
+			t.Errorf("defaultProviderPricing(%q) = %+v, want %+v", provider, got, want)
+		}
+	}
+}

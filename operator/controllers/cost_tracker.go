@@ -87,7 +87,14 @@ func (ct *CostTracker) getTokenPricing(ctx context.Context, namespace, provider,
 		return tokenPricing{InputPerMillion: rates.InputPerMTok, OutputPerMillion: rates.OutputPerMTok}
 	}
 
-	// Defaults for a model the engine does not price.
+	return defaultProviderPricing(provider)
+}
+
+// defaultProviderPricing is the per-provider rate for a model the shared
+// engine does not price. A provider the engine prices as a whole (a
+// subscription, or one with no per-token price) is listed too, so its rate
+// here cannot drift from the engine's should that rule ever change.
+func defaultProviderPricing(provider string) tokenPricing {
 	switch provider {
 	case "CLAUDEAI", "claudeai":
 		return tokenPricing{InputPerMillion: 3.0, OutputPerMillion: 15.0}
