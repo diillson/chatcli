@@ -163,7 +163,10 @@ Subcommands (use cmd + args; do/when are required for schedule):
              a chat; a bare platform means its home channel — or to a
              file "file:~/out.jsonl", an HTTP API "https://host/path", a
              SQLite table "sqlite:~/bots.db#results", Redis
-             "redis://host:6379/0#list:key"),
+             "redis://host:6379/0#list:key", DynamoDB
+             "dynamodb://table?region=us-east-1", MongoDB or DocumentDB
+             "mongodb://host/db#collection", or an installed plugin
+             "plugin:name:argument"),
              deliver_headers?:["Name: value"] (headers for the HTTP
              targets; a secret is written ${CHATCLI_DELIVER_NAME}),
              deliver_on?:"always"|"success"|"failure"|"change" ("change"
@@ -227,7 +230,7 @@ the job pre-authorizes itself at fire time (denylist rules still reject):
 }
 
 // Version is semver; bumped when the surface changes.
-func (*BuiltinSchedulerPlugin) Version() string { return "1.11.0" }
+func (*BuiltinSchedulerPlugin) Version() string { return "1.12.0" }
 
 // Path is empty for builtin plugins.
 func (*BuiltinSchedulerPlugin) Path() string { return "" }
@@ -264,7 +267,7 @@ func (*BuiltinSchedulerPlugin) Schema() string {
 					{"name": "triggers", "type": "array", "description": "Job IDs that should run when this one finishes"},
 					{"name": "ttl", "type": "string", "description": "Auto-cancel after this duration"},
 					{"name": "tools", "type": "array", "description": "Session tools the agent run may call, by name: a builtin (\"@websearch\", \"@send\"), one MCP tool (\"mcp_search_docs\"), every tool of one MCP server (\"mcp:github\") or every MCP tool (\"mcp\"). Only for jobs whose do= starts an agent (/run, /coder, agent:). Without it the run has only files, search, shell and git."},
-					{"name": "deliver", "type": "array", "description": "Where the result goes, one or several: a chat (\"telegram\", \"slack:C123\"), a file (\"file:~/out.jsonl\"; .jsonl, .csv, .json or text by extension), an HTTP API that receives the record as JSON (\"https://api.example.com/hook\"), a SQLite table (\"sqlite:~/bots.db#results\") or Redis (\"redis://host:6379/0#list:key\", also #stream:, #channel:, #key:). A secret is written as ${CHATCLI_DELIVER_NAME}, never in clear"},
+					{"name": "deliver", "type": "array", "description": "Where the result goes, one or several: a chat (\"telegram\", \"slack:C123\"), a file (\"file:~/out.jsonl\"; .jsonl, .csv, .json or text by extension), an HTTP API that receives the record as JSON (\"https://api.example.com/hook\"), a SQLite table (\"sqlite:~/bots.db#results\") or Redis (\"redis://host:6379/0#list:key\", also #stream:, #channel:, #key:), DynamoDB (\"dynamodb://table?region=us-east-1\"), MongoDB or DocumentDB (\"mongodb://host/db#collection\") or an installed plugin (\"plugin:name:argument\"). A secret is written as ${CHATCLI_DELIVER_NAME}, never in clear"},
 					{"name": "deliver_headers", "type": "array", "description": "Headers sent to the HTTP targets, \"Name: value\" (e.g. \"Authorization: Bearer ${CHATCLI_DELIVER_TOKEN}\"); \"none\" removes them"},
 					{"name": "deliver_on", "type": "string", "description": "When to deliver: \"always\" (default), \"success\", \"failure\", or \"change\" (only when the result differs from the previous one)"},
 					{"name": "recall", "type": "integer", "description": "Show each agent run of a recurring job its last N results (0-10), so it can tell what is new. For a recurring agent task a person manages by name, prefer the @bot tool."},

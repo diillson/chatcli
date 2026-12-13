@@ -48,7 +48,7 @@ func (*BuiltinBotPlugin) Description() string {
 }
 
 // Version is the semver of the tool's surface.
-func (*BuiltinBotPlugin) Version() string { return "1.4.0" }
+func (*BuiltinBotPlugin) Version() string { return "1.5.0" }
 
 // Path is empty: the tool is built in.
 func (*BuiltinBotPlugin) Path() string { return "" }
@@ -76,7 +76,11 @@ func (*BuiltinBotPlugin) Usage() string {
                           record as JSON ("https://host/path"), a SQLite
                           table ("sqlite:~/bots.db#results"), Redis
                           ("redis://host:6379/0#list:key", also #stream:,
-                          #channel:, #key:)
+                          #channel:, #key:), DynamoDB
+                          ("dynamodb://table?region=us-east-1"), MongoDB
+                          or DocumentDB ("mongodb://host/db#collection"),
+                          or an installed plugin ("plugin:name:argument")
+                          for anything else
             deliver_headers  headers for the HTTP targets: "Name: value".
                           Write a secret as ${CHATCLI_DELIVER_NAME} (in a
                           target or a header); it is read from the
@@ -135,7 +139,7 @@ func (*BuiltinBotPlugin) Schema() string {
 		{"name": "instructions", "type": "string", "description": "What the bot does on every run: a complete task for an agent that starts from nothing each time"},
 		{"name": "when", "type": "string", "description": "Recurring schedule: \"every 30m\", \"every 6h\", or cron \"0 9 * * 1-5\""},
 		{"name": "tools", "type": "array", "description": "Tools the run may call: \"@websearch\", \"mcp:<server>\", \"mcp_<tool>\", \"mcp\""},
-		{"name": "deliver", "type": "array", "description": "Where the result goes, one or several: a chat (\"telegram\", \"slack:C123\"), a file (\"file:~/out.jsonl\"; .jsonl, .csv, .json or text by extension), an HTTP API that receives the record as JSON (\"https://api.example.com/hook\"), a SQLite table (\"sqlite:~/bots.db#results\") or Redis (\"redis://host:6379/0#list:key\", also #stream:, #channel:, #key:). A secret is written as ${CHATCLI_DELIVER_NAME}, never in clear"},
+		{"name": "deliver", "type": "array", "description": "Where the result goes, one or several: a chat (\"telegram\", \"slack:C123\"), a file (\"file:~/out.jsonl\"; .jsonl, .csv, .json or text by extension), an HTTP API that receives the record as JSON (\"https://api.example.com/hook\"), a SQLite table (\"sqlite:~/bots.db#results\") or Redis (\"redis://host:6379/0#list:key\", also #stream:, #channel:, #key:), DynamoDB (\"dynamodb://table?region=us-east-1\"), MongoDB or DocumentDB (\"mongodb://host/db#collection\") or an installed plugin (\"plugin:name:argument\"). A secret is written as ${CHATCLI_DELIVER_NAME}, never in clear"},
 		{"name": "deliver_headers", "type": "array", "description": "Headers sent to the HTTP targets, \"Name: value\" (e.g. \"Authorization: Bearer ${CHATCLI_DELIVER_TOKEN}\"); \"none\" removes them"},
 		{"name": "deliver_on", "type": "string", "description": "always | success | failure | change"},
 		{"name": "description", "type": "string", "description": "One line on what the bot is for"},

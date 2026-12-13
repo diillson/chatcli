@@ -238,7 +238,7 @@ func (cli *ChatCLI) jobAgentFlagValues(flag string) (values []prompt.Suggest, ok
 		}
 		// And the places that are not a chat.
 		for _, scheme := range scheduler.SinkSchemes() {
-			values = append(values, prompt.Suggest{Text: sinkTargetStart(scheme), Description: i18n.T("sched.sink." + scheme)})
+			values = append(values, prompt.Suggest{Text: sinkTargetStart(scheme), Description: i18n.T("sched.sink." + strings.ReplaceAll(scheme, "+", "_"))})
 		}
 		return values, true
 	case "--provider":
@@ -647,6 +647,8 @@ func sinkTargetStart(scheme string) string {
 	switch scheme {
 	case "file", "sqlite":
 		return scheme + ":~/"
+	case "plugin":
+		return "plugin:"
 	}
 	return scheme + "://"
 }

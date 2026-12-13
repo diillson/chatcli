@@ -293,7 +293,7 @@ func TestRedisSinkSpeaksToTheServer(t *testing.T) {
 	if refuseLinkLocal("tcp", "169.254.169.254:6379", nil) == nil || refuseLinkLocal("tcp", "127.0.0.1:6379", nil) != nil {
 		t.Error("the metadata address is refused, a local server is not")
 	}
-	if got := strings.Join(scheduler.SinkSchemes(), " "); got != "file http https redis rediss sqlite" {
+	if got := strings.Join(scheduler.SinkSchemes(), " "); got != "dynamodb file http https mongodb mongodb+srv redis rediss sqlite" {
 		t.Errorf("the registered sinks: %s", got)
 	}
 }
