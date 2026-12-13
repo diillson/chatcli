@@ -38,20 +38,36 @@ func (cli *ChatCLI) initScheduler(parent context.Context) {
 	if cli.logger == nil {
 		return
 	}
+	// The daemon process builds its scheduler itself, once the store is
+	// its alone (RunSchedulerDaemon).
+	if isSchedulerDaemonBoot(parent) {
+		return
+	}
 	cfg := scheduler.LoadConfigFromEnv()
 	if !cfg.Enabled {
 		cli.logger.Info("scheduler: disabled via CHATCLI_SCHEDULER_ENABLED=false")
 		return
 	}
+	cli.schedulerParent = context.WithoutCancel(parent)
 
 	// Daemon auto-detect.
 	socket := scheduler.DefaultSocketPath(cfg)
+	cli.schedulerSocket = socket
 	if cfg.DaemonAutoConnect {
+		// A daemon that claimed the store but is still booting will run
+		// the jobs: wait for its socket instead of running them here too.
+		if daemon, claimed := scheduler.ClaimingDaemon(cfg.DataDir); claimed && scheduler.CheckDaemon(socket) != nil {
+			if !awaitDaemonSocket(parent, socket, schedulerDaemonBootWait) {
+				cli.logger.Warn("scheduler: a daemon holds the jobs but does not answer yet; the next scheduler command tries again",
+					zap.Int("daemon_pid", daemon.PID), zap.String("socket", socket))
+				cli.schedulerPending = true
+				return
+			}
+		}
 		if err := scheduler.CheckDaemon(socket); err == nil {
 			client, derr := scheduler.Dial(socket)
 			if derr == nil {
 				cli.schedulerRemote = client
-				cli.schedulerSocket = socket
 				// Even in daemon mode, wire the plugin adapter so the
 				// ReAct loop can still invoke @scheduler.
 				pluginsSetAdapter(&schedulerPluginAdapter{cli: cli})
@@ -89,6 +105,7 @@ func (cli *ChatCLI) initScheduler(parent context.Context) {
 	}
 	cli.scheduler = s
 	cli.schedulerBridge = bridge
+	cli.watchSchedulerHandover(ctx, s, cfg.DataDir)
 	cli.startJobNotices(ctx)
 	// Wire the @scheduler builtin plugin into the ReAct tool registry.
 	pluginsAdapter := &schedulerPluginAdapter{cli: cli}
@@ -102,6 +119,9 @@ func (cli *ChatCLI) initScheduler(parent context.Context) {
 // shutdownScheduler tears down whichever scheduler is wired. Called
 // from ChatCLI.cleanup.
 func (cli *ChatCLI) shutdownScheduler() {
+	if cli.schedulerRelease != nil {
+		defer cli.schedulerRelease()
+	}
 	if cli.schedulerRemote != nil {
 		_ = cli.schedulerRemote.Close()
 		cli.schedulerRemote = nil
@@ -133,6 +153,7 @@ func (cli *ChatCLI) currentSchedulerOwner() scheduler.Owner {
 
 // schedulerEnabled reports whether the scheduler can accept commands.
 func (cli *ChatCLI) schedulerEnabled() bool {
+	cli.ensureSchedulerRoute()
 	return cli.scheduler != nil || cli.schedulerRemote != nil
 }
 

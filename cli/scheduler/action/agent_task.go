@@ -44,7 +44,7 @@ func (AgentTask) Execute(ctx context.Context, action scheduler.Action, env *sche
 	var out string
 	var err error
 	if skills := action.PayloadStringSlice("skills"); len(skills) > 0 {
-		if sb, ok := env.Bridge.(scheduler.SkillAwareBridge); ok {
+		if sb, ok := scheduler.AsSkillAware(env.Bridge); ok {
 			out, err = sb.RunAgentTaskWithSkills(ctx, task, system, env.Job.DangerousConfirmed, skills)
 			return scheduler.ActionResult{Output: truncate(out, 1<<15), Err: err}
 		}

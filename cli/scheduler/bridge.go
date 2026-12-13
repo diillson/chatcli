@@ -38,6 +38,54 @@ type SkillAwareBridge interface {
 	RunAgentTaskWithSkills(ctx context.Context, task, systemHint string, dangerousConfirmed bool, skills []string) (string, error)
 }
 
+// ModelReporter is an optional CLIBridge capability: a bridge that runs
+// agent tasks and prompts names the model it runs them on. A daemon whose
+// bridge lacks it cannot run either, and says so in its status.
+type ModelReporter interface {
+	ActiveModel() (provider, model string)
+}
+
+// bridgeChain returns b followed by every bridge it wraps, outermost
+// first. A wrapper embeds the CLIBridge interface, which hides every
+// method outside that interface from a plain type assertion: the daemon's
+// event fan-out wrapper made a skill-aware bridge look like one that is
+// not. Wrappers expose what they wrap through Unwrap, and the finders
+// below look along the chain.
+func bridgeChain(b CLIBridge) []CLIBridge {
+	var chain []CLIBridge
+	for b != nil {
+		chain = append(chain, b)
+		w, ok := b.(interface{ Unwrap() CLIBridge })
+		if !ok {
+			break
+		}
+		b = w.Unwrap()
+	}
+	return chain
+}
+
+// AsSkillAware finds the SkillAwareBridge capability on b or on a bridge
+// it wraps.
+func AsSkillAware(b CLIBridge) (SkillAwareBridge, bool) {
+	for _, link := range bridgeChain(b) {
+		if sb, ok := link.(SkillAwareBridge); ok {
+			return sb, true
+		}
+	}
+	return nil, false
+}
+
+// AsModelReporter finds the ModelReporter capability on b or on a bridge
+// it wraps.
+func AsModelReporter(b CLIBridge) (ModelReporter, bool) {
+	for _, link := range bridgeChain(b) {
+		if mr, ok := link.(ModelReporter); ok {
+			return mr, true
+		}
+	}
+	return nil, false
+}
+
 // CLIBridge is implemented by the top-level cli.ChatCLI so the
 // scheduler can invoke slash commands, dispatch agent tasks, query the
 // LLM, fire hooks, and read K8s / workspace state.

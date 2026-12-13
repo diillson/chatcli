@@ -595,9 +595,6 @@ func runUpdateSubcommand(args []string) {
 	}
 }
 
-// runDaemonSubcommand handles the "daemon" subcommand. Standalone
-// because the scheduler daemon does not need an LLMManager (it doesn't
-// run agent tasks until a CLI attaches and delegates a bridge).
 // runStorageSubcommand runs `chatcli storage` without booting a provider:
 // the store inventory and curation need the environment (state root,
 // TTLs) and the logger, nothing else.
@@ -698,6 +695,9 @@ func runMindSubcommand(args []string) {
 	}
 }
 
+// runDaemonSubcommand handles the "daemon" subcommand. Only its foreground
+// `start` boots the providers (the daemon runs agent tasks and prompts);
+// stop, status, ping and install stay as light as before.
 func runDaemonSubcommand(args []string) {
 	_ = loadDotenvThenI18n()
 	theme.InitFromEnv()

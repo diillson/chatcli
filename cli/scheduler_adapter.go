@@ -252,6 +252,7 @@ func (a *schedulerPluginAdapter) dispatch(
 		ID:   owner.ID,
 		Tag:  owner.Tag,
 	}
+	a.cli.ensureSchedulerRoute()
 	if a.cli.scheduler != nil {
 		// The heartbeat prints through stdout: on the REPL it lands above the
 		// spinner; on RPC surfaces captureStreaming forwards it live to the

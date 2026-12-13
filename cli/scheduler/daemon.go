@@ -113,6 +113,16 @@ func (d *Daemon) Start(ctx context.Context) error {
 	// emit by wrapping the bridge.
 	d.sched.SetBridge(newDaemonBridge(d.sched.bridge, d))
 
+	// The daemon is what runs the jobs: replay the store and start the
+	// dispatch loops before the first client can enqueue. Start is
+	// idempotent, so a scheduler the caller already started is left alone.
+	if err := d.sched.Start(ctx); err != nil {
+		_ = l.Close()
+		_ = os.Remove(d.socketPath)
+		_ = os.Remove(d.pidPath)
+		return fmt.Errorf("daemon: start scheduler: %w", err)
+	}
+
 	// Accept loop.
 	go d.acceptLoop(ctx)
 
@@ -210,9 +220,10 @@ func (d *Daemon) acceptLoop(ctx context.Context) {
 		dc := &daemonConn{conn: conn}
 		d.connsMu.Lock()
 		d.conns[dc] = struct{}{}
+		open := len(d.conns)
 		d.connCounter.Add(1)
 		d.connsMu.Unlock()
-		d.sched.metrics.DaemonConnections.Set(float64(len(d.conns)))
+		d.sched.metrics.DaemonConnections.Set(float64(open))
 		go d.handleConn(ctx, dc)
 	}
 }
@@ -228,12 +239,13 @@ func (d *Daemon) handleConn(ctx context.Context, dc *daemonConn) {
 	defer func() {
 		d.connsMu.Lock()
 		delete(d.conns, dc)
+		open := len(d.conns)
 		d.connsMu.Unlock()
 		d.subsMu.Lock()
 		delete(d.subs, dc)
 		d.subsMu.Unlock()
 		_ = dc.conn.Close()
-		d.sched.metrics.DaemonConnections.Set(float64(len(d.conns)))
+		d.sched.metrics.DaemonConnections.Set(float64(open))
 	}()
 	for {
 		frame, err := readFrame(dc.conn)
@@ -294,15 +306,21 @@ func (d *Daemon) handleStats(frame Frame) Frame {
 	for k, v := range d.sched.actBreakers.Snapshot() {
 		br["act:"+k] = v
 	}
+	d.connsMu.Lock()
+	conns := len(d.conns)
+	d.connsMu.Unlock()
 	stats := DaemonStats{
 		Version:     "1.0",
 		Started:     d.started,
-		Uptime:      time.Since(d.started).String(),
+		Uptime:      time.Since(d.started).Round(time.Second).String(),
 		JobsActive:  d.sched.activeCount(),
 		QueueDepth:  d.sched.queue.Len(),
 		WALSegments: d.sched.wal.Count(),
-		Connections: len(d.conns),
+		Connections: conns,
 		Breakers:    br,
+	}
+	if mr, ok := AsModelReporter(d.sched.Bridge()); ok {
+		stats.Provider, stats.Model = mr.ActiveModel()
 	}
 	body, _ := json.Marshal(stats)
 	return Frame{ID: frame.ID, Kind: KindOK, Result: body}
@@ -427,6 +445,10 @@ type daemonBridge struct {
 func newDaemonBridge(inner CLIBridge, d *Daemon) CLIBridge {
 	return &daemonBridge{CLIBridge: inner, d: d}
 }
+
+// Unwrap returns the bridge the daemon wraps, so the capability finders see the
+// optional capabilities it implements.
+func (b *daemonBridge) Unwrap() CLIBridge { return b.CLIBridge }
 
 func (b *daemonBridge) PublishEvent(evt Event) {
 	if b.CLIBridge != nil {

@@ -1,0 +1,14 @@
+{
+  "scheduler.daemon.already_running": "A scheduler daemon is already running on %s.",
+  "scheduler.daemon.claimed": "Another scheduler daemon (pid %s) is already starting on this data directory.",
+  "scheduler.daemon.handover_timeout": "The open chatcli sessions did not hand the jobs over in time (pid %s). Close them or try again; the daemon did not start, so no job runs twice.",
+  "scheduler.daemon.start_failed": "The daemon did not start: %s",
+  "scheduler.daemon.started": "Daemon running: jobs now keep firing after this terminal closes. %s",
+  "scheduler.daemon.not_running": "No scheduler daemon is running.",
+  "scheduler.daemon.stop_failed": "The daemon did not stop: %s",
+  "scheduler.daemon.stopped": "Daemon stopped. This session runs the jobs again, while it stays open.",
+  "scheduler.daemon.no_model": "none (agent tasks and prompts cannot run)",
+  "scheduler.daemon.status_body": "  socket   : %s\n  uptime   : %s\n  jobs     : %d active, queue=%d\n  clients  : %d\n  model    : %s",
+  "scheduler.daemon.self_control": "The scheduler daemon cannot start or stop itself from one of its own jobs.",
+  "plugins.scheduler.describe.daemon": "Scheduler daemon: %s"
+}
