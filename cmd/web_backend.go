@@ -252,6 +252,20 @@ func (b *rpcBackend) TeamCancelRun(runID string) bool {
 	return b.cli != nil && b.cli.TeamRoomCancelRunRPC(runID)
 }
 
+// HasBotDesk reports whether the page can manage bots: there is an engine
+// and its scheduler is on.
+func (b *rpcBackend) HasBotDesk() bool {
+	return b.cli != nil && b.cli.HasBotDesk()
+}
+
+// BotDesk runs one operation of the bots page.
+func (b *rpcBackend) BotDesk(ctx context.Context, verb, argsJSON string) (string, error) {
+	if b.cli == nil {
+		return "", errNoLLM
+	}
+	return b.cli.BotDeskRPC(ctx, verb, argsJSON)
+}
+
 // The methods below change the squad from the team room. Without an engine
 // there is no agent store and no board to change.
 

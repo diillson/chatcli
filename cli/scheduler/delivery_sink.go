@@ -170,8 +170,13 @@ func RedactTarget(target string) string {
 	if !has || deliveryVar.MatchString(pass) {
 		return target
 	}
-	return strings.Replace(target, ":"+pass+"@", ":***@", 1)
+	return strings.Replace(target, ":"+pass+"@", ":"+redactedPassword+"@", 1)
 }
+
+// redactedPassword stands where a password was. A target that comes back
+// with it (a view read and sent again as an edit) is refused: saving it
+// would put the mask in place of the password.
+const redactedPassword = "***"
 
 // RedactTargets is RedactTarget over a list.
 func RedactTargets(targets []string) []string {

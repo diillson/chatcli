@@ -100,6 +100,9 @@ func NormalizeDeliveryWithHeaders(targets, headers []string, on string) (*Delive
 		// a path may hold a comma and is case-sensitive.
 		if sink, ok := sinkOf(raw); ok {
 			t := strings.TrimSpace(raw)
+			if strings.Contains(t, ":"+redactedPassword+"@") {
+				return nil, fmt.Errorf("deliver: the password of %s is hidden: write it again, or as ${%sNAME}", t, DeliveryEnvPrefix)
+			}
 			if err := checkDeliveryVars(t); err != nil {
 				return nil, err
 			}

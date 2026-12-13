@@ -52,6 +52,19 @@ var uiKeys = []string{
 	"team.card.title", "team.card.description", "team.card.assignee", "team.card.nobody", "team.card.column", "team.card.note", "team.card.talk", "team.card.create",
 	"team.card.saved", "team.card.created",
 	"pane.mind", "mind.empty", "mind.hint", "mind.turn",
+	"bots.v.deliver", "bots.v.headers",
+	"bots.all", "bots.c.avg", "bots.c.blocked", "bots.c.bot", "bots.c.calls", "bots.c.delivery", "bots.c.errors", "bots.c.last",
+	"bots.c.max", "bots.c.next", "bots.c.schedule", "bots.c.tool", "bots.count", "bots.days", "bots.daysAll", "bots.delete",
+	"bots.deleteConfirm", "bots.done.delete", "bots.done.pause", "bots.done.resume", "bots.done.run", "bots.edit", "bots.empty", "bots.f.deliver",
+	"bots.f.deliverOn", "bots.f.description", "bots.f.fallback", "bots.f.headers", "bots.f.headersKept", "bots.f.iknow", "bots.f.iknowLong", "bots.f.instructions",
+	"bots.f.model", "bots.f.name", "bots.f.recall", "bots.f.skills", "bots.f.timeout", "bots.f.tools", "bots.f.when", "bots.failed",
+	"bots.fleet", "bots.h.bots", "bots.h.config", "bots.h.days", "bots.h.models", "bots.h.reasons", "bots.h.tools", "bots.k.answer",
+	"bots.k.delivery", "bots.k.end", "bots.k.model", "bots.k.refused", "bots.k.start", "bots.k.step", "bots.k.tool", "bots.lastResult",
+	"bots.liveHint", "bots.new", "bots.next", "bots.no", "bots.noRuns", "bots.ok", "bots.pause", "bots.paused",
+	"bots.pausedBecause", "bots.reload", "bots.resultsHint", "bots.resume", "bots.run", "bots.running", "bots.save", "bots.saved",
+	"bots.steps", "bots.t.bots", "bots.t.botsSub", "bots.t.deliveries", "bots.t.notSent", "bots.t.p50", "bots.t.p95", "bots.t.refusals",
+	"bots.t.runs", "bots.t.runsSub", "bots.t.streak", "bots.t.success", "bots.t.tokens", "bots.tab.live", "bots.tab.overview", "bots.tab.results",
+	"bots.tab.trail", "bots.trailHint", "bots.transcript", "bots.window", "bots.yes", "btn.bots",
 }
 
 // UILanguages are the languages the page can switch between at runtime.
