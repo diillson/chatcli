@@ -43,12 +43,23 @@ type BotView struct {
 	Deliver      []string `json:"deliver,omitempty"`
 	DeliverOn    string   `json:"deliver_on,omitempty"`
 	Recall       int      `json:"recall"`
+	// Model is the model the bot runs on; empty means the model the
+	// session (or the daemon) is on when it fires. Fallback lists the
+	// models tried when that one is refused by its provider.
+	Model    string   `json:"model,omitempty"`
+	Fallback []string `json:"fallback,omitempty"`
+	// Timeout is the time limit of one run.
+	Timeout string `json:"timeout,omitempty"`
+	// IKnow says the bot's runs may call what the security policy would
+	// ask about. Without it such a call fails the run.
+	IKnow bool `json:"i_know"`
 	// PausedBecause says why a bot was paused by the scheduler itself:
 	// too many failed runs in a row. Empty when a person paused it.
 	PausedBecause string    `json:"paused_because,omitempty"`
 	NextRun       time.Time `json:"next_run,omitzero"`
-	Runs          int       `json:"runs"`
-	LastRun       *BotRun   `json:"last_run,omitempty"`
+	// Runs counts the runs that finished; one in progress is not one yet.
+	Runs    int     `json:"runs"`
+	LastRun *BotRun `json:"last_run,omitempty"`
 	// History is filled by the logs operation only.
 	History []BotRun `json:"history,omitempty"`
 }
@@ -60,6 +71,11 @@ type BotRun struct {
 	Result   string    `json:"result,omitempty"`
 	Error    string    `json:"error,omitempty"`
 	Delivery string    `json:"delivery,omitempty"`
+	// Model is the model the run ended on.
+	Model string `json:"model,omitempty"`
+	// Transcript is what the run's tools printed before the answer; only
+	// the logs carry it.
+	Transcript string `json:"transcript,omitempty"`
 }
 
 // botPatch is a change to a bot: a job patch, with the bot addressed by
@@ -86,10 +102,14 @@ func describeBotSchedule(s scheduler.Schedule) string {
 
 func botRunOf(h scheduler.ExecutionResult, clip int) BotRun {
 	out := strings.TrimSpace(h.Output)
-	if clip > 0 && len([]rune(out)) > clip {
-		out = string([]rune(out)[:clip-1]) + "…"
+	run := BotRun{At: h.FinishedAt, Outcome: string(h.Outcome), Error: h.Error, Delivery: h.Delivery, Model: h.Model}
+	if clip > 0 {
+		out = clipRunes(out, clip)
+	} else {
+		run.Transcript = strings.TrimSpace(h.Transcript)
 	}
-	return BotRun{At: h.FinishedAt, Outcome: string(h.Outcome), Result: out, Error: h.Error, Delivery: h.Delivery}
+	run.Result = out
+	return run
 }
 
 func botViewOf(j *scheduler.Job, withHistory bool) BotView {
@@ -99,9 +119,19 @@ func botViewOf(j *scheduler.Job, withHistory bool) BotView {
 		Schedule: describeBotSchedule(j.Schedule), Instructions: task, Description: j.Description,
 		Tools:  j.Action.PayloadStringSlice(scheduler.PayloadTools),
 		Skills: j.Action.PayloadStringSlice("skills"),
-		Recall: j.Recall, Runs: j.CycleCount,
+		Recall: j.Recall, Runs: j.CycleCount, IKnow: j.DangerousConfirmed,
+	}
+	model := scheduler.ModelOf(j.Action)
+	v.Model, v.Fallback = model.Model, model.Fallback
+	if t := j.Budget.ActionTimeout; t > 0 {
+		v.Timeout = t.String()
 	}
 	switch j.Status {
+	case scheduler.StatusRunning:
+		// The cycle counter moves when a run starts.
+		if v.Runs > 0 {
+			v.Runs--
+		}
 	case scheduler.StatusPending:
 		v.NextRun = j.NextFireAt
 	case scheduler.StatusPaused:
@@ -295,6 +325,18 @@ type botReplyJSON struct {
 	// closes; Note tells the model what to offer the user when not.
 	DaemonRunning bool   `json:"daemon_running"`
 	Note          string `json:"note,omitempty"`
+	// Warning says what will go wrong with the bot as it is, so the
+	// person hears it now and not from the first failed run.
+	Warning string `json:"warning,omitempty"`
+}
+
+// botApprovalWarning says that a bot without i_know fails the runs that
+// call what the policy would ask about. Empty for a bot that has it.
+func botApprovalWarning(v *BotView) string {
+	if v == nil || v.IKnow {
+		return ""
+	}
+	return i18n.T("bot.warn_no_i_know", v.Name, v.Name)
 }
 
 // BotCommand implements plugins.SchedulerBotManager: one @bot operation.
@@ -332,6 +374,9 @@ func (a *schedulerPluginAdapter) BotCommand(ctx context.Context, verb, inputJSON
 	}
 	if err != nil {
 		return "", err
+	}
+	if verb == "create" || verb == "edit" {
+		reply.Warning = botApprovalWarning(reply.Bot)
 	}
 	reply.Note = a.botDaemonNote(ctx)
 	reply.DaemonRunning = reply.Note == ""

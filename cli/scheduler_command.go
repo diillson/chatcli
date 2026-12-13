@@ -317,6 +317,14 @@ func (cli *ChatCLI) jobsLogs(ctx context.Context, args []string) {
 		if h.CycleNum == 0 {
 			pref = "    "
 		}
+		if h.Model != "" {
+			fmt.Println(colorize(indent(pref, i18n.T("scheduler.jobs.model_prefix")+h.Model), ColorGray))
+		}
+		if h.Transcript != "" {
+			fmt.Println(colorize(indent(pref, i18n.T("bot.logs.transcript")), ColorGray))
+			fmt.Println(colorize(indent(pref+"  ", h.Transcript), ColorGray))
+			fmt.Println(colorize(indent(pref, i18n.T("bot.logs.answer")), ColorGray))
+		}
 		if h.Output != "" {
 			fmt.Println(colorize(indent(pref, h.Output), ColorGray))
 		}
@@ -370,9 +378,17 @@ func renderSchedulerDaemonStatus(st SchedulerDaemonStatus) string {
 		if st.Stats.Model != "" {
 			model = st.Stats.Provider + " / " + st.Stats.Model
 		}
-		return "  " + i18n.T("scheduler.daemon.status_header") + "\n" +
+		body := "  " + i18n.T("scheduler.daemon.status_header") + "\n" +
 			i18n.T("scheduler.daemon.status_body", st.Socket, st.Stats.Uptime, st.Stats.JobsActive,
 				st.Stats.QueueDepth, st.Stats.Connections, model)
+		if st.Stats.WantedModel != "" {
+			key := "scheduler.daemon.wanted_build_failed"
+			if st.Stats.WantedWhy == scheduler.ModelDriftProviderMissing {
+				key = "scheduler.daemon.wanted_provider_missing"
+			}
+			body += "\n" + colorize("  "+i18n.T(key, st.Stats.WantedProvider, st.Stats.WantedModel), ColorYellow)
+		}
+		return body
 	case st.Running:
 		return "  " + i18n.T("scheduler.daemon.status_header") + " " + st.Socket
 	case st.InProcess:
@@ -737,7 +753,7 @@ func parseSharedJobFlag(cmd string, in *scheduler.ToolInput, args []string, i in
 	}
 	switch flag {
 	case "--max-polls", "--max-retries", "--depends-on", "--skill", "--tag",
-		"--tools", "--deliver", "--deliver-on", "--recall":
+		"--tools", "--deliver", "--deliver-on", "--recall", "--model", "--provider", "--fallback":
 	default:
 		return i, false, nil
 	}
@@ -774,8 +790,32 @@ func parseSharedJobFlag(cmd string, in *scheduler.ToolInput, args []string, i in
 		in.Deliver = append(in.Deliver, val)
 	case "--deliver-on":
 		in.DeliverOn = val
+	case "--fallback":
+		in.Fallback = append(in.Fallback, val)
+	case "--model", "--provider":
+		in.Model = joinProviderModel(in.Model, flag, val)
 	}
 	return i + 1, true, nil
+}
+
+// joinProviderModel folds --provider and --model, in either order, into
+// the one "PROVIDER:model" value a job stores. A provider left without a
+// model ("PROVIDER:") is refused when the job is built.
+func joinProviderModel(current, flag, val string) string {
+	val = strings.TrimSpace(val)
+	provider, model, qualified := strings.Cut(current, ":")
+	if !qualified {
+		provider, model = "", current
+	}
+	if flag == "--provider" {
+		provider = val
+	} else {
+		model = val
+	}
+	if provider == "" {
+		return model
+	}
+	return provider + ":" + model
 }
 
 func takeString(args []string, i int) (string, int) {

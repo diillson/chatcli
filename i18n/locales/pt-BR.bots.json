@@ -6,7 +6,7 @@
   "bot.need_name": "Qual bot? Informe o nome (veja /bot list).",
   "bot.not_a_bot": "%s não é um bot. Para jobs agendados use /jobs.",
   "bot.empty_instructions": "As instruções de um bot não podem ficar vazias.",
-  "bot.edit_usage": "Uso: /bot edit <nome> [--every D | --cron EXPR] [--do \"<instruções>\"] [--tools T|none] [--deliver DESTINO|none] [--deliver-on M] [--description T] [--skill S|none] [--recall N] [--timeout D]",
+  "bot.edit_usage": "Uso: /bot edit <nome> [--every D | --cron EXPR] [--do \"<instruções>\"] [--tools T|none] [--deliver DESTINO|none] [--deliver-on M] [--description T] [--skill S|none] [--recall N] [--timeout D] [--i-know] [--model M|none] [--provider P] [--fallback M|none]",
   "bot.daemon_hint": "Nenhum daemon rodando: os bots só rodam enquanto houver uma sessão do chatcli aberta. Para manter rodando com o terminal fechado: /jobs daemon start",
   "bot.none": "Nenhum bot ainda. Crie um: /bot create <nome> --every 30m --do \"<instruções>\"",
   "bot.no_runs": "O bot %s ainda não rodou.",

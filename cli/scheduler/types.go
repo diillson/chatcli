@@ -168,6 +168,14 @@ type ExecutionResult struct {
 	// delivery targets ("sent to telegram", "not sent to slack (...)").
 	// Empty when the job delivers nothing or this result was not due.
 	Delivery string `json:"delivery,omitempty"`
+	// Model is the model an agent run or a prompt ended on
+	// ("PROVIDER / model"); empty for an action that calls none.
+	Model string `json:"model,omitempty"`
+	// Transcript is everything an agent run printed besides its answer:
+	// the tool calls and their output. Output holds the answer alone,
+	// which is what is delivered, compared and remembered. Empty when the
+	// run called no tool.
+	Transcript string `json:"transcript,omitempty"`
 }
 
 // Succeeded reports whether the execution ended in OutcomeSuccess.

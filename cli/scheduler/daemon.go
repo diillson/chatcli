@@ -326,6 +326,9 @@ func (d *Daemon) handleStats(frame Frame) Frame {
 	if mr, ok := AsModelReporter(d.sched.Bridge()); ok {
 		stats.Provider, stats.Model = mr.ActiveModel()
 	}
+	if dr, ok := AsModelDriftReporter(d.sched.Bridge()); ok {
+		stats.WantedProvider, stats.WantedModel, stats.WantedWhy = dr.ModelDrift()
+	}
 	body, _ := json.Marshal(stats)
 	return Frame{ID: frame.ID, Kind: KindOK, Result: body}
 }

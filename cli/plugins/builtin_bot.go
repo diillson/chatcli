@@ -48,7 +48,7 @@ func (*BuiltinBotPlugin) Description() string {
 }
 
 // Version is the semver of the tool's surface.
-func (*BuiltinBotPlugin) Version() string { return "1.0.0" }
+func (*BuiltinBotPlugin) Version() string { return "1.1.0" }
 
 // Path is empty: the tool is built in.
 func (*BuiltinBotPlugin) Path() string { return "" }
@@ -58,7 +58,8 @@ func (*BuiltinBotPlugin) Usage() string {
 	return `@bot — the user's bots: recurring agent tasks. Envelope: {"cmd":"<verb>","args":{...}}
 
   create  {name, instructions, when, tools?, deliver?, deliver_on?,
-           description?, skills?, recall?, timeout?, i_know?}
+           description?, skills?, recall?, timeout?, i_know?,
+           model?, fallback?}
             name          short, no spaces ("pr-digest")
             instructions  what the bot does on EVERY run, written as a
                           complete task for an agent that starts from
@@ -75,9 +76,20 @@ func (*BuiltinBotPlugin) Usage() string {
                           previous one — use it for monitors)
             recall        how many previous results each run is shown
                           (default 3, 0 = none)
+            i_know        true when the instructions need shell commands
+                          or other calls the security policy asks about:
+                          a run has nobody to ask, so WITHOUT it such a
+                          call FAILS the run. A denied call stays denied.
+            model         the model the bot runs on: "claude-sonnet-5-5"
+                          or "PROVIDER:model". Omit to run on the model
+                          the session (or the daemon) is on at that time
+            fallback      models tried, in order, when the one before is
+                          refused by its provider (no credit, bad key,
+                          unknown model, provider down); up to 3
   list    {}                       the live bots
   show    {name}                   one bot: schedule, tools, last result
-  logs    {name}                   its run history with full results
+  logs    {name}                   its run history: each run's answer, the
+                                   model it ran on and what its tools printed
   edit    {name, ...}              change only the fields sent (same fields
                                    as create); [] or "none" removes tools,
                                    skills or delivery
@@ -85,7 +97,9 @@ func (*BuiltinBotPlugin) Usage() string {
   run     {name}                   run it now, ahead of its schedule
   delete  {name}                   stop it for good
 
-Every reply carries daemon_running. When false, the bots only run while a
+A reply to create or edit may carry "warning": tell the user what it says.
+A run's "result" is the bot's answer alone; "transcript" (logs only) is
+what its tools printed. Every reply carries daemon_running. When false, the bots only run while a
 chatcli session is open: tell the user, and offer to start the daemon
 (@scheduler {"cmd":"daemon","args":{"action":"start"}}).
 For a one-off or a wait on a condition use @scheduler, not a bot.`
@@ -104,7 +118,9 @@ func (*BuiltinBotPlugin) Schema() string {
 		{"name": "skills", "type": "array", "description": "Persona skills injected into each run"},
 		{"name": "recall", "type": "integer", "description": "Previous results shown to each run (default 3, 0 = none, max 10)"},
 		{"name": "timeout", "type": "string", "description": "Time limit of one run (e.g. \"10m\")"},
-		{"name": "i_know", "type": "boolean", "description": "Pre-authorize shell commands the policy would ask about"},
+		{"name": "i_know", "type": "boolean", "description": "Pre-authorize shell commands and other calls the policy would ask about. Without it such a call fails the run: a scheduled run has nobody to ask"},
+		{"name": "model", "type": "string", "description": "Model the bot runs on: a model name or \"PROVIDER:model\". Omit for the session's model; \"none\" on edit goes back to it"},
+		{"name": "fallback", "type": "array", "description": "Models tried, in order, when the one before is refused by its provider (max 3)"},
 	}
 	byName := func(description string, examples ...string) map[string]interface{} {
 		return map[string]interface{}{"description": description, "flags": []map[string]interface{}{name}, "examples": examples}
@@ -176,6 +192,8 @@ var botArgAliases = map[string]string{
 	"send_to": "deliver", "notify_to": "deliver", "channel": "deliver",
 	"deliver-on": "deliver_on", "i-know": "i_know",
 	"tool": "tools", "skill": "skills", "memory": "recall", "remember": "recall",
+	"fallbacks": "fallback", "fallback_models": "fallback", "fallback_model": "fallback",
+	"i-know-shell": "i_know", "preauthorize": "i_know",
 }
 
 // verbThenObject splits "verb {json}" into its two parts.

@@ -156,6 +156,9 @@ func RunWorkerReAct(
 
 	var allToolCalls []ToolCallRecord
 	var finalOutput strings.Builder
+	// finalAnswer is the text of the turn that ended the loop: the answer
+	// without the tool output that came before it.
+	var finalAnswer string
 	maxParallel := 0
 
 	allowed := make(map[string]bool, len(config.AllowedCommands)+2)
@@ -273,6 +276,7 @@ func RunWorkerReAct(
 			}
 			// No tool calls — worker is done
 			finalOutput.WriteString(responseText)
+			finalAnswer = responseText
 			break
 		}
 		// A productive turn resets the empty-completion tolerance.
@@ -384,14 +388,22 @@ func RunWorkerReAct(
 		output = overflowToDisk("worker", output, MaxWorkerOutputBytes-suffixMargin)
 	}
 
-	return &AgentResult{
+	result := &AgentResult{
 		CallID:        callID,
 		Output:        output,
 		Duration:      time.Since(startTime),
 		ToolCalls:     allToolCalls,
 		ParallelCalls: maxParallel,
-	}, nil
+	}
+	result.SetMetadata(MetadataFinalAnswer, finalAnswer)
+	return result, nil
 }
+
+// MetadataFinalAnswer is the AgentResult.Metadata key holding the text of
+// the turn that ended a worker loop: the answer alone, where Output is
+// the answer after everything the tools printed. Absent when the loop
+// ended without one (it ran out of turns).
+const MetadataFinalAnswer = "final_answer"
 
 // drainWorkerInbox merges the agent's squad mailbox into the history at
 // the turn boundary (nil-safe). A run that answers a consultation reads no

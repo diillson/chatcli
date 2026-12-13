@@ -369,12 +369,14 @@ func (b *schedulerBridge) runHeadlessAgent(ctx context.Context, task, systemPref
 	if b.cli == nil {
 		return "", fmt.Errorf("scheduler: LLM client not initialized")
 	}
-	llm, _, _ := b.route()
-	if llm == nil {
-		return "", fmt.Errorf("scheduler: LLM client not initialized")
-	}
 	if strings.TrimSpace(task) == "" {
 		return "", fmt.Errorf("scheduler: empty task body")
+	}
+	// The models the job may run on. One this process cannot serve fails
+	// the run here, like a missing tool does below.
+	routes, err := b.jobRoutes(ctx)
+	if err != nil {
+		return "", err
 	}
 
 	tools := []string{
@@ -422,6 +424,21 @@ func (b *schedulerBridge) runHeadlessAgent(ctx context.Context, task, systemPref
 		ReadOnly:        false,
 	}
 
+	var answer string
+	err = b.overRoutes(ctx, routes, func(r runRoute) error {
+		var runErr error
+		answer, runErr = b.runHeadlessOn(ctx, r, cfg, task, description, dangerousConfirmed, grants)
+		return runErr
+	})
+	return answer, err
+}
+
+// runHeadlessOn is one attempt of a scheduled agent run, on one model. It
+// returns the run's answer; everything the tools printed goes to the
+// job's run report.
+func (b *schedulerBridge) runHeadlessOn(ctx context.Context, route runRoute, cfg workers.WorkerReActConfig, task, description string, dangerousConfirmed bool, grants []string) (string, error) {
+	report := scheduler.RunReportFrom(ctx)
+	report.SetModel(route.provider, route.model)
 	pc := newSchedulerPolicyChecker(b, b.cli.logger, dangerousConfirmed, grants)
 	// Register in the run registry so /agents and @agents can observe (and
 	// cancel) scheduler-driven executions like any other agent run.
@@ -438,7 +455,7 @@ func (b *schedulerBridge) runHeadlessAgent(ctx context.Context, task, systemPref
 		runCtx,
 		cfg,
 		task,
-		llm,
+		route.client,
 		workers.NewFileLockManager(),
 		nil, // skills — not propagated to scheduled tasks for now
 		pc,
@@ -451,7 +468,24 @@ func (b *schedulerBridge) runHeadlessAgent(ctx context.Context, task, systemPref
 	if res == nil {
 		return "", fmt.Errorf("scheduler: headless agent returned nil result")
 	}
-	return res.Output, nil
+	// The answer is the job's result: it is what is delivered, compared
+	// for a change and shown to the next run. What the tools printed on
+	// the way is kept beside it. A run that ended without an answer (it
+	// ran out of turns) has only what it printed.
+	answer := strings.TrimSpace(res.Metadata[workers.MetadataFinalAnswer])
+	if answer == "" {
+		answer = res.Output
+	} else if strings.TrimSpace(res.Output) != answer {
+		report.SetTranscript(res.Output)
+	}
+	// A call that needed an approval nobody could give makes the run a
+	// failed one: its answer was written without the work it was asked
+	// to do, and every next run would hit the same refusal.
+	if refused := pc.refusedForApproval(); len(refused) > 0 {
+		report.SetTranscript(res.Output)
+		return "", needsApprovalError(refused)
+	}
+	return answer, nil
 }
 
 // schedulerJobNodeFrom returns the dashboard node of the scheduler job whose
@@ -567,6 +601,19 @@ type schedulerPolicyChecker struct {
 	// tool on the job is the creator's go-ahead for the run to call it,
 	// so an "Ask" on it is admitted; a "Deny" still rejects.
 	granted map[string]bool
+
+	// ledger holds the calls refused for want of an approval. Tool calls
+	// of one turn may run in parallel.
+	ledgerMu sync.Mutex
+	ledger   approvalLedger
+}
+
+// refusedForApproval returns the calls this run was refused because they
+// needed an approval and nobody could give it.
+func (p *schedulerPolicyChecker) refusedForApproval() []string {
+	p.ledgerMu.Lock()
+	defer p.ledgerMu.Unlock()
+	return append([]string(nil), p.ledger.calls...)
 }
 
 func newSchedulerPolicyChecker(b *schedulerBridge, logger *zap.Logger, dangerousConfirmed bool, grants []string) *schedulerPolicyChecker {
@@ -597,6 +644,9 @@ func (p *schedulerPolicyChecker) CheckAndPrompt(_ context.Context, toolName, arg
 		if p.dangerousConfirmed || p.granted[strings.ToLower(strings.TrimSpace(toolName))] {
 			return true, ""
 		}
+		p.ledgerMu.Lock()
+		p.ledger.add(toolName, args)
+		p.ledgerMu.Unlock()
 		return false, fmt.Sprintf(
 			"scheduler: tool %q requires user confirmation (\"Ask\") — scheduled tasks have no human to prompt. "+
 				"Pre-authorize this job at enqueue with i_know:true (e.g. {\"cmd\":\"schedule\",\"args\":{...,\"i_know\":true}}) "+
@@ -626,19 +676,9 @@ func (b *schedulerBridge) SendLLMPrompt(ctx context.Context, system, prompt stri
 	if err := b.cli.budgetBlockedErr(); err != nil {
 		return "", 0, 0, err
 	}
-	// A DEDICATED client instance, never the interactive session's: provider
-	// clients keep last-write usage state, and a scheduled call sharing
-	// b.cli.Client would clobber (and be clobbered by) a concurrent
-	// interactive turn's usage — cross-recording each other's tokens.
-	shared, provider, model := b.route()
-	c, err := b.cli.manager.GetClient(provider, model)
-	if err != nil || c == nil {
-		// Fall back to the shared client rather than failing the job; usage
-		// below is a self-contained estimate, so accounting stays correct.
-		c = shared
-	}
-	if c == nil {
-		return "", 0, 0, fmt.Errorf("scheduler: no LLM client configured")
+	routes, err := b.jobRoutes(ctx)
+	if err != nil {
+		return "", 0, 0, err
 	}
 	if maxTokens <= 0 {
 		maxTokens = 512
@@ -647,7 +687,15 @@ func (b *schedulerBridge) SendLLMPrompt(ctx context.Context, system, prompt stri
 	if strings.TrimSpace(system) != "" {
 		hist = append(hist, models.Message{Role: "system", Content: system})
 	}
-	text, err := c.SendPrompt(ctx, prompt, hist, maxTokens)
+	var text string
+	var used runRoute
+	err = b.overRoutes(ctx, routes, func(r runRoute) error {
+		var sendErr error
+		used = r
+		scheduler.RunReportFrom(ctx).SetModel(r.provider, r.model)
+		text, sendErr = b.dedicatedClient(r).SendPrompt(ctx, prompt, hist, maxTokens)
+		return sendErr
+	})
 	if err != nil {
 		return "", 0, 0, err
 	}
@@ -657,11 +705,27 @@ func (b *schedulerBridge) SendLLMPrompt(ctx context.Context, system, prompt stri
 	// GetUsageOrEstimate: even on a dedicated client the estimate is
 	// self-contained and immune to any state sharing a fallback path keeps.
 	usage := models.EstimateFromChars(len(system)+len(prompt), len(text))
-	cost := estimateTurnCostUSD(provider, model, usage)
+	cost := estimateTurnCostUSD(used.provider, used.model, usage)
 	if b.cli.costTracker != nil {
-		b.cli.costTracker.RecordRealUsage(provider, model, usage)
+		b.cli.costTracker.RecordRealUsage(used.provider, used.model, usage)
 	}
 	return text, usage.TotalTokens, cost, nil
+}
+
+// dedicatedClient returns a client of the route that is not the
+// interactive session's: provider clients keep last-write usage state,
+// and a scheduled call sharing the session's client would clobber (and be
+// clobbered by) a concurrent interactive turn's usage. A route the job
+// named already has its own; the session's falls back to the shared one
+// rather than failing the job.
+func (b *schedulerBridge) dedicatedClient(r runRoute) client.LLMClient {
+	if !r.session || b.cli.manager == nil {
+		return r.client
+	}
+	if c, err := b.cli.manager.GetClient(r.provider, r.model); err == nil && c != nil {
+		return c
+	}
+	return r.client
 }
 
 // FireHook dispatches a hook event synchronously.

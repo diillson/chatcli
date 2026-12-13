@@ -45,6 +45,34 @@ type ModelReporter interface {
 	ActiveModel() (provider, model string)
 }
 
+// ModelDriftReporter is an optional CLIBridge capability of a daemon's
+// bridge: it names the model the interactive session switched to when the
+// daemon could not adopt it and is still on the one before. Without it a
+// status that shows the old model reads as a switch that never happened.
+type ModelDriftReporter interface {
+	// ModelDrift returns the model that was asked for and why it was not
+	// adopted (ModelDriftProviderMissing or ModelDriftBuildFailed); empty
+	// strings when the daemon is on the model the session is on.
+	ModelDrift() (provider, model, why string)
+}
+
+// The reasons ModelDrift gives.
+const (
+	ModelDriftProviderMissing = "provider_missing"
+	ModelDriftBuildFailed     = "build_failed"
+)
+
+// AsModelDriftReporter finds the ModelDriftReporter capability on b or on
+// a bridge it wraps.
+func AsModelDriftReporter(b CLIBridge) (ModelDriftReporter, bool) {
+	for _, link := range bridgeChain(b) {
+		if mr, ok := link.(ModelDriftReporter); ok {
+			return mr, true
+		}
+	}
+	return nil, false
+}
+
 // bridgeChain returns b followed by every bridge it wraps, outermost
 // first. A wrapper embeds the CLIBridge interface, which hides every
 // method outside that interface from a plain type assertion: the daemon's

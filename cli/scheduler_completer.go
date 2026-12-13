@@ -209,6 +209,9 @@ func scheduleFlagSuggestions() []prompt.Suggest {
 		{Text: "--deliver-on", Description: i18n.T("sched.flag.deliver_on")},
 		{Text: "--keep-going", Description: i18n.T("sched.flag.keep_going")},
 		{Text: "--recall", Description: i18n.T("sched.edit.flag.recall")},
+		{Text: "--model", Description: i18n.T("sched.flag.model")},
+		{Text: "--provider", Description: i18n.T("sched.flag.provider")},
+		{Text: "--fallback", Description: i18n.T("sched.flag.fallback")},
 	}
 }
 
@@ -232,6 +235,22 @@ func (cli *ChatCLI) jobAgentFlagValues(flag string) (values []prompt.Suggest, ok
 		for _, name := range names {
 			values = append(values, prompt.Suggest{Text: name})
 		}
+		return values, true
+	case "--provider":
+		if cli.manager != nil {
+			for _, name := range cli.manager.GetAvailableProviders() {
+				values = append(values, prompt.Suggest{Text: name})
+			}
+		}
+		return values, true
+	case "--model", "--fallback":
+		// The models of the provider the session is on; any other is
+		// typed as PROVIDER:model.
+		cli.cachedModelsMu.RLock()
+		for _, m := range cli.cachedModels {
+			values = append(values, prompt.Suggest{Text: m.ID, Description: m.DisplayName})
+		}
+		cli.cachedModelsMu.RUnlock()
 		return values, true
 	case "--tools":
 		values = append(values, prompt.Suggest{Text: "mcp", Description: i18n.T("sched.tools.mcp")})
@@ -320,6 +339,9 @@ func waitFlagSuggestions() []prompt.Suggest {
 		{Text: "--tools", Description: i18n.T("sched.flag.tools")},
 		{Text: "--deliver", Description: i18n.T("sched.flag.deliver")},
 		{Text: "--deliver-on", Description: i18n.T("sched.flag.deliver_on")},
+		{Text: "--model", Description: i18n.T("sched.flag.model")},
+		{Text: "--provider", Description: i18n.T("sched.flag.provider")},
+		{Text: "--fallback", Description: i18n.T("sched.flag.fallback")},
 	}
 }
 
@@ -596,6 +618,9 @@ func jobsEditFlagSuggestions() []prompt.Suggest {
 		{Text: "--timeout", Description: i18n.T("sched.flag.timeout")},
 		{Text: "--max-retries", Description: i18n.T("sched.flag.max_retries")},
 		{Text: "--recall", Description: i18n.T("sched.edit.flag.recall")},
+		{Text: "--model", Description: i18n.T("sched.flag.model")},
+		{Text: "--provider", Description: i18n.T("sched.flag.provider")},
+		{Text: "--fallback", Description: i18n.T("sched.flag.fallback")},
 		{Text: "--i-know", Description: i18n.T("sched.flag.i_know")},
 		{Text: "--no-i-know", Description: i18n.T("sched.edit.flag.no_i_know")},
 		{Text: "--notify", Description: i18n.T("sched.flag.notify")},

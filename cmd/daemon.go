@@ -251,6 +251,14 @@ func daemonStatus(ctx context.Context, args []string) error {
 	}
 	_, _ = fmt.Fprintf(os.Stdout, "chatcli daemon\n  socket   : %s\n  uptime   : %s\n  jobs     : %d active, queue=%d\n  wal segs : %d\n  clients  : %d\n  model    : %s\n",
 		sock, stats.Uptime, stats.JobsActive, stats.QueueDepth, stats.WALSegments, stats.Connections, model)
+	if stats.WantedModel != "" {
+		why := "its client could not be built"
+		if stats.WantedWhy == scheduler.ModelDriftProviderMissing {
+			why = "that provider is not configured in the daemon"
+		}
+		_, _ = fmt.Fprintf(os.Stdout, "  wanted   : %s / %s (not adopted: %s; see /config or restart the daemon with that provider's credentials)\n",
+			stats.WantedProvider, stats.WantedModel, why)
+	}
 	return nil
 }
 

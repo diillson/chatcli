@@ -50,6 +50,7 @@ func parseJobPatchFlags(cmd string, args []string) (scheduler.JobPatch, error) {
 		}
 		**dst = append(**dst, v)
 	}
+	provider := ""
 	for i := 0; i < len(args); i++ {
 		name := args[i]
 		switch name {
@@ -101,6 +102,8 @@ func parseJobPatchFlags(cmd string, args []string) (scheduler.JobPatch, error) {
 			p.DeliverOn = str(val)
 		case "--timeout":
 			p.Timeout = str(val)
+		case "--model", "--provider", "--fallback":
+			provider = patchModelFlag(&p, provider, name, val)
 		case "--max-retries", "--recall", "--memory":
 			n, err := strconv.Atoi(val)
 			if err != nil || n < 0 {
@@ -113,7 +116,38 @@ func parseJobPatchFlags(cmd string, args []string) (scheduler.JobPatch, error) {
 			}
 		}
 	}
-	return p, nil
+	return p, qualifyPatchModel(cmd, &p, provider)
+}
+
+// patchModelFlag stores --model and --fallback on the patch and returns
+// the provider named by --provider so far.
+func patchModelFlag(p *scheduler.JobPatch, provider, name, val string) string {
+	switch name {
+	case "--model":
+		p.Model = &val
+	case "--provider":
+		return strings.TrimSpace(val)
+	case "--fallback":
+		if p.Fallback == nil {
+			p.Fallback = &scheduler.FlexStrings{}
+		}
+		*p.Fallback = append(*p.Fallback, val)
+	}
+	return provider
+}
+
+// qualifyPatchModel folds --provider into --model: "PROVIDER:model" is how
+// a model is pinned to one provider everywhere else.
+func qualifyPatchModel(cmd string, p *scheduler.JobPatch, provider string) error {
+	if provider == "" {
+		return nil
+	}
+	if p.Model == nil || strings.TrimSpace(*p.Model) == "" || strings.Contains(*p.Model, ":") {
+		return fmt.Errorf("%s", i18n.T("scheduler.jobs.edit_provider_needs_model", cmd))
+	}
+	qualified := provider + ":" + strings.TrimSpace(*p.Model)
+	p.Model = &qualified
+	return nil
 }
 
 // jobEditValueFlags are the /jobs edit flags that take a value.
@@ -121,6 +155,7 @@ var jobEditValueFlags = map[string]bool{
 	"--when": true, "--cron": true, "--every": true, "--do": true, "--description": true,
 	"--tools": true, "--skill": true, "--deliver": true, "--deliver-on": true,
 	"--timeout": true, "--max-retries": true, "--recall": true, "--memory": true,
+	"--model": true, "--provider": true, "--fallback": true,
 }
 
 // jobsEdit implements /jobs edit <id> [flags].

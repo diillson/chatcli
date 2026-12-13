@@ -85,6 +85,11 @@ func (cli *ChatCLI) handleBotCommand(ctx context.Context, input string) {
 	if verb != "delete" && verb != "rm" {
 		printBotView(view)
 	}
+	if verb == "create" || verb == "new" || verb == "edit" || verb == "set" {
+		if warn := botApprovalWarning(view); warn != "" {
+			fmt.Println(colorize("  "+warn, ColorYellow))
+		}
+	}
 	if verb == "create" || verb == "new" {
 		if note := a.botDaemonNote(ctx); note != "" {
 			fmt.Println(colorize("  "+note, ColorYellow))
@@ -147,6 +152,7 @@ func (cli *ChatCLI) botCreateFromFlags(ctx context.Context, a *schedulerPluginAd
 	spec.DeliverOn, spec.Timeout = text(p.DeliverOn), text(p.Timeout)
 	spec.Tools, spec.Skills, spec.Deliver = list(p.Tools), list(p.Skills), list(p.Deliver)
 	spec.IKnow = p.IKnow != nil && *p.IKnow
+	spec.Model, spec.Fallback = text(p.Model), list(p.Fallback)
 	return a.botCreate(ctx, spec)
 }
 
@@ -233,6 +239,10 @@ func printBotView(b *BotView) {
 	if len(b.Deliver) > 0 {
 		row(i18n.T("bot.col.delivers"), strings.Join(b.Deliver, ", ")+" ("+b.DeliverOn+")")
 	}
+	row(i18n.T("bot.field.model"), firstNonEmptyString(b.Model, i18n.T("bot.model_session")))
+	row(i18n.T("bot.field.fallback"), strings.Join(b.Fallback, ", "))
+	row(i18n.T("bot.field.timeout"), b.Timeout)
+	row(i18n.T("bot.field.i_know"), i18n.T(map[bool]string{true: "bot.i_know_yes", false: "bot.i_know_no"}[b.IKnow]))
 	row(i18n.T("bot.field.recall"), i18n.T("scheduler.render.recall_value", strconv.Itoa(b.Recall)))
 	row(i18n.T("bot.field.runs"), strconv.Itoa(b.Runs))
 	if r := b.LastRun; r != nil {
@@ -241,6 +251,7 @@ func printBotView(b *BotView) {
 			fmt.Println(colorize(indent("    ", body), ColorGray))
 		}
 		row(i18n.T("bot.field.delivery"), r.Delivery)
+		row(i18n.T("bot.field.ran_on"), r.Model)
 	}
 }
 
@@ -250,7 +261,16 @@ func printBotLogs(b *BotView) {
 		return
 	}
 	for _, r := range b.History {
-		fmt.Printf("  %s %s\n", r.At.Format(time.RFC3339), r.Outcome)
+		head := r.At.Format(time.RFC3339) + " " + r.Outcome
+		if r.Model != "" {
+			head += " · " + r.Model
+		}
+		fmt.Println("  " + head)
+		if r.Transcript != "" {
+			fmt.Println(colorize(indent("    ", i18n.T("bot.logs.transcript")), ColorGray))
+			fmt.Println(colorize(indent("      ", r.Transcript), ColorGray))
+			fmt.Println(colorize(indent("    ", i18n.T("bot.logs.answer")), ColorGray))
+		}
 		if r.Result != "" {
 			fmt.Println(colorize(indent("    ", r.Result), ColorGray))
 		}
@@ -268,6 +288,7 @@ func (cli *ChatCLI) printBotUsage() {
 	fmt.Println("  /bot list")
 	fmt.Println("  /bot create <name> (--every D | --cron EXPR) --do \"<instructions>\" [--tools T] [--deliver TARGET]")
 	fmt.Println("              [--deliver-on always|success|failure|change] [--description T] [--skill S] [--recall N] [--timeout D] [--i-know]")
+	fmt.Println("              [--model M | --provider P --model M] [--fallback M]")
 	fmt.Println("  /bot show <name>")
 	fmt.Println("  /bot edit <name> [the flags of create; none removes --tools, --skill or --deliver]")
 	fmt.Println("  /bot pause <name> | resume <name> | run <name> | logs <name> | delete <name>")

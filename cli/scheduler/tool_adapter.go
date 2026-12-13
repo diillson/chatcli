@@ -98,6 +98,14 @@ type ToolInput struct {
 	// the run to call it; a rule that denies the tool still wins.
 	Tools FlexStrings `json:"tools,omitempty"`
 
+	// Model is the model an agent run or a prompt of the job runs on: a
+	// model name or "PROVIDER:model". Empty means the model the session
+	// (or the daemon) is on when the job fires. Fallback lists the models
+	// tried, in order, when the one before is refused by its provider
+	// (no credit, bad credentials, unknown model, provider down).
+	Model    string      `json:"model,omitempty"`
+	Fallback FlexStrings `json:"fallback,omitempty"`
+
 	// Deliver sends the job's result to a chat: "platform" (its home
 	// channel) or "platform:chat_id", one or several. DeliverOn narrows
 	// when: "always" (default), "success", "failure" or "change" (only
@@ -505,6 +513,9 @@ func buildJobFromInput(in *ToolInput, owner Owner) (*Job, error) {
 		}
 		act.Payload[PayloadTools] = tools
 	}
+	if err := setInputModel(&act, in); err != nil {
+		return nil, err
+	}
 	delivery, err := NormalizeDelivery(in.Deliver, in.DeliverOn)
 	if err != nil {
 		return nil, err
@@ -668,4 +679,18 @@ func (f *FlexStrings) UnmarshalJSON(data []byte) error {
 		*f = []string{one}
 	}
 	return nil
+}
+
+// setInputModel stores the model choice of a new job on its action.
+func setInputModel(act *Action, in *ToolInput) error {
+	var model *string
+	var fallback *[]string
+	if strings.TrimSpace(in.Model) != "" {
+		model = &in.Model
+	}
+	if len(in.Fallback) > 0 {
+		list := []string(in.Fallback)
+		fallback = &list
+	}
+	return setJobModel(act, model, fallback)
 }

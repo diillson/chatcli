@@ -357,3 +357,28 @@ func (c *errorLLMClient) SendPrompt(_ context.Context, _ string, _ []models.Mess
 
 // Ensure imports are used.
 var _ = time.Millisecond
+
+// The answer is kept apart from what the tools printed.
+func TestRunWorkerReAct_KeepsTheFinalAnswerApart(t *testing.T) {
+	client := &mockLLMClient{responses: []string{
+		`<tool_call name="@coder" args='{"cmd":"exec","args":{"cmd":"echo hi"}}' />`,
+		"the answer",
+	}}
+	config := WorkerReActConfig{MaxTurns: 5, SystemPrompt: "test", AllowedCommands: []string{"exec"}}
+	result, err := RunWorkerReAct(context.Background(), config, "do it", client, NewFileLockManager(), NewSkillSet(), denyAllPolicy{}, zap.NewNop())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := result.Metadata[MetadataFinalAnswer]; got != "the answer" {
+		t.Errorf("final answer = %q", got)
+	}
+	if !strings.Contains(result.Output, "BLOCKED BY POLICY") || !strings.Contains(result.Output, "the answer") {
+		t.Errorf("the output still carries everything, got %q", result.Output)
+	}
+}
+
+type denyAllPolicy struct{}
+
+func (denyAllPolicy) CheckAndPrompt(context.Context, string, string) (bool, string) {
+	return false, "refused for the test"
+}
