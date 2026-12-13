@@ -48,7 +48,7 @@ func (*BuiltinBotPlugin) Description() string {
 }
 
 // Version is the semver of the tool's surface.
-func (*BuiltinBotPlugin) Version() string { return "1.3.0" }
+func (*BuiltinBotPlugin) Version() string { return "1.4.0" }
 
 // Path is empty: the tool is built in.
 func (*BuiltinBotPlugin) Path() string { return "" }
@@ -69,8 +69,18 @@ func (*BuiltinBotPlugin) Usage() string {
             tools         what the run may call beyond files/search/shell/
                           git: "@websearch", "mcp:<server>" (every tool of
                           one MCP server), "mcp_<tool>", "mcp" (all MCP)
-            deliver       where the result goes: "telegram" (home channel),
-                          "slack:C123"; one or a list
+            deliver       where the result goes, one or a list: a chat
+                          ("telegram", "slack:C123"), a file
+                          ("file:~/out.jsonl"; .jsonl, .csv, .json or text
+                          by extension), an HTTP API that receives the
+                          record as JSON ("https://host/path"), a SQLite
+                          table ("sqlite:~/bots.db#results"), Redis
+                          ("redis://host:6379/0#list:key", also #stream:,
+                          #channel:, #key:)
+            deliver_headers  headers for the HTTP targets: "Name: value".
+                          Write a secret as ${CHATCLI_DELIVER_NAME} (in a
+                          target or a header); it is read from the
+                          environment when the result is sent
             deliver_on    "always" (default) | "success" | "failure" |
                           "change" (only when the result differs from the
                           previous one — use it for monitors)
@@ -125,7 +135,8 @@ func (*BuiltinBotPlugin) Schema() string {
 		{"name": "instructions", "type": "string", "description": "What the bot does on every run: a complete task for an agent that starts from nothing each time"},
 		{"name": "when", "type": "string", "description": "Recurring schedule: \"every 30m\", \"every 6h\", or cron \"0 9 * * 1-5\""},
 		{"name": "tools", "type": "array", "description": "Tools the run may call: \"@websearch\", \"mcp:<server>\", \"mcp_<tool>\", \"mcp\""},
-		{"name": "deliver", "type": "array", "description": "Chat targets for the result: \"telegram\", \"slack:C123\""},
+		{"name": "deliver", "type": "array", "description": "Where the result goes, one or several: a chat (\"telegram\", \"slack:C123\"), a file (\"file:~/out.jsonl\"; .jsonl, .csv, .json or text by extension), an HTTP API that receives the record as JSON (\"https://api.example.com/hook\"), a SQLite table (\"sqlite:~/bots.db#results\") or Redis (\"redis://host:6379/0#list:key\", also #stream:, #channel:, #key:). A secret is written as ${CHATCLI_DELIVER_NAME}, never in clear"},
+		{"name": "deliver_headers", "type": "array", "description": "Headers sent to the HTTP targets, \"Name: value\" (e.g. \"Authorization: Bearer ${CHATCLI_DELIVER_TOKEN}\"); \"none\" removes them"},
 		{"name": "deliver_on", "type": "string", "description": "always | success | failure | change"},
 		{"name": "description", "type": "string", "description": "One line on what the bot is for"},
 		{"name": "skills", "type": "array", "description": "Persona skills injected into each run"},
@@ -232,6 +243,7 @@ var botArgAliases = map[string]string{
 	"schedule": "when", "cron": "when",
 	"send_to": "deliver", "notify_to": "deliver", "channel": "deliver",
 	"deliver-on": "deliver_on", "i-know": "i_know",
+	"deliver-header": "deliver_headers", "deliver_header": "deliver_headers", "headers": "deliver_headers",
 	"tool": "tools", "skill": "skills", "memory": "recall", "remember": "recall",
 	"fallbacks": "fallback", "fallback_models": "fallback", "fallback_model": "fallback",
 	"i-know-shell": "i_know", "preauthorize": "i_know",

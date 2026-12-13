@@ -391,7 +391,7 @@ func agentShowRows(j *Job) []kv {
 		if on == "" {
 			on = DeliverAlways
 		}
-		rows = append(rows, kv{i18n.T("scheduler.render.delivers_to"), strings.Join(d.Targets, ", ") + " (" + on + ")"})
+		rows = append(rows, kv{i18n.T("scheduler.render.delivers_to"), strings.Join(RedactTargets(d.Targets), ", ") + " (" + on + ")"})
 	}
 	if j.KeepGoing {
 		rows = append(rows, kv{i18n.T("scheduler.render.on_failure"),

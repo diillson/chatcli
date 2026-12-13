@@ -1,0 +1,11 @@
+{
+  "sched.flag.deliver_header": "Header sent to the HTTP targets, \"Name: value\"; repeatable. A secret goes in as a reference to a CHATCLI_DELIVER_* variable",
+  "bot.field.deliver_headers": "Headers sent:",
+  "sched.sink.file": "A file: .jsonl, .csv, .json or text, by its extension",
+  "sched.sink.http": "An HTTP API: the result is POSTed as JSON",
+  "sched.sink.https": "An HTTPS API: the result is POSTed as JSON",
+  "sched.sink.sqlite": "A SQLite database: one row per result (#table picks the table)",
+  "sched.sink.redis": "Redis: #list:key (default), #stream:key, #channel:key or #key:key",
+  "sched.sink.rediss": "Redis over TLS",
+  "cfg.sched.no_delivery_vars": "(none set)"
+}

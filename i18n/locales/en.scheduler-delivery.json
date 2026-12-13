@@ -3,7 +3,7 @@
   "scheduler.render.delivers_to": "Delivers to",
   "scheduler.jobs.delivery_prefix": "delivery: ",
   "sched.flag.tools": "Session tools the agent run may call (@websearch, mcp_x, mcp:<server>, mcp)",
-  "sched.flag.deliver": "Send the result to a chat (telegram, slack:C123); repeatable",
+  "sched.flag.deliver": "Send the result: a chat (telegram, slack:C123), file:PATH, https://URL, sqlite:PATH, redis://HOST; repeatable",
   "sched.flag.deliver_on": "When to deliver: always, success, failure or change",
   "sched.deliver_on.always": "Every result",
   "sched.deliver_on.success": "Only successful results",

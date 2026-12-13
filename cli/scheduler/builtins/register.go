@@ -21,6 +21,9 @@ import (
 	"github.com/diillson/chatcli/cli/scheduler"
 	"github.com/diillson/chatcli/cli/scheduler/action"
 	"github.com/diillson/chatcli/cli/scheduler/condition"
+	// The delivery sinks register themselves: a process that only talks
+	// to the daemon still has to recognize their targets.
+	_ "github.com/diillson/chatcli/cli/scheduler/sink"
 )
 
 // RegisterAll installs every standard condition evaluator and action

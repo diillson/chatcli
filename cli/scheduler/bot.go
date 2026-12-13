@@ -48,7 +48,9 @@ type BotSpec struct {
 	Skills      FlexStrings `json:"skills,omitempty"`
 	Deliver     FlexStrings `json:"deliver,omitempty"`
 	DeliverOn   string      `json:"deliver_on,omitempty"`
-	Timeout     string      `json:"timeout,omitempty"`
+	// DeliverHeaders are "Name: value" headers for the HTTP targets.
+	DeliverHeaders FlexStrings `json:"deliver_headers,omitempty"`
+	Timeout        string      `json:"timeout,omitempty"`
 	// Recall is how many previous results each run is shown; nil means
 	// DefaultBotRecall, 0 means none.
 	Recall *int `json:"recall,omitempty"`
@@ -76,19 +78,20 @@ func (b BotSpec) JobInput() (ToolInput, error) {
 		recall = *b.Recall
 	}
 	return ToolInput{
-		Name:        name,
-		Description: strings.TrimSpace(b.Description),
-		When:        b.When,
-		Do:          BotAction(b.Instructions),
-		Tools:       b.Tools,
-		Skills:      NormalizeJobTools(b.Skills),
-		Deliver:     b.Deliver,
-		DeliverOn:   b.DeliverOn,
-		Timeout:     b.Timeout,
-		Recall:      recall,
-		IKnow:       b.IKnow,
-		Model:       b.Model,
-		Fallback:    b.Fallback,
+		Name:           name,
+		Description:    strings.TrimSpace(b.Description),
+		When:           b.When,
+		Do:             BotAction(b.Instructions),
+		Tools:          b.Tools,
+		Skills:         NormalizeJobTools(b.Skills),
+		Deliver:        b.Deliver,
+		DeliverOn:      b.DeliverOn,
+		Timeout:        b.Timeout,
+		DeliverHeaders: b.DeliverHeaders,
+		Recall:         recall,
+		IKnow:          b.IKnow,
+		Model:          b.Model,
+		Fallback:       b.Fallback,
 		// A bot outlives a bad run: one outage must not end it. It is
 		// paused, and says so, when it fails FailureStreakLimit times in
 		// a row.

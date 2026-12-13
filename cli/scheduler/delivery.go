@@ -21,6 +21,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -53,8 +54,13 @@ const deliveryMaxRunes = 3500
 
 // Delivery says where a job sends its result and when.
 type Delivery struct {
-	// Targets are "platform" (its home channel) or "platform:chat_id".
+	// Targets are "platform" (its home channel), "platform:chat_id", or
+	// the address of a sink: "file:~/out.jsonl", "https://…",
+	// "sqlite:~/bots.db", "redis://…" (see delivery_sink.go).
 	Targets []string `json:"targets"`
+	// Headers are "Name: value" headers sent with the result to every
+	// HTTP target.
+	Headers []string `json:"headers,omitempty"`
 	// On is one of the Deliver* modes; empty means DeliverAlways.
 	On string `json:"on,omitempty"`
 }
@@ -81,9 +87,32 @@ func AsDeliverer(b CLIBridge) (Deliverer, bool) {
 // on the platform part and deduplicated, the mode checked. A request with
 // no target is no delivery at all (nil, nil).
 func NormalizeDelivery(targets []string, on string) (*Delivery, error) {
+	return NormalizeDeliveryWithHeaders(targets, nil, on)
+}
+
+// NormalizeDeliveryWithHeaders is NormalizeDelivery for a delivery that
+// also sends headers to its HTTP targets.
+func NormalizeDeliveryWithHeaders(targets, headers []string, on string) (*Delivery, error) {
 	seen := make(map[string]bool, len(targets))
 	var clean []string
 	for _, raw := range targets {
+		// The address of a sink is one target, kept as written: a URL or
+		// a path may hold a comma and is case-sensitive.
+		if sink, ok := sinkOf(raw); ok {
+			t := strings.TrimSpace(raw)
+			if err := checkDeliveryVars(t); err != nil {
+				return nil, err
+			}
+			t, err := sink.Check(t)
+			if err != nil {
+				return nil, fmt.Errorf("deliver: %w", err)
+			}
+			if !seen[t] {
+				seen[t] = true
+				clean = append(clean, t)
+			}
+			continue
+		}
 		// "telegram, slack:C1" in one value is two targets.
 		for _, part := range strings.Split(raw, ",") {
 			t := strings.TrimSpace(part)
@@ -119,13 +148,20 @@ func NormalizeDelivery(targets []string, on string) (*Delivery, error) {
 	default:
 		return nil, fmt.Errorf("deliver_on: %q is not one of always, success, failure, change", on)
 	}
+	sendHeaders, err := normalizeDeliveryHeaders(headers)
+	if err != nil {
+		return nil, err
+	}
 	if len(clean) == 0 {
 		if mode != "" {
 			return nil, fmt.Errorf("deliver_on needs a deliver target")
 		}
+		if len(sendHeaders) > 0 {
+			return nil, fmt.Errorf("deliver_headers needs an http(s) deliver target")
+		}
 		return nil, nil
 	}
-	return &Delivery{Targets: clean, On: mode}, nil
+	return &Delivery{Targets: clean, Headers: sendHeaders, On: mode}, nil
 }
 
 // shouldDeliver decides whether result r is sent. baseline is the digest
@@ -208,28 +244,33 @@ func (s *Scheduler) deliverResult(ctx context.Context, j *Job, r ExecutionResult
 	if !d.shouldDeliver(r, baseline) {
 		return ""
 	}
-	sender, ok := AsDeliverer(s.bridge)
-	if !ok {
-		s.logger.Warn("scheduler: a job asks to deliver its result, but this process cannot send to a chat",
-			zap.String("job", name))
-		for _, target := range d.Targets {
-			s.trail.delivery(j.ID, name, r, target, TrailNotSent, "this process cannot send to a chat")
-		}
-		return "not sent: this process cannot send to a chat"
-	}
+	sender, _ := AsDeliverer(s.bridge)
 	sendCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), deliveryTimeout)
 	defer cancel()
 	text := deliveryText(name, r)
+	record := deliveryRecord(j.ID, name, r)
 	var sent, failed []string
 	for _, target := range d.Targets {
-		if err := sender.DeliverMessage(sendCtx, target, text); err != nil {
-			failed = append(failed, target+" ("+err.Error()+")")
+		shown := RedactTarget(target)
+		var err error
+		switch sink, isSink := sinkOf(target); {
+		case isSink:
+			err = sendToSink(sendCtx, sink, target, d.Headers, record)
+		case sender == nil:
+			s.logger.Warn("scheduler: a job asks to deliver its result, but this process cannot send to a chat",
+				zap.String("job", name))
+			err = errors.New("this process cannot send to a chat")
+		default:
+			err = sender.DeliverMessage(sendCtx, target, text)
+		}
+		if err != nil {
+			failed = append(failed, shown+" ("+err.Error()+")")
 			s.metrics.Deliveries.WithLabelValues("failed").Inc()
-			s.trail.delivery(j.ID, name, r, target, TrailNotSent, err.Error())
+			s.trail.delivery(j.ID, name, r, shown, TrailNotSent, err.Error())
 			continue
 		}
-		s.trail.delivery(j.ID, name, r, target, TrailSent, "")
-		sent = append(sent, target)
+		s.trail.delivery(j.ID, name, r, shown, TrailSent, "")
+		sent = append(sent, shown)
 		s.metrics.Deliveries.WithLabelValues("sent").Inc()
 	}
 	var note []string
@@ -250,5 +291,5 @@ func (d *Delivery) clone() *Delivery {
 	if d == nil {
 		return nil
 	}
-	return &Delivery{Targets: append([]string(nil), d.Targets...), On: d.On}
+	return &Delivery{Targets: append([]string(nil), d.Targets...), Headers: append([]string(nil), d.Headers...), On: d.On}
 }

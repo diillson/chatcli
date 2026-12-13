@@ -118,7 +118,7 @@ func TestSchedulerSurfaceDescribesBackgroundWaits(t *testing.T) {
 			t.Errorf("Schema lacks %q", want)
 		}
 	}
-	if p.Version() != "1.10.0" {
+	if p.Version() != "1.11.0" {
 		t.Errorf("version %s: the surface changed, bump it", p.Version())
 	}
 }
