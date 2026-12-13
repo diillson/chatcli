@@ -64,6 +64,14 @@ func (c *RemoteClient) Close() error {
 	return c.conn.Close()
 }
 
+// Closed reports whether the connection is gone: closed here, or dropped
+// by a daemon that stopped.
+func (c *RemoteClient) Closed() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.closed
+}
+
 // Ping confirms the daemon is responsive.
 func (c *RemoteClient) Ping(ctx context.Context) error {
 	_, err := c.call(ctx, Frame{Kind: KindPing})

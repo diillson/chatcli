@@ -22,7 +22,22 @@ import (
 // point.
 func (p *BuiltinSchedulerPlugin) IsReadOnly(args []string) bool {
 	sub := canonicalSchedulerCmd(schedulerSubcommand(args))
+	if sub == "daemon" {
+		// Reading the daemon's status changes nothing; starting or
+		// stopping it moves every job to another process.
+		return schedulerDaemonActionOf(args) == "status"
+	}
 	return sub == "query" || sub == "list"
+}
+
+// schedulerDaemonActionOf reads the action of a daemon call from the raw
+// arguments, in any of the shapes the tool accepts.
+func schedulerDaemonActionOf(args []string) string {
+	_, inner, err := parseSchedulerInvocation(args)
+	if err != nil {
+		return "status"
+	}
+	return schedulerDaemonAction(inner)
 }
 
 // IsConcurrencySafe matches IsReadOnly: two queries or two lists can
@@ -62,6 +77,8 @@ func (p *BuiltinSchedulerPlugin) DescribeCall(args []string) string {
 		if u := extractStringArg(args, "until"); u != "" {
 			return i18n.T("plugins.scheduler.describe.wait", u)
 		}
+	case "daemon":
+		return i18n.T("plugins.scheduler.describe.daemon", schedulerDaemonActionOf(args))
 	case "list":
 		return i18n.T("plugins.scheduler.describe.list")
 	case "clear":

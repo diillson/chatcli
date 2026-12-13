@@ -152,6 +152,10 @@ type DaemonStats struct {
 	WALSegments int                     `json:"wal_segments"`
 	Connections int                     `json:"connections"`
 	Breakers    map[string]BreakerState `json:"breakers,omitempty"`
+	// Provider and Model name what agent tasks and prompts run on. Both
+	// are empty for a daemon that can run neither.
+	Provider string `json:"provider,omitempty"`
+	Model    string `json:"model,omitempty"`
 }
 
 // PruneResult is returned for Kind=prune.

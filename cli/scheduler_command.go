@@ -328,33 +328,50 @@ func (cli *ChatCLI) jobsLogs(ctx context.Context, args []string) {
 func (cli *ChatCLI) jobsDaemon(ctx context.Context, args []string) {
 	sub := "status"
 	if len(args) > 0 {
-		sub = args[0]
+		sub = strings.ToLower(args[0])
+	}
+	report := func(msg string, err error) {
+		if err != nil {
+			fmt.Println(colorize("  ❌ "+err.Error(), ColorRed))
+			return
+		}
+		fmt.Println("  " + msg)
 	}
 	switch sub {
 	case "status":
-		if cli.schedulerRemote != nil {
-			ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
-			defer cancel()
-			stats, err := cli.schedulerRemote.Stats(ctx)
-			if err != nil {
-				fmt.Println(colorize("  ❌ "+err.Error(), ColorRed))
-				return
-			}
-			fmt.Printf("  %s\n  uptime   : %s\n  jobs     : %d active, queue=%d\n  wal segs : %d\n  clients  : %d\n",
-				i18n.T("scheduler.daemon.status_header"),
-				stats.Uptime, stats.JobsActive, stats.QueueDepth, stats.WALSegments, stats.Connections)
+		fmt.Println(renderSchedulerDaemonStatus(cli.schedulerDaemonState(ctx)))
+	case "start":
+		report(cli.startSchedulerDaemon(ctx))
+	case "stop":
+		report(cli.stopSchedulerDaemon(ctx))
+	case "restart":
+		if _, err := cli.stopSchedulerDaemon(ctx); err != nil {
+			report("", err)
 			return
 		}
-		if cli.scheduler != nil {
-			fmt.Println("  " + i18n.T("scheduler.daemon.local"))
-			return
-		}
-		fmt.Println(colorize("  "+i18n.T("scheduler.daemon.none"), ColorGray))
-	case "start", "stop", "restart":
-		fmt.Println(colorize("  "+i18n.T("scheduler.daemon.use_subcommand"), ColorYellow))
+		report(cli.startSchedulerDaemon(ctx))
 	default:
 		fmt.Println(colorize("  "+i18n.T("scheduler.daemon.unknown", sub), ColorYellow))
 	}
+}
+
+// renderSchedulerDaemonStatus is the text of `/jobs daemon`.
+func renderSchedulerDaemonStatus(st SchedulerDaemonStatus) string {
+	switch {
+	case st.Running && st.Stats != nil:
+		model := i18n.T("scheduler.daemon.no_model")
+		if st.Stats.Model != "" {
+			model = st.Stats.Provider + " / " + st.Stats.Model
+		}
+		return "  " + i18n.T("scheduler.daemon.status_header") + "\n" +
+			i18n.T("scheduler.daemon.status_body", st.Socket, st.Stats.Uptime, st.Stats.JobsActive,
+				st.Stats.QueueDepth, st.Stats.Connections, model)
+	case st.Running:
+		return "  " + i18n.T("scheduler.daemon.status_header") + " " + st.Socket
+	case st.InProcess:
+		return "  " + i18n.T("scheduler.daemon.local")
+	}
+	return colorize("  "+i18n.T("scheduler.daemon.none"), ColorGray)
 }
 
 // jobsClear removes terminal jobs from the in-memory store and the WAL

@@ -49,6 +49,33 @@ type schedulerBridge struct {
 	// that never agendas shell jobs pays zero cost.
 	policyMu  sync.RWMutex
 	policyMgr *coder.PolicyManager
+
+	// routeMu serializes the daemon's adoption of the operator's model.
+	routeMu sync.Mutex
+}
+
+// route returns the model client a scheduled run uses, with its provider
+// and model names. Inside the daemon it first adopts the model the
+// interactive session switched to (the same mirror the gateway reads), so
+// a job runs on the model the operator is on now rather than the one the
+// daemon booted with. Jobs run in parallel: the adoption is serialized
+// here, and runs read the session's client only through this method.
+func (b *schedulerBridge) route() (client.LLMClient, string, string) {
+	if b.cli == nil {
+		return nil, "", ""
+	}
+	b.routeMu.Lock()
+	defer b.routeMu.Unlock()
+	if b.cli.schedulerDaemon {
+		b.cli.refreshGatewayModel()
+	}
+	return b.cli.Client, b.cli.Provider, b.cli.Model
+}
+
+// ActiveModel implements scheduler.ModelReporter.
+func (b *schedulerBridge) ActiveModel() (provider, model string) {
+	_, provider, model = b.route()
+	return provider, model
 }
 
 func newSchedulerBridge(cli *ChatCLI) *schedulerBridge {
@@ -339,7 +366,11 @@ func (b *schedulerBridge) RunCoderTask(ctx context.Context, task string, dangero
 // CoderSystemPrompt for /coder) on top, and (d) lists the same full
 // tool set workers/subagent.go grants for read_only=false runs.
 func (b *schedulerBridge) runHeadlessAgent(ctx context.Context, task, systemPreface, description string, dangerousConfirmed bool, skillNames []string) (string, error) {
-	if b.cli == nil || b.cli.Client == nil {
+	if b.cli == nil {
+		return "", fmt.Errorf("scheduler: LLM client not initialized")
+	}
+	llm, _, _ := b.route()
+	if llm == nil {
 		return "", fmt.Errorf("scheduler: LLM client not initialized")
 	}
 	if strings.TrimSpace(task) == "" {
@@ -386,7 +417,7 @@ func (b *schedulerBridge) runHeadlessAgent(ctx context.Context, task, systemPref
 		runCtx,
 		cfg,
 		task,
-		b.cli.Client,
+		llm,
 		workers.NewFileLockManager(),
 		nil, // skills — not propagated to scheduled tasks for now
 		pc,
@@ -570,11 +601,12 @@ func (b *schedulerBridge) SendLLMPrompt(ctx context.Context, system, prompt stri
 	// clients keep last-write usage state, and a scheduled call sharing
 	// b.cli.Client would clobber (and be clobbered by) a concurrent
 	// interactive turn's usage — cross-recording each other's tokens.
-	c, err := b.cli.manager.GetClient(b.cli.Provider, b.cli.Model)
+	shared, provider, model := b.route()
+	c, err := b.cli.manager.GetClient(provider, model)
 	if err != nil || c == nil {
 		// Fall back to the shared client rather than failing the job; usage
 		// below is a self-contained estimate, so accounting stays correct.
-		c = b.cli.Client
+		c = shared
 	}
 	if c == nil {
 		return "", 0, 0, fmt.Errorf("scheduler: no LLM client configured")
@@ -596,9 +628,9 @@ func (b *schedulerBridge) SendLLMPrompt(ctx context.Context, system, prompt stri
 	// GetUsageOrEstimate: even on a dedicated client the estimate is
 	// self-contained and immune to any state sharing a fallback path keeps.
 	usage := models.EstimateFromChars(len(system)+len(prompt), len(text))
-	cost := estimateTurnCostUSD(b.cli.Provider, b.cli.Model, usage)
+	cost := estimateTurnCostUSD(provider, model, usage)
 	if b.cli.costTracker != nil {
-		b.cli.costTracker.RecordRealUsage(b.cli.Provider, b.cli.Model, usage)
+		b.cli.costTracker.RecordRealUsage(provider, model, usage)
 	}
 	return text, usage.TotalTokens, cost, nil
 }
@@ -722,7 +754,10 @@ func (b *schedulerBridge) WorkspaceDir() string {
 }
 
 // LLMClient exposes the live client.
-func (b *schedulerBridge) LLMClient() client.LLMClient { return b.cli.Client }
+func (b *schedulerBridge) LLMClient() client.LLMClient {
+	c, _, _ := b.route()
+	return c
+}
 
 // AppendHistory inserts a message into chat history.
 func (b *schedulerBridge) AppendHistory(msg models.Message) {

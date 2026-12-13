@@ -1,0 +1,14 @@
+{
+  "scheduler.daemon.already_running": "Já existe um daemon do agendador rodando em %s.",
+  "scheduler.daemon.claimed": "Outro daemon do agendador (pid %s) já está iniciando neste diretório de dados.",
+  "scheduler.daemon.handover_timeout": "As sessões do chatcli abertas não entregaram os jobs a tempo (pid %s). Feche-as ou tente de novo; o daemon não iniciou, então nenhum job roda duas vezes.",
+  "scheduler.daemon.start_failed": "O daemon não iniciou: %s",
+  "scheduler.daemon.started": "Daemon rodando: os jobs continuam disparando depois que este terminal fechar. %s",
+  "scheduler.daemon.not_running": "Nenhum daemon do agendador está rodando.",
+  "scheduler.daemon.stop_failed": "O daemon não parou: %s",
+  "scheduler.daemon.stopped": "Daemon parado. Esta sessão volta a rodar os jobs, enquanto estiver aberta.",
+  "scheduler.daemon.no_model": "nenhum (tarefas de agente e prompts não rodam)",
+  "scheduler.daemon.status_body": "  socket   : %s\n  uptime   : %s\n  jobs     : %d ativos, fila=%d\n  clientes : %d\n  modelo   : %s",
+  "scheduler.daemon.self_control": "O daemon do agendador não pode iniciar ou parar a si mesmo a partir de um dos próprios jobs.",
+  "plugins.scheduler.describe.daemon": "Daemon do agendador: %s"
+}

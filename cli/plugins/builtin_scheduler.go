@@ -55,6 +55,16 @@ type SchedulerCleaner interface {
 	ClearJobs(ctx context.Context, owner SchedulerOwner, inputJSON string) (string, error)
 }
 
+// SchedulerDaemonController is an OPTIONAL capability of the wired
+// SchedulerAdapter: reading, starting and stopping the detached daemon
+// that keeps the jobs running after the session closes. Separate interface
+// for the same reason as SchedulerPauser.
+type SchedulerDaemonController interface {
+	// DaemonControl runs action ("status", "start", "stop", "restart")
+	// and returns a JSON report of the daemon afterwards.
+	DaemonControl(ctx context.Context, action string) (string, error)
+}
+
 // SchedulerOwner is the package-local mirror of scheduler.Owner (the
 // plugins package cannot import cli/scheduler without an import cycle).
 type SchedulerOwner struct {
@@ -148,6 +158,12 @@ Subcommands (use cmd + args; do/when are required for schedule):
   resume    {id}              put a paused job back in the queue
   clear     {filter?:{statuses, name_substr}, older_than?:"24h"}
             drop FINISHED jobs from history (live jobs are never touched)
+  daemon    {action:"status"|"start"|"stop"|"restart"}
+            the detached process that runs the jobs. Without it jobs only
+            fire while a chatcli session is open; "start" moves every job
+            to the daemon, which keeps firing them (agent tasks, prompts,
+            shell, webhooks) after the terminal closes. Start it when the
+            user wants something to keep running in the background.
 
 Durations accept "30s", "5m", "2h", "1d", "10 min", "2 hours". A duration
 that cannot be read is an error, not a silent default.
@@ -162,7 +178,7 @@ the job pre-authorizes itself at fire time (denylist rules still reject):
 }
 
 // Version is semver; bumped when the surface changes.
-func (*BuiltinSchedulerPlugin) Version() string { return "1.3.0" }
+func (*BuiltinSchedulerPlugin) Version() string { return "1.4.0" }
 
 // Path is empty for builtin plugins.
 func (*BuiltinSchedulerPlugin) Path() string { return "" }
@@ -289,6 +305,18 @@ func (*BuiltinSchedulerPlugin) Schema() string {
 					`{"cmd":"clear","args":{"filter":{"statuses":["failed","timed_out"]}}}`,
 				},
 			},
+			{
+				"name": "daemon",
+				"description": "Read, start or stop the detached daemon that runs the jobs. Without a daemon, jobs only fire while a chatcli session is open; " +
+					"start moves every job to the daemon, which keeps firing them after the terminal closes.",
+				"flags": []map[string]interface{}{
+					{"name": "action", "type": "string", "description": "\"status\" (default), \"start\", \"stop\" or \"restart\""},
+				},
+				"examples": []string{
+					`{"cmd":"daemon","args":{"action":"status"}}`,
+					`{"cmd":"daemon","args":{"action":"start"}}`,
+				},
+			},
 		},
 	}
 	data, _ := json.Marshal(schema)
@@ -335,6 +363,12 @@ func (p *BuiltinSchedulerPlugin) ExecuteWithStream(ctx context.Context, args []s
 			return "", errors.New("@scheduler clear: not available in this session")
 		}
 		return cl.ClearJobs(ctx, adapter.Owner(), inner)
+	case "daemon":
+		dc, ok := adapter.(SchedulerDaemonController)
+		if !ok {
+			return "", errors.New("@scheduler daemon: not available in this session")
+		}
+		return dc.DaemonControl(ctx, schedulerDaemonAction(inner))
 	case "schedule":
 		return adapter.ScheduleJob(ctx, adapter.Owner(), inner)
 	case "wait":
@@ -356,7 +390,7 @@ func (p *BuiltinSchedulerPlugin) ExecuteWithStream(ctx context.Context, args []s
 		return pz.ResumeJob(ctx, adapter.Owner(), inner)
 	default:
 		return "", fmt.Errorf(
-			"@scheduler: unknown cmd %q (valid: schedule|wait|query|list|cancel|pause|resume|clear). "+
+			"@scheduler: unknown cmd %q (valid: schedule|wait|query|list|cancel|pause|resume|clear|daemon). "+
 				`Example: {"cmd":"schedule","args":{"name":"x","when":"+5m","do":"/run echo hi"}}`,
 			cmd,
 		)
@@ -441,8 +475,29 @@ func canonicalSchedulerCmd(s string) string {
 		return "resume"
 	case "clear", "clean", "prune", "clear_jobs":
 		return "clear"
+	case "daemon", "background":
+		return "daemon"
 	}
 	return ""
+}
+
+// schedulerDaemonAction reads the action of a daemon call, "status" when
+// none is given. It accepts the object form and a bare word, which is what
+// the argv spelling ("daemon start") leaves in inner.
+func schedulerDaemonAction(inner string) string {
+	var in struct {
+		Action string `json:"action"`
+		Op     string `json:"op"`
+		ID     string `json:"id"`
+	}
+	_ = json.Unmarshal([]byte(inner), &in)
+	for _, v := range []string{in.Action, in.Op, in.ID, strings.Trim(inner, "\"{} ")} {
+		switch v = strings.ToLower(strings.TrimSpace(v)); v {
+		case "status", "start", "stop", "restart":
+			return v
+		}
+	}
+	return "status"
 }
 
 // schedulerFlagsToJSON converts ["--key","value","--bool",...] into a

@@ -589,7 +589,19 @@ type ChatCLI struct {
 	schedulerRemote *scheduler.RemoteClient
 	schedulerSocket string
 	schedulerCancel context.CancelFunc
-	schedulerDirty  int32 // atomic — bumped by scheduler events for prompt refresh
+	// The scheduler can change hands while the session lives: it yields
+	// to a daemon and comes back when the daemon goes (scheduler_daemon.go).
+	// schedulerRouteMu guards the swap; schedulerPending asks the next
+	// command to look for a scheduler again; schedulerRelease removes this
+	// session's record as the process running the jobs; schedulerParent is
+	// the context the scheduler is rebuilt under; schedulerDaemon marks the
+	// process that IS the daemon.
+	schedulerRouteMu sync.Mutex
+	schedulerPending bool
+	schedulerRelease func()
+	schedulerParent  context.Context
+	schedulerDaemon  bool
+	schedulerDirty   int32 // atomic — bumped by scheduler events for prompt refresh
 	// jobNotices decides which finished jobs this terminal announces;
 	// replInteractive gates it to the interactive loop, the only place
 	// where printing above the prompt means anything.
