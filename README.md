@@ -179,7 +179,7 @@ Measured, not claimed: on [LongMemEval-S](https://chatcli.edilsonfreitas.com/con
 <td valign="top">
 
 ### ⏱️ Scheduler and bots
-Durable jobs with cron, wait-until conditions and dependencies; a daemon keeps them running with the terminal closed; agents can park themselves and wake on a condition. **Bots** are recurring agent tasks you create with `/bot` or by asking: they use builtin and MCP tools, deliver the result to a chat, a file, an HTTP API or a database (SQLite, Redis, DynamoDB, MongoDB/DocumentDB, or any other through a plugin), remember their last runs, and can run on their own model with fallbacks for when a provider refuses the run. [Scheduler →](https://chatcli.edilsonfreitas.com/tools/scheduler) · [Bots →](https://chatcli.edilsonfreitas.com/tools/bots)
+Durable jobs with cron, wait-until conditions and dependencies; a daemon keeps them running with the terminal closed; agents can park themselves and wake on a condition. **Bots** are recurring agent tasks you create with `/bot` or by asking: they use builtin and MCP tools, deliver the result to a chat, a file, an HTTP API or a database (SQLite, Redis, DynamoDB, MongoDB/DocumentDB, or any other through a plugin), remember their last runs, and can run on their own model with fallbacks for when a provider refuses the run. Every run leaves a step-by-step trail you can read, follow live and measure, from the terminal, by the model, or in the Bots view of the web UI. [Scheduler →](https://chatcli.edilsonfreitas.com/tools/scheduler) · [Bots →](https://chatcli.edilsonfreitas.com/tools/bots)
 
 </td>
 <td valign="top">

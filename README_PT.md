@@ -179,7 +179,7 @@ Medido, não prometido: no [LongMemEval-S](https://chatcli.edilsonfreitas.com/pt
 <td valign="top">
 
 ### ⏱️ Scheduler e bots
-Jobs duráveis com cron, condições de espera e dependências; um daemon os mantém rodando com o terminal fechado; os agentes podem se estacionar e acordar numa condição. **Bots** são tarefas de agente recorrentes que você cria com `/bot` ou pedindo: usam tools builtin e de MCP, entregam o resultado num chat, arquivo, API HTTP ou banco de dados (SQLite, Redis, DynamoDB, MongoDB/DocumentDB, ou qualquer outro por um plugin), lembram das últimas execuções e podem rodar num modelo próprio, com modelos de reserva para quando um provider recusa a execução. [Scheduler →](https://chatcli.edilsonfreitas.com/pt/tools/scheduler) · [Bots →](https://chatcli.edilsonfreitas.com/pt/tools/bots)
+Jobs duráveis com cron, condições de espera e dependências; um daemon os mantém rodando com o terminal fechado; os agentes podem se estacionar e acordar numa condição. **Bots** são tarefas de agente recorrentes que você cria com `/bot` ou pedindo: usam tools builtin e de MCP, entregam o resultado num chat, arquivo, API HTTP ou banco de dados (SQLite, Redis, DynamoDB, MongoDB/DocumentDB, ou qualquer outro por um plugin), lembram das últimas execuções e podem rodar num modelo próprio, com modelos de reserva para quando um provider recusa a execução. Cada execução deixa uma trilha passo a passo que você lê, acompanha ao vivo e mede, pelo terminal, pelo modelo ou na aba Bots da web UI. [Scheduler →](https://chatcli.edilsonfreitas.com/pt/tools/scheduler) · [Bots →](https://chatcli.edilsonfreitas.com/pt/tools/bots)
 
 </td>
 <td valign="top">
