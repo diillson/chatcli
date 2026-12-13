@@ -318,6 +318,79 @@
   :root[data-skin] button.danger, :root[data-skin] .mic.rec { border-color:var(--err); }
   :root[data-skin] .switch input:checked + .track { border-color:var(--ok); }
   :root[data-skin] .seg button.on { box-shadow:inset 0 -2px 0 var(--strong); }
+  /* ---------- bots ---------- */
+  #bots { display:none; grid-row:1 / -1; min-height:0; grid-template-columns:clamp(230px, 18vw, 310px) minmax(0,1fr); grid-template-rows:minmax(0,1fr); }
+  #app.bots #bots { display:grid; }
+  #app.bots #transcript, #app.bots #composer { display:none; }
+  #botsCount { margin-left:6px; color:var(--ok); font-size:10.5px; }
+  #bots .col { display:flex; flex-direction:column; min-height:0; min-width:0; }
+  #bots .col.side { border-right:1px solid var(--border); }
+  #bots .scroll { overflow:auto; flex:1; min-height:0; }
+  #bots .pad { padding:14px 18px; max-width:1180px; }
+  #bots .bhead { display:flex; gap:8px; align-items:center; padding:8px 10px; border-bottom:1px solid var(--border); }
+  #bots .bhead .grow { flex:1; }
+  .bot { padding:9px 12px; border-bottom:1px solid var(--border); cursor:pointer; display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:3px 8px; align-items:center; }
+  .bot:hover { background:var(--panel2); }
+  .bot.on { background:var(--panel2); box-shadow:inset 2px 0 0 var(--brand); }
+  .bot b { color:var(--strong); font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .bot .sub { grid-column:2 / 4; color:var(--muted); font-size:11px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .dot { width:8px; height:8px; border-radius:50%; background:var(--faint); flex:none; }
+  .dot.ok { background:var(--ok); } .dot.err { background:var(--err); } .dot.paused { background:var(--warn); } .dot.run { background:var(--accent); }
+  .spark { display:flex; align-items:flex-end; gap:1px; height:16px; }
+  .spark i { width:4px; min-height:2px; background:var(--ok); border-radius:1px; }
+  .spark i.f { background:var(--err); } .spark i.z { background:var(--border); }
+  #botBar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:10px 18px; border-bottom:1px solid var(--border); }
+  #botBar h2 { margin:0; font-size:15px; color:var(--strong); }
+  #botBar .meta { color:var(--muted); font-size:11.5px; }
+  #botBar .grow { flex:1; }
+  #botNote { display:none; padding:7px 18px; border-bottom:1px solid var(--border); color:var(--warn); font-size:11.5px; }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:10px; margin-bottom:16px; }
+  .tile { border:1px solid var(--border); border-radius:8px; padding:10px 12px; background:var(--panel2); min-width:0; }
+  .tile .k { color:var(--muted); font-size:10px; text-transform:uppercase; letter-spacing:.1em; }
+  .tile .v { font-size:21px; color:var(--strong); line-height:1.25; font-variant-numeric:tabular-nums; }
+  .tile .s { color:var(--muted); font-size:11px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .tile.bad .v { color:var(--err); } .tile.good .v { color:var(--ok); }
+  .bsec { margin:0 0 16px; }
+  .bsec h4 { margin:0 0 6px; font-size:10.5px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); font-weight:600; }
+  .days { display:flex; align-items:flex-end; gap:3px; height:120px; border-bottom:1px solid var(--border); }
+  .days .d { flex:1; min-width:3px; height:100%; display:flex; flex-direction:column; justify-content:flex-end; }
+  .days .d i { display:block; background:var(--ok); border-radius:2px 2px 0 0; }
+  .days .d i.f { background:var(--err); border-radius:0; }
+  .daxis { display:flex; justify-content:space-between; color:var(--faint); font-size:10px; padding-top:3px; }
+  .legend { display:flex; gap:14px; color:var(--muted); font-size:11px; margin-top:4px; }
+  .legend i { display:inline-block; width:8px; height:8px; border-radius:2px; margin-right:5px; background:var(--ok); } .legend i.f { background:var(--err); }
+  .btable { width:100%; border-collapse:collapse; font-size:12px; }
+  .btable th { text-align:left; color:var(--muted); font-weight:500; font-size:10.5px; text-transform:uppercase; letter-spacing:.08em; padding:5px 8px; border-bottom:1px solid var(--border); }
+  .btable td { padding:6px 8px; border-bottom:1px solid var(--border); vertical-align:top; }
+  .btable td.n, .btable th.n { text-align:right; font-variant-numeric:tabular-nums; }
+  .btable tr.pick { cursor:pointer; } .btable tr.pick:hover td { background:var(--panel2); }
+  .kv { display:grid; grid-template-columns:140px minmax(0,1fr); gap:5px 12px; font-size:12px; }
+  .kv dt { color:var(--muted); } .kv dd { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .runx { border:1px solid var(--border); border-radius:8px; margin-bottom:8px; background:var(--panel2); }
+  .runx summary { display:flex; flex-wrap:wrap; gap:10px; align-items:center; padding:8px 12px; cursor:pointer; list-style:none; }
+  .runx summary::-webkit-details-marker { display:none; }
+  .runx .meta { color:var(--muted); font-size:11.5px; }
+  .runx .body { border-top:1px solid var(--border); padding:6px 0; }
+  .runx pre { margin:6px 12px; white-space:pre-wrap; overflow-wrap:anywhere; font:11.5px var(--mono); max-height:340px; overflow:auto; }
+  .step { display:grid; grid-template-columns:92px 88px minmax(0,1fr) auto; gap:10px; padding:3px 12px; font:11.5px var(--mono); }
+  .step .c { color:var(--faint); } .step .k { color:var(--accent); } .step .x { overflow-wrap:anywhere; } .step .m { color:var(--muted); text-align:right; }
+  .step.err .k, .step.err .x { color:var(--err); } .step.warn .k { color:var(--warn); } .step.end .k { color:var(--brand); }
+  .oc { border:1px solid var(--border); border-radius:999px; padding:0 8px; font-size:10.5px; }
+  .oc.ok { color:var(--ok); border-color:color-mix(in srgb, var(--ok) 50%, var(--border)); }
+  .oc.err { color:var(--err); border-color:color-mix(in srgb, var(--err) 50%, var(--border)); }
+  .oc.paused { color:var(--warn); border-color:color-mix(in srgb, var(--warn) 50%, var(--border)); }
+  #botLive { font:11.5px var(--mono); }
+  .bempty { color:var(--muted); padding:40px 18px; text-align:center; }
+  :root:not([data-skin]) .tile, :root:not([data-skin]) .runx { border-radius:12px; background:color-mix(in srgb, var(--panel2) 58%, transparent); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); }
+  :root:not([data-skin]) .tile .v { text-shadow:0 0 18px color-mix(in srgb, var(--accent) 35%, transparent); }
+  :root:not([data-skin]) .bot.on { background:color-mix(in srgb, var(--brand) 10%, transparent); }
+  :root:not([data-skin]) .dot.ok { box-shadow:0 0 8px var(--ok); } :root:not([data-skin]) .dot.err { box-shadow:0 0 8px var(--err); } :root:not([data-skin]) .dot.run { box-shadow:0 0 8px var(--accent); }
+  :root:not([data-skin]) .days .d i { box-shadow:0 0 10px color-mix(in srgb, var(--ok) 35%, transparent); }
+  @media (max-width: 760px) {
+    #bots { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); }
+    #bots .col.side { border-right:0; border-bottom:1px solid var(--border); max-height:32vh; }
+    .step { grid-template-columns:70px minmax(0,1fr); } .step .k, .step .m { grid-column:2; text-align:left; }
+  }
   /* ---------- team room ---------- */
   #team { display:none; grid-row:1 / -1; min-height:0; grid-template-columns:clamp(200px, 16vw, 260px) minmax(0,1fr); grid-template-rows:minmax(0,1fr); }
   #app.team #team { display:grid; }
@@ -459,7 +532,8 @@
     </div>
     <span class="seg" id="viewSeg" style="display:none">
       <button id="btnChat" class="on" data-i18n="view.chat">Conversation</button>
-      <button id="btnTeam"><span data-i18n="btn.team">Team</span><span id="teamCount"></span></button>
+      <button id="btnTeam" style="display:none"><span data-i18n="btn.team">Team</span><span id="teamCount"></span></button>
+      <button id="btnBots" style="display:none"><span data-i18n="btn.bots">Bots</span><span id="botsCount"></span></button>
     </span>
     <div class="tools">
       <span class="chip" id="cost" title="cost">$0.0000</span>
@@ -525,6 +599,27 @@
         <span class="hint keys" data-i18n="composer.keys">Enter sends · Shift+Enter new line · / commands · @ tools</span>
       </div>
     </div>
+    <section id="bots">
+      <div class="col side">
+        <div class="bhead">
+          <button class="ghost" id="botNew" data-i18n="bots.new">+ New bot</button>
+          <span class="grow"></span>
+          <button class="ghost" id="botAll" data-i18n="bots.all">All bots</button>
+        </div>
+        <div class="scroll"><div id="botsList"></div></div>
+      </div>
+      <div class="col">
+        <div id="botBar"></div>
+        <div id="botNote"></div>
+        <div class="tabs" id="botTabs" style="display:none">
+          <button data-tab="overview" class="on" data-i18n="bots.tab.overview">Overview</button>
+          <button data-tab="trail" data-i18n="bots.tab.trail">Trail</button>
+          <button data-tab="live" data-i18n="bots.tab.live">Live</button>
+          <button data-tab="results" data-i18n="bots.tab.results">Results</button>
+        </div>
+        <div class="scroll" id="botScroll"><div class="pad" id="botBody"></div></div>
+      </div>
+    </section>
     <section id="team">
       <div class="col side">
         <button class="ghost" id="teamNew" style="display:none" data-i18n="team.agent.new">+ New agent</button>
@@ -615,6 +710,23 @@ const $$ = s => Array.from(document.querySelectorAll(s));
 
 // ---------- i18n: English defaults, overridden by the strings the server ships ----------
 const DEFAULTS = {
+  'bots.v.deliver':'Delivers to','bots.v.headers':'HTTP headers',
+  'bots.all':'All bots','bots.c.avg':'Average','bots.c.blocked':'Blocked','bots.c.bot':'Bot','bots.c.calls':'Calls','bots.c.delivery':'Delivery',
+  'bots.c.errors':'Errors','bots.c.last':'Last run','bots.c.max':'Slowest','bots.c.next':'Next run','bots.c.schedule':'Schedule','bots.c.tool':'Tool',
+  'bots.count':'{n} bots','bots.days':'Last {n} d','bots.daysAll':'All time','bots.delete':'Delete','bots.deleteConfirm':'Delete the bot {name}? Its history and trail go with it.','bots.done.delete':'{name} deleted',
+  'bots.done.pause':'{name} paused','bots.done.resume':'{name} resumed','bots.done.run':'{name} is running now','bots.edit':'Edit','bots.empty':'No bots yet. Create one with “+ New bot”, with /bot in the terminal, or just ask for one.','bots.f.deliver':'Deliver to (one target per line: a chat, file:, an HTTP address, sqlite:, redis:, dynamodb:, mongodb:, plugin:)',
+  'bots.f.deliverOn':'Deliver','bots.f.description':'Description','bots.f.fallback':'Fallback models','bots.f.headers':'HTTP headers (one per line; leave empty to keep, “none” removes)','bots.f.headersKept':'set now: {names}','bots.f.iknow':'May act without asking',
+  'bots.f.iknowLong':'Runs may call what the security policy would ask about (nobody is there to answer)','bots.f.instructions':'Instructions','bots.f.model':'Model','bots.f.name':'Name','bots.f.recall':'Runs remembered','bots.f.skills':'Skills',
+  'bots.f.timeout':'Time limit','bots.f.tools':'Tools','bots.f.when':'Schedule (every 1h, a cron expression, or a time)','bots.failed':'Failed','bots.fleet':'All bots','bots.h.bots':'Bots',
+  'bots.h.config':'Configuration','bots.h.days':'Runs per day','bots.h.models':'Models the runs ended on','bots.h.reasons':'Why runs failed','bots.h.tools':'Tools','bots.k.answer':'answer',
+  'bots.k.delivery':'delivery','bots.k.end':'end','bots.k.model':'model','bots.k.refused':'refused','bots.k.start':'start','bots.k.step':'step',
+  'bots.k.tool':'tool','bots.lastResult':'Last result','bots.liveHint':'Following the bot: new steps appear here as they happen.','bots.new':'+ New bot','bots.next':'next {when}','bots.no':'no',
+  'bots.noRuns':'No runs recorded yet.','bots.ok':'Succeeded','bots.pause':'Pause','bots.paused':'paused','bots.pausedBecause':'Paused because','bots.reload':'Refresh',
+  'bots.resultsHint':'What each run answered, and where it was delivered.','bots.resume':'Resume','bots.run':'Run now','bots.running':'running','bots.save':'Save','bots.saved':'Bot {name} saved',
+  'bots.steps':'{n} steps','bots.t.bots':'Bots','bots.t.botsSub':'{active} active · {paused} paused','bots.t.deliveries':'Deliveries','bots.t.notSent':'{n} not sent','bots.t.p50':'Typical run',
+  'bots.t.p95':'95% within {v}','bots.t.refusals':'Model refusals','bots.t.runs':'Runs','bots.t.runsSub':'{ok} ok · {failed} failed','bots.t.streak':'{n} failures in a row','bots.t.success':'Success',
+  'bots.t.tokens':'Tokens','bots.tab.live':'Live','bots.tab.overview':'Overview','bots.tab.results':'Results','bots.tab.trail':'Trail','bots.trailHint':'Each run, step by step: the model, every tool call, the answer, each delivery.',
+  'bots.transcript':'What the tools printed','bots.window':'Period of the numbers','bots.yes':'yes','btn.bots':'Bots',
   'mode.chat':'Chat','mode.coder':'Coder','mode.agent':'Agent','btn.panel':'Panel',
   'side.sessions':'Sessions','side.new':'+ New','side.search':'Search sessions…','side.attach':'Attach','side.fork':'Fork','side.delete':'Delete',
   'empty.title':'What are we working on?','empty.body':'The same engine as the terminal: chat, coder and agent with your tools, skills, memory and sessions. Everything you say here continues in the terminal, MCP, ACP and your channels.',
@@ -1785,15 +1897,255 @@ async function refreshTeam(force) {
 function teamToEnd() { const box = $('#teamFeed').parentElement; box.scrollTop = box.scrollHeight; }
 function scheduleTeam() { clearInterval(team.timer); if (team.has) team.timer = setInterval(refreshTeam, team.on ? TEAM_FAST : TEAM_SLOW); }
 function setTeam(on) {
+  if (on && team.has && bots.on) setBots(false);
   team.on = !!on && team.has;
-  $('#app').classList.toggle('team', team.on); $('#btnTeam').classList.toggle('on', team.on); $('#btnChat').classList.toggle('on', !team.on);
+  $('#app').classList.toggle('team', team.on); $('#btnTeam').classList.toggle('on', team.on); $('#btnChat').classList.toggle('on', !team.on && !bots.on);
   scheduleTeam();
   // The address keeps the view, so a reload opens the room and Back leaves it.
   if ((location.hash === '#team') !== team.on) location.hash = team.on ? 'team' : '';
   if (team.on) refreshTeam(true).then(teamToEnd); else input.focus();
 }
+// ---------- bots ----------
+// Every operation of this view is a verb of the @bot tool (POST /api/bots/<verb>),
+// answered with the tool's own JSON: the page shows what a model can read.
+const BOTS_POLL = 5000, BOTS_TAIL = 2000, BOT_FEED_MAX = 600;
+const bots = { has: false, on: false, list: [], stats: {}, total: null, sel: '', tab: 'overview', days: 7, cursor: '', timer: null, tailTimer: null, note: '', busy: false, sig: '' };
+const botCall = (verb, args) => api('bots/' + verb, { json: args || {} });
+const botSel = () => bots.list.find(b => b.name === bots.sel);
+const uiLang = () => document.documentElement.lang || 'en';
+const pct = x => (Math.round((x || 0) * 1000) / 10) + '%';
+const splitList = (s, commas) => String(s || '').split(commas ? /[\n,]/ : /\n/).map(x => x.trim()).filter(Boolean);
+function fmtMs(ms) {
+  if (!ms) return '—'; if (ms < 1000) return ms + 'ms';
+  const s = ms / 1000; if (s < 60) return s.toFixed(1) + 's';
+  return Math.floor(s / 60) + 'm' + String(Math.round(s % 60)).padStart(2, '0') + 's';
+}
+function fmtWhen(x) { const d = new Date(x); return !x || isNaN(d) || d.getFullYear() < 2000 ? '—' : d.toLocaleString(uiLang(), { month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' }); }
+function fmtClock(x) { const d = new Date(x); return isNaN(d) ? '' : d.toLocaleTimeString(uiLang(), { hour12: false }); }
+function botDot(b) {
+  if (b.status === 'paused') return 'paused'; if (b.status === 'running') return 'run';
+  const o = b.last_run && b.last_run.outcome; return !o ? '' : o === 'success' ? 'ok' : 'err';
+}
+const ocHTML = o => '<span class="oc ' + (o === 'success' ? 'ok' : o ? 'err' : '') + '">' + esc(o || t('bots.running')) + '</span>';
+const tile = (k, v, s, cls) => '<div class="tile' + (cls ? ' ' + cls : '') + '"><div class="k">' + esc(k) + '</div><div class="v">' + esc(v) + '</div>' + (s ? '<div class="s" title="' + esc(s) + '">' + esc(s) + '</div>' : '') + '</div>';
+function statTiles(st, extra) {
+  st = st || {};
+  return '<div class="tiles">' + (extra || '')
+    + tile(t('bots.t.runs'), st.runs || 0, t('bots.t.runsSub', { ok: st.succeeded || 0, failed: st.failed || 0 }))
+    + tile(t('bots.t.success'), st.runs ? pct(st.success_rate) : '—', st.failure_streak ? t('bots.t.streak', { n: st.failure_streak }) : '', !st.runs ? '' : st.success_rate >= 0.95 ? 'good' : st.success_rate < 0.8 ? 'bad' : '')
+    + tile(t('bots.t.p50'), fmtMs(st.p50_ms), t('bots.t.p95', { v: fmtMs(st.p95_ms) }))
+    + tile(t('bots.t.deliveries'), st.deliveries_sent || 0, t('bots.t.notSent', { n: st.deliveries_failed || 0 }), st.deliveries_failed ? 'bad' : '')
+    + tile(t('bots.t.refusals'), st.refusals || 0, '')
+    + (st.tokens ? tile(t('bots.t.tokens'), st.tokens.toLocaleString(uiLang()), st.cost_usd ? '$' + st.cost_usd.toFixed(4) : '') : '')
+    + '</div>';
+}
+function dayChart(st) {
+  const days = (st && st.days) || []; if (!days.length) return '';
+  const max = Math.max(1, ...days.map(d => d.runs));
+  return '<div class="bsec"><h4>' + esc(t('bots.h.days')) + '</h4><div class="days">' + days.map(d => {
+    const ok = d.runs - d.failed;
+    return '<div class="d" title="' + esc(d.day + ' · ' + t('bots.t.runsSub', { ok, failed: d.failed })) + '"><i style="height:' + (ok / max * 100) + '%"></i><i class="f" style="height:' + (d.failed / max * 100) + '%"></i></div>';
+  }).join('') + '</div><div class="daxis"><span>' + esc(days[0].day) + '</span><span>' + esc(days[days.length - 1].day) + '</span></div>'
+    + '<div class="legend"><span><i></i>' + esc(t('bots.ok')) + '</span><span><i class="f"></i>' + esc(t('bots.failed')) + '</span></div></div>';
+}
+function toolsTable(st) {
+  const tools = (st && st.tools) || []; if (!tools.length) return '';
+  return '<div class="bsec"><h4>' + esc(t('bots.h.tools')) + '</h4><table class="btable"><tr><th>' + esc(t('bots.c.tool')) + '</th><th class="n">' + esc(t('bots.c.calls')) + '</th><th class="n">' + esc(t('bots.c.errors')) + '</th><th class="n">' + esc(t('bots.c.blocked')) + '</th><th class="n">' + esc(t('bots.c.avg')) + '</th><th class="n">' + esc(t('bots.c.max')) + '</th></tr>'
+    + tools.map(x => '<tr><td>' + esc(x.tool) + '</td><td class="n">' + x.calls + '</td><td class="n">' + (x.errors || 0) + '</td><td class="n">' + (x.blocked || 0) + '</td><td class="n">' + fmtMs(x.avg_ms) + '</td><td class="n">' + fmtMs(x.max_ms) + '</td></tr>').join('') + '</table></div>';
+}
+function countsSec(title, map) {
+  const ks = Object.keys(map || {}); if (!ks.length) return '';
+  return '<div class="bsec"><h4>' + esc(title) + '</h4><table class="btable">' + ks.sort((a, b) => map[b] - map[a]).map(k => '<tr><td>' + esc(k) + '</td><td class="n">' + map[k] + '</td></tr>').join('') + '</table></div>';
+}
+function renderFleet() {
+  const all = bots.list, st = bots.total || (all[0] && bots.stats[all[0].id]) || {};
+  if (!all.length) { $('#botBody').innerHTML = '<div class="bempty">' + esc(t('bots.empty')) + '</div>'; return; }
+  const paused = all.filter(b => b.status === 'paused').length;
+  $('#botBody').innerHTML = statTiles(st, tile(t('bots.t.bots'), all.length, t('bots.t.botsSub', { active: all.length - paused, paused }), '')) + dayChart(st)
+    + '<div class="bsec"><h4>' + esc(t('bots.h.bots')) + '</h4><table class="btable"><tr><th>' + esc(t('bots.c.bot')) + '</th><th>' + esc(t('bots.c.schedule')) + '</th><th class="n">' + esc(t('bots.t.runs')) + '</th><th class="n">' + esc(t('bots.t.success')) + '</th><th class="n">p95</th><th>' + esc(t('bots.c.last')) + '</th><th>' + esc(t('bots.c.next')) + '</th></tr>'
+    + all.map(b => { const s = bots.stats[b.id] || {}; return '<tr class="pick" data-bot="' + esc(b.name) + '"><td><span class="dot ' + botDot(b) + '" style="display:inline-block;margin-right:7px"></span>' + esc(b.name) + '</td><td>' + esc(b.schedule || '') + '</td><td class="n">' + (s.runs || 0) + '</td><td class="n">' + (s.runs ? pct(s.success_rate) : '—') + '</td><td class="n">' + fmtMs(s.p95_ms) + '</td><td>' + (b.last_run ? ocHTML(b.last_run.outcome) + ' ' + esc(fmtWhen(b.last_run.at)) : '—') + '</td><td>' + esc(b.status === 'paused' ? t('bots.paused') : fmtWhen(b.next_run)) + '</td></tr>'; }).join('')
+    + '</table></div>' + toolsTable(st) + countsSec(t('bots.h.models'), st.models) + countsSec(t('bots.h.reasons'), st.reasons);
+}
+function renderBotOverview(b) {
+  const st = bots.stats[b.id] || {}, row = (k, v) => v ? '<dt>' + esc(t(k)) + '</dt><dd>' + esc(v) + '</dd>' : '', join = a => (a || []).join(', ');
+  $('#botBody').innerHTML = statTiles(st) + dayChart(st)
+    + '<div class="bsec"><h4>' + esc(t('bots.h.config')) + '</h4><dl class="kv">' + row('bots.f.instructions', b.instructions) + row('bots.f.description', b.description) + row('bots.f.tools', join(b.tools)) + row('bots.f.skills', join(b.skills))
+    + row('bots.f.model', b.model) + row('bots.f.fallback', join(b.fallback)) + row('bots.v.deliver', (b.deliver || []).join('\n')) + row('bots.f.deliverOn', b.deliver && b.deliver.length ? b.deliver_on : '') + row('bots.v.headers', join(b.deliver_headers))
+    + row('bots.f.timeout', b.timeout) + row('bots.f.recall', String(b.recall || '')) + row('bots.f.iknow', t(b.i_know ? 'bots.yes' : 'bots.no')) + row('bots.pausedBecause', b.paused_because)
+    + (b.last_run ? row('bots.c.last', fmtWhen(b.last_run.at) + ' · ' + b.last_run.outcome + (b.last_run.model ? ' · ' + b.last_run.model : '')) + row('bots.lastResult', b.last_run.result || b.last_run.error) + row('bots.c.delivery', b.last_run.delivery) : '')
+    + '</dl></div>' + toolsTable(st) + countsSec(t('bots.h.models'), st.models) + countsSec(t('bots.h.reasons'), st.reasons);
+}
+const STEP_KEYS = { 'run.started': 'bots.k.start', 'model': 'bots.k.model', 'model.refused': 'bots.k.refused', 'tool': 'bots.k.tool', 'answer': 'bots.k.answer', 'delivery': 'bots.k.delivery', 'run.ended': 'bots.k.end' };
+const BOT_DONE = { run: 'bots.done.run', pause: 'bots.done.pause', resume: 'bots.done.resume', delete: 'bots.done.delete' };
+function stepHTML(e) {
+  const bad = ['error', 'failed', 'blocked', 'timeout'].includes(e.status), cls = e.kind === 'run.ended' ? (bad ? 'err' : 'end') : bad ? 'err' : e.kind === 'model.refused' ? 'warn' : '';
+  const said = e.kind === 'tool' && e.text && e.text.length > 260 ? e.text.slice(0, 260) + '…' : e.text;
+  const text = [e.tool, e.kind === 'tool' ? '' : e.model, e.detail, said, e.status, e.reason].filter(Boolean).join(' · ');
+  return '<div class="step ' + cls + '"><span class="c">' + esc(fmtClock(e.ts)) + '</span><span class="k">' + esc(t(STEP_KEYS[e.kind] || 'bots.k.step')) + '</span><span class="x">' + esc(text) + '</span><span class="m">' + (e.ms ? fmtMs(e.ms) : '') + '</span></div>';
+}
+function runHTML(r, open) {
+  const meta = [fmtMs(r.ms), r.model, t('bots.steps', { n: (r.steps || []).length }), r.reason].filter(x => x && x !== '—').join(' · ');
+  return '<details class="runx"' + (open ? ' open' : '') + '><summary>' + ocHTML(r.outcome) + '<b>' + esc(fmtWhen(r.started_at)) + '</b><span class="meta">' + esc(meta) + '</span></summary><div class="body">' + (r.steps || []).map(stepHTML).join('') + (r.error ? '<pre>' + esc(r.error) + '</pre>' : '') + '</div></details>';
+}
+const botHead = extra => '<div class="bhead" style="border:0;padding:0 0 10px"><span class="hint">' + esc(extra) + '</span><span class="grow"></span><button class="ghost" id="botReload">' + esc(t('bots.reload')) + '</button></div>';
+async function loadBotTrail() {
+  const name = bots.sel;
+  try {
+    const j = await botCall('trail', { name, runs: 30 }); if (bots.sel !== name || bots.tab !== 'trail') return;
+    const runs = (j.runs || []).slice().sort((a, b) => new Date(b.started_at) - new Date(a.started_at));
+    $('#botBody').innerHTML = botHead(t('bots.trailHint')) + (runs.length ? runs.map((r, i) => runHTML(r, i === 0)).join('') : '<div class="bempty">' + esc(t('bots.noRuns')) + '</div>');
+  } catch (err) { $('#botBody').innerHTML = '<div class="bempty">' + esc(err.message) + '</div>'; }
+}
+async function loadBotLogs() {
+  const name = bots.sel;
+  try {
+    const j = await botCall('logs', { name }); if (bots.sel !== name || bots.tab !== 'results') return;
+    const h = ((j.bot && j.bot.history) || []).slice().sort((a, b) => new Date(b.at) - new Date(a.at));
+    $('#botBody').innerHTML = botHead(t('bots.resultsHint')) + (h.length ? h.map((r, i) => '<details class="runx"' + (i === 0 ? ' open' : '') + '><summary>' + ocHTML(r.outcome) + '<b>' + esc(fmtWhen(r.at)) + '</b><span class="meta">' + esc([r.model, r.delivery].filter(Boolean).join(' · ')) + '</span></summary><div class="body">'
+      + (r.result ? '<pre>' + esc(r.result) + '</pre>' : '') + (r.error ? '<pre style="color:var(--err)">' + esc(r.error) + '</pre>' : '') + (r.transcript ? '<details style="margin:0 12px 6px"><summary class="hint">' + esc(t('bots.transcript')) + '</summary><pre style="margin:6px 0">' + esc(r.transcript) + '</pre></details>' : '') + '</div></details>').join('') : '<div class="bempty">' + esc(t('bots.noRuns')) + '</div>');
+  } catch (err) { $('#botBody').innerHTML = '<div class="bempty">' + esc(err.message) + '</div>'; }
+}
+function stopBotTail() { clearInterval(bots.tailTimer); bots.tailTimer = null; }
+async function pollBotTail() {
+  const name = bots.sel;
+  try {
+    const j = await botCall('tail', { name, lines: 40, cursor: bots.cursor }); if (bots.sel !== name || bots.tab !== 'live') return;
+    bots.cursor = j.cursor || bots.cursor;
+    const steps = j.steps || [], box = $('#botLive'); if (!steps.length || !box) return;
+    const sc = $('#botScroll'), stick = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 80;
+    box.insertAdjacentHTML('beforeend', steps.map(stepHTML).join(''));
+    while (box.children.length > BOT_FEED_MAX) box.firstChild.remove();
+    if (stick) sc.scrollTop = sc.scrollHeight;
+  } catch {}
+}
+function startBotTail() {
+  stopBotTail(); bots.cursor = '';
+  $('#botBody').innerHTML = '<div class="hint" style="padding-bottom:10px"><span class="dot run" style="display:inline-block;margin-right:7px"></span>' + esc(t('bots.liveHint')) + '</div><div id="botLive"></div>';
+  pollBotTail(); bots.tailTimer = setInterval(pollBotTail, BOTS_TAIL);
+}
+function renderBotBar(b) {
+  const bar = $('#botBar'); if (bar.contains(document.activeElement) && document.activeElement.tagName === 'SELECT') return;
+  const days = '<select id="botDays" title="' + esc(t('bots.window')) + '">' + [1, 7, 30, 90, 0].map(d => '<option value="' + d + '"' + (d === bots.days ? ' selected' : '') + '>' + esc(d ? t('bots.days', { n: d }) : t('bots.daysAll')) + '</option>').join('') + '</select>';
+  if (!b) { bar.innerHTML = '<h2>' + esc(t('bots.fleet')) + '</h2><span class="meta">' + esc(t('bots.count', { n: bots.list.length })) + '</span><span class="grow"></span>' + days; return; }
+  const paused = b.status === 'paused';
+  bar.innerHTML = '<span class="dot ' + botDot(b) + '"></span><h2>' + esc(b.name) + '</h2><span class="oc ' + (paused ? 'paused' : 'ok') + '">' + esc(b.status) + '</span>'
+    + '<span class="meta">' + esc(b.schedule || '') + (b.next_run && !paused ? ' · ' + esc(t('bots.next', { when: fmtWhen(b.next_run) })) : '') + '</span><span class="grow"></span>' + days
+    + '<button data-act="run">' + esc(t('bots.run')) + '</button><button data-act="' + (paused ? 'resume' : 'pause') + '">' + esc(t(paused ? 'bots.resume' : 'bots.pause')) + '</button>'
+    + '<button data-act="edit">' + esc(t('bots.edit')) + '</button><button class="danger" data-act="delete">' + esc(t('bots.delete')) + '</button>';
+}
+function renderBots() {
+  $('#botsList').innerHTML = bots.list.map(b => {
+    const days = ((bots.stats[b.id] || {}).days || []).slice(-14), max = Math.max(1, ...days.map(d => d.runs));
+    const spark = days.map(d => '<i class="' + (!d.runs ? 'z' : d.failed * 2 >= d.runs ? 'f' : '') + '" style="height:' + Math.max(12, Math.round(d.runs / max * 100)) + '%"></i>').join('');
+    const sub = b.status === 'paused' ? t('bots.paused') : b.next_run ? t('bots.next', { when: fmtWhen(b.next_run) }) : '';
+    return '<div class="bot' + (b.name === bots.sel ? ' on' : '') + '" data-bot="' + esc(b.name) + '"><span class="dot ' + botDot(b) + '"></span><b>' + esc(b.name) + '</b><span class="spark">' + spark + '</span><span class="sub">' + esc([b.schedule, sub].filter(Boolean).join(' · ')) + '</span></div>';
+  }).join('');
+  const b = botSel();
+  $('#botTabs').style.display = b ? '' : 'none';
+  $$('#botTabs button').forEach(x => x.classList.toggle('on', x.dataset.tab === bots.tab));
+  const note = $('#botNote'); note.style.display = bots.note ? 'block' : 'none'; note.textContent = bots.note;
+  renderBotBar(b);
+  if (!b) renderFleet(); else if (bots.tab === 'overview') renderBotOverview(b);
+}
+async function refreshBots(force) {
+  if (!bots.has || bots.busy || (!force && document.hidden)) return;
+  bots.busy = true;
+  try {
+    const [l, s] = await Promise.all([botCall('list'), botCall('stats', { days: bots.days })]);
+    const sig = JSON.stringify([l, s]); if (sig === bots.sig && !force) return; bots.sig = sig;
+    bots.list = l.bots || []; bots.note = l.note || ''; bots.stats = {}; bots.total = null;
+    (s.stats || []).forEach(x => { if (x.name === '*') bots.total = x.stats; else bots.stats[x.id] = x.stats; });
+    if (bots.sel && !botSel()) { bots.sel = ''; bots.tab = 'overview'; stopBotTail(); }
+    $('#botsCount').textContent = bots.list.length ? String(bots.list.length) : '';
+    if (bots.on) renderBots();
+  } catch (err) { if (force) toast(err.message, 'err'); } finally { bots.busy = false; }
+}
+function setBotTab(tab) {
+  bots.tab = botSel() ? tab : 'overview'; stopBotTail(); renderBots(); $('#botScroll').scrollTop = 0;
+  if (!botSel()) return;
+  if (bots.tab !== 'overview') $('#botBody').innerHTML = '';
+  if (bots.tab === 'trail') loadBotTrail(); else if (bots.tab === 'live') startBotTail(); else if (bots.tab === 'results') loadBotLogs();
+}
+function pickBot(name) { bots.sel = name || ''; setBotTab(bots.tab); }
+async function botAct(act) {
+  const b = botSel(); if (!b) return;
+  if (act === 'edit') { openBotSheet(b); return; }
+  if (act === 'delete' && !confirm(t('bots.deleteConfirm', { name: b.name }))) return;
+  try {
+    await botCall(act, { name: b.name }); toast(t(BOT_DONE[act], { name: b.name }));
+    if (act === 'delete') bots.sel = '';
+    await refreshBots(true); setBotTab(act === 'run' ? 'live' : bots.tab);
+  } catch (err) { toast(err.message, 'err'); }
+}
+function botForm(b, isNew) {
+  const v = k => esc(b[k] == null ? '' : b[k]), txt = (name, val, ph) => '<input type="text" name="' + name + '" autocomplete="off" value="' + esc(val || '') + '" placeholder="' + esc(ph || '') + '">';
+  const kept = b.deliver_headers && b.deliver_headers.length ? ' · ' + t('bots.f.headersKept', { names: b.deliver_headers.join(', ') }) : '';
+  return '<h3>' + esc(isNew ? t('bots.new').replace(/^\+\s*/, '') : b.name) + '</h3>'
+    + (isNew ? teamField(t('bots.f.name'), '<input type="text" name="name" maxlength="64" pattern="[A-Za-z0-9][A-Za-z0-9_-]*" required autocomplete="off" placeholder="pr-digest">') : '')
+    + teamField(t('bots.f.when'), '<input type="text" name="when" required autocomplete="off" placeholder="every 1h · 0 9 * * 1-5" value="' + v('schedule') + '">')
+    + teamField(t('bots.f.instructions'), '<textarea name="instructions" class="tall" required maxlength="20000">' + v('instructions') + '</textarea>')
+    + teamField(t('bots.f.description'), txt('description', b.description))
+    + '<div class="rowf">' + teamField(t('bots.f.tools'), txt('tools', (b.tools || []).join(', '), 'mcp:github, @websearch')) + teamField(t('bots.f.skills'), txt('skills', (b.skills || []).join(', '))) + '</div>'
+    + '<div class="rowf">' + teamField(t('bots.f.model'), txt('model', b.model, 'PROVIDER:model')) + teamField(t('bots.f.fallback'), txt('fallback', (b.fallback || []).join(', '), 'PROVIDER:model, …')) + '</div>'
+    + teamField(t('bots.f.deliver'), '<textarea name="deliver" placeholder="telegram&#10;file:~/reports/out.jsonl&#10;sqlite:~/bots.db#results">' + esc((b.deliver || []).join('\n')) + '</textarea>')
+    + teamField(t('bots.f.headers') + kept, '<textarea name="deliver_headers" placeholder="Authorization: Bearer ${CHATCLI_DELIVER_TOKEN}"></textarea>')
+    + '<div class="rowf">' + teamField(t('bots.f.deliverOn'), '<select name="deliver_on">' + ['always', 'success', 'failure', 'change'].map(x => '<option' + ((b.deliver_on || 'always') === x ? ' selected' : '') + '>' + x + '</option>').join('') + '</select>')
+    + teamField(t('bots.f.recall'), '<input type="text" name="recall" inputmode="numeric" pattern="[0-9]*" value="' + (isNew ? '' : esc(b.recall || 0)) + '">') + teamField(t('bots.f.timeout'), txt('timeout', b.timeout, '10m')) + '</div>'
+    + '<div class="checks"><label><input type="checkbox" name="i_know"' + (b.i_know ? ' checked' : '') + '>' + esc(t('bots.f.iknowLong')) + '</label></div>'
+    + '<div class="acts"><span class="grow"></span><button type="button" data-close>' + esc(t('composer.cancel')) + '</button><button type="submit" class="primary" value="save">' + esc(t('bots.save')) + '</button></div>';
+}
+// A new bot sends what was filled in; an edit sends only what changed, so
+// a field nobody touched (a target shown with its password hidden) stays as it is.
+function botRead(f, b, isNew) {
+  const g = n => f.elements[n].value.trim(), was = k => b[k] == null ? '' : String(b[k]), out = { name: isNew ? g('name') : b.name };
+  const put = (key, val, old, clear) => { if (isNew ? val !== '' : val !== old) out[key] = val === '' && !isNew ? clear : val; };
+  put('when', g('when'), was('schedule'), ''); put('instructions', g('instructions'), was('instructions'), ''); put('description', g('description'), was('description'), '');
+  put('model', g('model'), was('model'), 'none'); put('timeout', g('timeout'), was('timeout'), 'none');
+  const list = (key, commas, old) => { const now = splitList(f.elements[key].value, commas); if (isNew ? now.length : now.join('\n') !== (old || []).join('\n')) out[key] = now.length ? now : 'none'; };
+  list('tools', true, b.tools); list('skills', true, b.skills); list('fallback', true, b.fallback); list('deliver', false, b.deliver);
+  const headers = splitList(f.elements.deliver_headers.value, false); if (headers.length) out.deliver_headers = headers;
+  if (isNew ? g('deliver_on') !== 'always' : g('deliver_on') !== (was('deliver_on') || 'always')) out.deliver_on = g('deliver_on');
+  if (g('recall') !== '' && (isNew || Number(g('recall')) !== (b.recall || 0))) out.recall = Number(g('recall'));
+  if (f.elements.i_know.checked !== !!b.i_know) out.i_know = f.elements.i_know.checked;
+  return out;
+}
+function openBotSheet(b) {
+  const isNew = !b; b = b || {};
+  teamSheet(botForm(b, isNew), async () => {
+    const body = botRead($('#teamSheet form'), b, isNew);
+    const j = await botCall(isNew ? 'create' : 'edit', body); toast(t('bots.saved', { name: body.name }));
+    if (j.warning) toast(j.warning, 'err', 12000);
+    bots.sel = body.name; await refreshBots(true); setBotTab('overview');
+  });
+}
+function scheduleBots() { clearInterval(bots.timer); bots.timer = bots.has && bots.on ? setInterval(refreshBots, BOTS_POLL) : null; }
+function setBots(on) {
+  on = !!on && bots.has; if (on && team.on) setTeam(false);
+  bots.on = on; $('#app').classList.toggle('bots', on); $('#btnBots').classList.toggle('on', on); $('#btnChat').classList.toggle('on', !on && !team.on);
+  if (!on) stopBotTail(); scheduleBots();
+  if ((location.hash === '#bots') !== on) location.hash = on ? 'bots' : '';
+  if (on) refreshBots(true).then(() => setBotTab(bots.tab));
+}
+function syncViewSeg() {
+  $('#viewSeg').style.display = team.has || bots.has ? '' : 'none';
+  $('#btnTeam').style.display = team.has ? '' : 'none'; $('#btnBots').style.display = bots.has ? '' : 'none';
+}
+function enableBots(has) { bots.has = !!has; syncViewSeg(); if (!bots.has) return; if (location.hash === '#bots') setBots(true); else refreshBots(); }
+$('#btnBots').addEventListener('click', () => setBots(true));
+$('#btnChat').addEventListener('click', () => setBots(false));
+$('#botNew').addEventListener('click', () => openBotSheet(null));
+$('#botAll').addEventListener('click', () => pickBot(''));
+$('#botsList').addEventListener('click', e => { const b = e.target.closest('[data-bot]'); if (b) pickBot(b.dataset.bot); });
+$('#botTabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) setBotTab(b.dataset.tab); });
+$('#botBar').addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) botAct(b.dataset.act); });
+$('#botBar').addEventListener('change', e => { if (e.target.id === 'botDays') { bots.days = Number(e.target.value); e.target.blur(); refreshBots(true); } });
+$('#botBody').addEventListener('click', e => {
+  if (e.target.closest('#botReload')) { if (bots.tab === 'trail') loadBotTrail(); else loadBotLogs(); return; }
+  const row = e.target.closest('tr[data-bot]'); if (row) pickBot(row.dataset.bot);
+});
+window.addEventListener('hashchange', () => { if ((location.hash === '#bots') !== bots.on) setBots(location.hash === '#bots'); });
 function enableTeam(has) {
-  team.has = !!has; $('#viewSeg').style.display = team.has ? '' : 'none';
+  team.has = !!has; syncViewSeg();
   if (team.has && location.hash === '#team') setTeam(true); else { scheduleTeam(); if (team.has) refreshTeam(true); }
 }
 async function teamStop(b) {
@@ -1945,6 +2297,7 @@ async function boot() {
     state.bound = j.bound || '';
     team.manage = !!j.team_manage; team.tools = j.agent_tools || []; team.llm = !!(BOOT.features && BOOT.features.llm);
     enableTeam(j.team);
+    enableBots(j.bots);
     renderRoute(); renderStatus(); renderTools(); renderSkills(); renderMCP(); renderMemory(); renderCommands(); renderSessions();
     loadHistory(j.history);
     $('#beat').classList.add('on');

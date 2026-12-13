@@ -157,6 +157,11 @@ var routes = []apiRoute{
 		}
 		s.handleTeamCancel(w, rest[1])
 	}},
+	// The bots page: the list, and one operation of the @bot tool.
+	{http.MethodGet, botsResource, 0, func(s *Server, w http.ResponseWriter, r *http.Request, _ []string) { s.handleBots(w, r, "list") }},
+	{http.MethodPost, botsResource, 1, func(s *Server, w http.ResponseWriter, r *http.Request, rest []string) {
+		s.handleBots(w, r, rest[0])
+	}},
 	{http.MethodPost, "image", 0, func(s *Server, w http.ResponseWriter, r *http.Request, _ []string) { s.handleImage(w, r) }},
 }
 
@@ -205,6 +210,7 @@ func (s *Server) handleBoot(w http.ResponseWriter, r *http.Request) {
 		"bound":     s.boundOf(r.URL.Query().Get("session")),
 		"history":   s.historyItems(r.Context(), r.URL.Query().Get("session")),
 		"team":      s.hasTeamRoom(),
+		"bots":      s.hasBotDesk(),
 		// Whether the room may change the squad, and the tools a form offers.
 		"team_manage": s.hasTeamManager(),
 		"agent_tools": cli.TeamAgentTools,
