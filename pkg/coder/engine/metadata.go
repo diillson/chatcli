@@ -44,7 +44,7 @@ type PluginSchema struct {
 // PluginSurfaceVersion so a bump is a behavior change, not an API change;
 // Version above is the engine's original contract constant and stays as
 // it is for API compatibility.
-const pluginVersion = "2.2.0"
+const pluginVersion = "2.2.1"
 
 // PluginSurfaceVersion returns the version of the @coder tool surface.
 func PluginSurfaceVersion() string { return pluginVersion }

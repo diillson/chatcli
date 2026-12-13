@@ -2,7 +2,10 @@ package plugins
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"sort"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -47,6 +50,9 @@ func (p *BuiltinCoderPlugin) ExecuteWithStream(ctx context.Context, args []strin
 	if len(args) > 1 {
 		subArgs = args[1:]
 	}
+	if cmd, flags, ok := coderEnvelope(args); ok {
+		subcmd, subArgs = cmd, flags
+	}
 
 	var fullOutput strings.Builder
 	var mu sync.Mutex
@@ -88,4 +94,54 @@ func (p *BuiltinCoderPlugin) ExecuteWithStream(ctx context.Context, args []strin
 	// loop, squad workers, MCP/ACP tool passthrough and `chatcli tool`.
 	output = appendAutoDiagnostics(subcmd, subArgs, output)
 	return output, nil
+}
+
+// coderEnvelope reads the JSON form every other builtin takes,
+// {"cmd":"exec","args":{"cmd":"ls"}}, into the subcommand and its flags.
+// That is how @coder arrives when it is called as a tool by name: from a
+// job or a bot that lists it in its tools, from MCP, from `chatcli tool`.
+func coderEnvelope(args []string) (string, []string, bool) {
+	if len(args) != 1 || !strings.HasPrefix(strings.TrimSpace(args[0]), "{") {
+		return "", nil, false
+	}
+	var env struct {
+		Cmd  string                 `json:"cmd"`
+		Args map[string]interface{} `json:"args"`
+	}
+	if err := json.Unmarshal([]byte(args[0]), &env); err != nil || strings.TrimSpace(env.Cmd) == "" {
+		return "", nil, false
+	}
+	names := make([]string, 0, len(env.Args))
+	for name := range env.Args {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	flags := make([]string, 0, 2*len(names))
+	for _, name := range names {
+		flags = append(flags, "--"+name, coderFlagValue(env.Args[name]))
+	}
+	return strings.TrimSpace(env.Cmd), flags, true
+}
+
+// coderFlagValue writes one argument of the envelope as a flag value: text
+// as it is, a whole number without an exponent, anything structured as JSON.
+func coderFlagValue(v interface{}) string {
+	switch x := v.(type) {
+	case string:
+		return x
+	case bool:
+		return strconv.FormatBool(x)
+	case float64:
+		if x == float64(int64(x)) {
+			return strconv.FormatInt(int64(x), 10)
+		}
+		return strconv.FormatFloat(x, 'f', -1, 64)
+	case nil:
+		return ""
+	}
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return fmt.Sprint(v)
+	}
+	return string(raw)
 }
