@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -20,10 +21,10 @@ import (
 	"github.com/diillson/chatcli/pkg/providersdk"
 )
 
-// The test binary doubles as plugin fixtures: copied under a name starting
-// with "ph-", it serves the plugin named after the rest of the file name
-// instead of running the tests. Plugins inherit a filtered environment, so
-// the mode travels in the file name rather than an env var.
+// The test binary doubles as plugin fixtures: installed under a name
+// starting with "ph-", it serves the plugin named after the rest of the
+// file name instead of running the tests. Plugins inherit a filtered
+// environment, so the mode travels in the file name rather than an env var.
 func TestMain(m *testing.M) {
 	base := strings.TrimSuffix(filepath.Base(os.Args[0]), ".exe")
 	switch {
@@ -44,6 +45,11 @@ func TestMain(m *testing.M) {
 		serve(crashFixture{})
 	case strings.HasPrefix(base, "ph-impostor"):
 		serve(impostorFixture{})
+	case strings.HasPrefix(base, "ph-silent"):
+		// A plugin that starts and never answers: it swallows what the
+		// host writes until the host gives up and closes the pipe.
+		_, _ = io.Copy(io.Discard, os.Stdin)
+		os.Exit(0)
 	default:
 		os.Exit(m.Run())
 	}

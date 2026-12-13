@@ -66,6 +66,18 @@ type HostOptions struct {
 	Interactive bool
 	// Environ is the parent environment; nil means os.Environ().
 	Environ []string
+	// StartTimeout bounds the initialize handshake of every start of the
+	// process, the first one and each restart. Zero means the default.
+	StartTimeout time.Duration
+}
+
+// startLimit is how long one start of the process may take to answer
+// initialize.
+func (h *Host) startLimit() time.Duration {
+	if h.opts.StartTimeout > 0 {
+		return h.opts.StartTimeout
+	}
+	return startTimeout
 }
 
 // Host supervises one plugin process. It starts lazily, restarts after a
@@ -407,7 +419,7 @@ func (h *Host) start(ctx context.Context, authEnv []string) (*process, providerp
 		close(p.done)
 	}()
 
-	hctx, hcancel := context.WithTimeout(ctx, startTimeout)
+	hctx, hcancel := context.WithTimeout(ctx, h.startLimit())
 	defer hcancel()
 	var info providerproto.InitializeResult
 	err = p.conn.Call(hctx, providerproto.MethodInitialize, providerproto.InitializeParams{
@@ -415,12 +427,20 @@ func (h *Host) start(ctx context.Context, authEnv []string) (*process, providerp
 		Host:             providerproto.HostInfo{Name: "chatcli", Version: h.opts.HostVersion},
 		Capabilities:     providerproto.HostCapabilities{InteractiveAuth: h.opts.Interactive, DialectWire: true},
 	}, &info)
-	if err == nil {
+	answered := err == nil
+	if answered {
 		err = validateInfo(info)
 	}
 	if err != nil {
 		detail := strings.TrimSpace(tail.String())
-		h.stop(ctx, p)
+		if answered {
+			h.stop(ctx, p)
+		} else {
+			// It never completed the handshake, so it cannot be asked to
+			// shut down: waiting out the polite exit would only make a
+			// hung plugin hold the caller for longer than the start bound.
+			h.kill(p)
+		}
 		if detail != "" {
 			return nil, zero, fmt.Errorf("initialize: %w (stderr: %s)", err, lastLine(detail))
 		}
@@ -460,6 +480,13 @@ func (h *Host) stop(ctx context.Context, p *process) {
 		}
 	}
 	p.cancel()
+}
+
+// kill ends a plugin process without the shutdown exchange.
+func (h *Host) kill(p *process) {
+	_ = p.stdin.Close()
+	p.cancel() // CommandContext kills the process
+	<-p.done
 }
 
 // Close stops the plugin process; the host refuses further calls.

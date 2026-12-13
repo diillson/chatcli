@@ -525,7 +525,8 @@ type LoadOptions struct {
 	CacheDir    string
 	HostVersion string
 	Interactive bool
-	// StartTimeout bounds each plugin's startup during Load.
+	// StartTimeout bounds each plugin's startup, during Load and on every
+	// later restart. Zero means the default.
 	StartTimeout time.Duration
 }
 
@@ -630,6 +631,7 @@ func Load(ctx context.Context, opts LoadOptions) *Set {
 			host := NewHost(HostOptions{
 				Path: path, Resolve: opts.Resolve, Logger: logger,
 				HostVersion: opts.HostVersion, Interactive: opts.Interactive,
+				StartTimeout: timeout,
 			})
 			sctx, cancel := context.WithTimeout(ctx, timeout)
 			defer cancel()
