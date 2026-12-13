@@ -53,6 +53,10 @@ type BotSpec struct {
 	// DefaultBotRecall, 0 means none.
 	Recall *int `json:"recall,omitempty"`
 	IKnow  bool `json:"i_know,omitempty"`
+	// Model is the model the bot runs on; empty means the session's.
+	// Fallback lists the models tried when that one is refused.
+	Model    string      `json:"model,omitempty"`
+	Fallback FlexStrings `json:"fallback,omitempty"`
 }
 
 // JobInput turns the spec into the input of the job that is the bot.
@@ -83,6 +87,8 @@ func (b BotSpec) JobInput() (ToolInput, error) {
 		Timeout:     b.Timeout,
 		Recall:      recall,
 		IKnow:       b.IKnow,
+		Model:       b.Model,
+		Fallback:    b.Fallback,
 		// A bot outlives a bad run: one outage must not end it. It is
 		// paused, and says so, when it fails FailureStreakLimit times in
 		// a row.

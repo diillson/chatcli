@@ -60,13 +60,20 @@ type JobPatch struct {
 	KeepGoing *bool `json:"keep_going,omitempty"`
 	// Recall is how many previous results an agent run is shown.
 	Recall *int `json:"recall,omitempty"`
+	// Model changes the model an agent run or a prompt runs on; "none"
+	// goes back to the session's model. Fallback replaces the models
+	// tried when that one is refused; an empty list (or "none") removes
+	// them.
+	Model    *string      `json:"model,omitempty"`
+	Fallback *FlexStrings `json:"fallback,omitempty"`
 }
 
 // IsEmpty reports whether the patch changes nothing.
 func (p *JobPatch) IsEmpty() bool {
 	return p.Description == nil && p.When == nil && p.Do == nil && p.Tools == nil &&
 		p.Skills == nil && p.Deliver == nil && p.DeliverOn == nil && p.Timeout == nil &&
-		p.MaxRetries == nil && p.IKnow == nil && p.Notify == nil && p.KeepGoing == nil && p.Recall == nil
+		p.MaxRetries == nil && p.IKnow == nil && p.Notify == nil && p.KeepGoing == nil && p.Recall == nil &&
+		p.Model == nil && p.Fallback == nil
 }
 
 // clearsList reports whether a patched list means "remove": empty, or the
@@ -133,7 +140,7 @@ func applyPatch(job *Job, p *JobPatch) (scheduleChanged, actionChanged bool, err
 // patchAction replaces the action and its grants. The payload is copied
 // before it is touched: the clone shares nothing with the live job.
 func patchAction(job *Job, p *JobPatch) (changed bool, err error) {
-	if p.Do == nil && p.Tools == nil && p.Skills == nil {
+	if p.Do == nil && p.Tools == nil && p.Skills == nil && p.Model == nil && p.Fallback == nil {
 		return false, nil
 	}
 	act := job.Action
@@ -149,6 +156,10 @@ func patchAction(job *Job, p *JobPatch) (changed bool, err error) {
 		}
 		if parsed.Type == ActionAgentTask {
 			carry(job.Action.Payload, &parsed, payloadSkills)
+		}
+		if usesModel(parsed.Type) {
+			carry(job.Action.Payload, &parsed, PayloadModel)
+			carry(job.Action.Payload, &parsed, PayloadFallback)
 		}
 		act = parsed
 	} else {
@@ -168,6 +179,14 @@ func patchAction(job *Job, p *JobPatch) (changed bool, err error) {
 			"skills: only an \"agent: …\" job takes skills"); err != nil {
 			return false, err
 		}
+	}
+	var fallback *[]string
+	if p.Fallback != nil {
+		list := []string(*p.Fallback)
+		fallback = &list
+	}
+	if err := setJobModel(&act, p.Model, fallback); err != nil {
+		return false, err
 	}
 	job.Action = act
 	return true, nil

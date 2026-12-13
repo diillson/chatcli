@@ -366,6 +366,8 @@ func (s *Scheduler) runAction(ctx context.Context, j *Job) {
 	execCtx = WithJobTools(execCtx, action.PayloadStringSlice(PayloadTools))
 	execCtx = withJobDelivery(execCtx, delivery)
 	execCtx = withJobRecall(execCtx, recall)
+	execCtx = WithJobModel(execCtx, ModelOf(action))
+	execCtx, report := withRunReport(execCtx)
 
 	br := s.actBreakers.Get(string(action.Type))
 	release, bErr := br.Acquire()
@@ -419,6 +421,8 @@ func (s *Scheduler) runAction(ctx context.Context, j *Job) {
 		Tokens:     res.Tokens,
 		Cost:       res.Cost,
 	}
+	exec.Model, exec.Transcript = report.Snapshot()
+	exec.Transcript = truncate(exec.Transcript, 1<<15)
 	// A success is delivered now. A failure is delivered by failJob, once:
 	// an attempt that will be retried is not news yet.
 	if res.Err == nil {
@@ -441,7 +445,7 @@ func (s *Scheduler) runAction(ctx context.Context, j *Job) {
 	}
 
 	// Decide retry vs fail.
-	if res.Transient && shouldRetry(budget, attempt) {
+	if res.Transient && !errors.Is(res.Err, ErrNeedsApproval) && shouldRetry(budget, attempt) {
 		s.scheduleRetryOrFail(j, res.Err)
 		return
 	}

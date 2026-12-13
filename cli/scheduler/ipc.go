@@ -160,6 +160,13 @@ type DaemonStats struct {
 	// are empty for a daemon that can run neither.
 	Provider string `json:"provider,omitempty"`
 	Model    string `json:"model,omitempty"`
+	// WantedProvider and WantedModel name the model the interactive
+	// session switched to when the daemon could not adopt it; WantedWhy
+	// is one of the ModelDrift* reasons. All empty when there is no such
+	// model.
+	WantedProvider string `json:"wanted_provider,omitempty"`
+	WantedModel    string `json:"wanted_model,omitempty"`
+	WantedWhy      string `json:"wanted_why,omitempty"`
 }
 
 // PruneResult is returned for Kind=prune.

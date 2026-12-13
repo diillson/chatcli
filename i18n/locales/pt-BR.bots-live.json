@@ -1,0 +1,22 @@
+{
+  "bot.warn_no_i_know": "O bot %s está sem --i-know: uma execução que chamar um comando shell (ou qualquer outra coisa sobre a qual a política de segurança perguntaria) falha, porque numa execução agendada não há ninguém para perguntar. Se as instruções precisam disso: /bot edit %s --i-know",
+  "bot.field.model": "Modelo",
+  "bot.model_session": "o modelo em que a sessão (ou o daemon) estiver na hora da execução",
+  "bot.field.fallback": "Modelos de reserva",
+  "bot.field.timeout": "Tempo limite por execução",
+  "bot.field.i_know": "Chamadas sobre as quais a política pergunta",
+  "bot.i_know_yes": "pré-autorizadas (--i-know)",
+  "bot.i_know_no": "recusadas: a execução falha (use --i-know para pré-autorizar)",
+  "bot.field.ran_on": "Rodou em",
+  "bot.logs.transcript": "o que as ferramentas imprimiram:",
+  "bot.logs.answer": "resposta:",
+  "scheduler.jobs.edit_provider_needs_model": "%s: --provider vai junto com --model (só o nome do modelo, ex.: --provider CLAUDEAI --model claude-sonnet-5-5).",
+  "scheduler.jobs.model_prefix": "modelo: ",
+  "scheduler.render.model": "Modelo",
+  "scheduler.render.fallback": "Modelos de reserva",
+  "sched.flag.model": "Modelo em que a execução do agente ou o prompt roda (um nome, ou PROVIDER:modelo); none = o modelo da sessão",
+  "sched.flag.provider": "Provider do --model",
+  "sched.flag.fallback": "Modelo tentado quando o anterior é recusado pelo provider (repetível, até 3)",
+  "scheduler.daemon.wanted_build_failed": "A sessão trocou para %s / %s, mas o daemon não conseguiu montar o cliente e continua no modelo acima.",
+  "scheduler.daemon.wanted_provider_missing": "A sessão trocou para %s / %s, mas esse provider não está configurado no daemon, que continua no modelo acima. Reinicie o daemon com as credenciais desse provider, ou dê aos bots um modelo próprio (--model)."
+}

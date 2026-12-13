@@ -1,0 +1,22 @@
+{
+  "bot.warn_no_i_know": "Bot %s has no --i-know: a run that calls a shell command (or anything else the security policy asks about) fails, because a scheduled run has nobody to ask. If its instructions need that: /bot edit %s --i-know",
+  "bot.field.model": "Model",
+  "bot.model_session": "the model the session (or the daemon) is on when it runs",
+  "bot.field.fallback": "Fallback models",
+  "bot.field.timeout": "Time limit per run",
+  "bot.field.i_know": "Calls the policy asks about",
+  "bot.i_know_yes": "pre-authorized (--i-know)",
+  "bot.i_know_no": "refused: the run fails (use --i-know to pre-authorize)",
+  "bot.field.ran_on": "Ran on",
+  "bot.logs.transcript": "what the tools printed:",
+  "bot.logs.answer": "answer:",
+  "scheduler.jobs.edit_provider_needs_model": "%s: --provider goes with --model (the model name alone, e.g. --provider CLAUDEAI --model claude-sonnet-5-5).",
+  "scheduler.jobs.model_prefix": "model: ",
+  "scheduler.render.model": "Model",
+  "scheduler.render.fallback": "Fallback models",
+  "sched.flag.model": "Model the agent run or the prompt runs on (a name, or PROVIDER:model); none = the session's model",
+  "sched.flag.provider": "Provider of --model",
+  "sched.flag.fallback": "Model tried when the one before is refused by its provider (repeatable, up to 3)",
+  "scheduler.daemon.wanted_build_failed": "The session switched to %s / %s, but the daemon could not build its client and is still on the model above.",
+  "scheduler.daemon.wanted_provider_missing": "The session switched to %s / %s, but that provider is not configured in the daemon, which is still on the model above. Restart the daemon with that provider's credentials, or give the bots their own model (--model)."
+}

@@ -20,8 +20,8 @@
     "surface": "74d1e5a4ece23b5a"
   },
   "@bot": {
-    "version": "1.0.0",
-    "surface": "dfbf02f986f0326c"
+    "version": "1.1.0",
+    "surface": "4696ab90b6edc2b5"
   },
   "@browser": {
     "version": "1.1.0",
@@ -144,8 +144,8 @@
     "surface": "103aacda296019db"
   },
   "@scheduler": {
-    "version": "1.8.0",
-    "surface": "871d75a47dd93f6c"
+    "version": "1.9.0",
+    "surface": "b87f1ea13b953ef9"
   },
   "@search": {
     "version": "1.1.0",

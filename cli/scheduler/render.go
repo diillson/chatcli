@@ -378,6 +378,14 @@ func agentShowRows(j *Job) []kv {
 	if tools := j.Action.PayloadStringSlice(PayloadTools); len(tools) > 0 {
 		rows = append(rows, kv{i18n.T("scheduler.render.tools"), strings.Join(tools, ", ")})
 	}
+	if m := ModelOf(j.Action); !m.IsZero() {
+		if m.Model != "" {
+			rows = append(rows, kv{i18n.T("scheduler.render.model"), m.Model})
+		}
+		if len(m.Fallback) > 0 {
+			rows = append(rows, kv{i18n.T("scheduler.render.fallback"), strings.Join(m.Fallback, ", ")})
+		}
+	}
 	if d := j.Delivery; d != nil && len(d.Targets) > 0 {
 		on := d.On
 		if on == "" {
