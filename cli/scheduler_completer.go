@@ -18,9 +18,12 @@
 package cli
 
 import (
+	"sort"
 	"strings"
 
 	prompt "github.com/c-bata/go-prompt"
+	"github.com/diillson/chatcli/cli/agent/workers"
+	"github.com/diillson/chatcli/cli/gateway"
 	"github.com/diillson/chatcli/cli/scheduler"
 	"github.com/diillson/chatcli/i18n"
 )
@@ -146,6 +149,9 @@ func (cli *ChatCLI) getScheduleSuggestions(d prompt.Document) []prompt.Suggest {
 	prevFlag := lastFlag(args, trailingSpace)
 
 	// Flag value completion.
+	if values, ok := cli.jobAgentFlagValues(prevFlag); ok {
+		return prompt.FilterHasPrefix(values, current, true)
+	}
 	switch prevFlag {
 	case "--when", "--cron", "--every":
 		if prevFlag == "--when" {
@@ -198,7 +204,50 @@ func scheduleFlagSuggestions() []prompt.Suggest {
 		{Text: "--on-timeout", Description: i18n.T("sched.flag.on_timeout")},
 		{Text: "--notify", Description: i18n.T("sched.flag.notify")},
 		{Text: "--i-know", Description: i18n.T("sched.flag.i_know")},
+		{Text: "--tools", Description: i18n.T("sched.flag.tools")},
+		{Text: "--deliver", Description: i18n.T("sched.flag.deliver")},
+		{Text: "--deliver-on", Description: i18n.T("sched.flag.deliver_on")},
 	}
+}
+
+// jobAgentFlagValues suggests the values of the flags that say what an
+// agent run may call and where the job's result goes. ok is false when
+// flag is not one of them.
+func (cli *ChatCLI) jobAgentFlagValues(flag string) (values []prompt.Suggest, ok bool) {
+	switch flag {
+	case "--deliver-on":
+		return []prompt.Suggest{
+			{Text: scheduler.DeliverAlways, Description: i18n.T("sched.deliver_on.always")},
+			{Text: scheduler.DeliverOnSuccess, Description: i18n.T("sched.deliver_on.success")},
+			{Text: scheduler.DeliverOnFailure, Description: i18n.T("sched.deliver_on.failure")},
+			{Text: scheduler.DeliverOnChange, Description: i18n.T("sched.deliver_on.change")},
+		}, true
+	case "--deliver":
+		// The platforms the gateway knows; which are configured is only
+		// known when the message is sent.
+		names := gateway.RegisteredNames()
+		sort.Strings(names)
+		for _, name := range names {
+			values = append(values, prompt.Suggest{Text: name})
+		}
+		return values, true
+	case "--tools":
+		values = append(values, prompt.Suggest{Text: "mcp", Description: i18n.T("sched.tools.mcp")})
+		if cli.mcpManager != nil {
+			for _, server := range cli.mcpManager.ServerNames() {
+				values = append(values, prompt.Suggest{Text: "mcp:" + server, Description: i18n.T("sched.tools.mcp_server")})
+			}
+		}
+		if cli.pluginManager != nil {
+			for _, p := range cli.pluginManager.GetPlugins() {
+				if name := p.Name(); strings.HasPrefix(name, "@") && !workers.PluginGrantDenied(name) {
+					values = append(values, prompt.Suggest{Text: name, Description: i18n.T("sched.tools.builtin")})
+				}
+			}
+		}
+		return values, true
+	}
+	return nil, false
 }
 
 // ─── /wait ────────────────────────────────────────────────────
@@ -226,6 +275,9 @@ func (cli *ChatCLI) getWaitSuggestions(d prompt.Document) []prompt.Suggest {
 	}
 
 	prevFlag := lastFlag(args, trailingSpace)
+	if values, ok := cli.jobAgentFlagValues(prevFlag); ok {
+		return prompt.FilterHasPrefix(values, current, true)
+	}
 	switch prevFlag {
 	case "--until":
 		return prompt.FilterHasPrefix(scheduleUntilHints(), current, true)
@@ -263,6 +315,9 @@ func waitFlagSuggestions() []prompt.Suggest {
 		{Text: "--depends-on", Description: i18n.T("sched.flag.depends_on")},
 		{Text: "--ttl", Description: i18n.T("sched.flag.ttl")},
 		{Text: "--i-know", Description: i18n.T("sched.flag.i_know")},
+		{Text: "--tools", Description: i18n.T("sched.flag.tools")},
+		{Text: "--deliver", Description: i18n.T("sched.flag.deliver")},
+		{Text: "--deliver-on", Description: i18n.T("sched.flag.deliver_on")},
 	}
 }
 

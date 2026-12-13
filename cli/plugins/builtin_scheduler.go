@@ -139,7 +139,17 @@ Subcommands (use cmd + args; do/when are required for schedule):
              max_retries?, depends_on?, triggers?, ttl?, tags?, i_know?,
              skills?:["skill-name",...] (persona skills re-resolved and
              injected into the headless run at fire time; defaults to the
-             creating run's active skills when omitted)}
+             creating run's active skills when omitted),
+             tools?:["@websearch","mcp:github","mcp_search_docs","mcp"]
+             (session tools the agent run may call: a builtin tool, one
+             MCP tool, every tool of one MCP server, or every MCP tool —
+             without this a scheduled run has only files, search, shell
+             and git),
+             deliver?:"telegram"|"slack:C123"|[...] (send the result to
+             a chat; a bare platform means its home channel),
+             deliver_on?:"always"|"success"|"failure"|"change" ("change"
+             sends only when the result differs from the previous one —
+             use it for monitors)}
              wait_timeout?, on_timeout?:"fail"|"fire_anyway", notify?:true
              (the user's terminal announces the end of the job / of each cycle)
   wait      {until:"<condition>", then?:"<action DSL>", every?, timeout?,
@@ -178,7 +188,7 @@ the job pre-authorizes itself at fire time (denylist rules still reject):
 }
 
 // Version is semver; bumped when the surface changes.
-func (*BuiltinSchedulerPlugin) Version() string { return "1.4.0" }
+func (*BuiltinSchedulerPlugin) Version() string { return "1.5.0" }
 
 // Path is empty for builtin plugins.
 func (*BuiltinSchedulerPlugin) Path() string { return "" }
@@ -214,6 +224,9 @@ func (*BuiltinSchedulerPlugin) Schema() string {
 					{"name": "depends_on", "type": "array", "description": "Job IDs that must finish before this one runs"},
 					{"name": "triggers", "type": "array", "description": "Job IDs that should run when this one finishes"},
 					{"name": "ttl", "type": "string", "description": "Auto-cancel after this duration"},
+					{"name": "tools", "type": "array", "description": "Session tools the agent run may call, by name: a builtin (\"@websearch\", \"@send\"), one MCP tool (\"mcp_search_docs\"), every tool of one MCP server (\"mcp:github\") or every MCP tool (\"mcp\"). Only for jobs whose do= starts an agent (/run, /coder, agent:). Without it the run has only files, search, shell and git."},
+					{"name": "deliver", "type": "array", "description": "Send the job's result to a chat: \"telegram\" (the platform's home channel) or \"slack:C123\" (a specific chat); a list sends to several. An agent run that has nothing worth sending answers exactly [SILENT]."},
+					{"name": "deliver_on", "type": "string", "description": "When to deliver: \"always\" (default), \"success\", \"failure\", or \"change\" (only when the result differs from the previous one)"},
 					{"name": "tags", "type": "object", "description": "Free-form key/value tags for filtering"},
 					{"name": "i_know", "type": "boolean", "description": "Pre-authorize shell commands that would otherwise hit ShellPolicyAsk (no human at fire-time to approve). Denylist rules still reject. Mirrors --i-know on the /schedule slash command. Aliases: i-know, iKnow, iknow, know — all map to this field."},
 				},
@@ -222,6 +235,8 @@ func (*BuiltinSchedulerPlugin) Schema() string {
 					`{"cmd":"schedule","args":{"name":"validate","when":"+6m","do":"shell: docker info","until":"docker:Docker:running","i_know":true}}`,
 					`{"cmd":"schedule","args":{"name":"nightly","when":"0 2 * * *","do":"shell: ./backup.sh","i_know":true}}`,
 					`{"cmd":"schedule","args":{"name":"refactor","when":"+30s","do":"/coder refactor cli/agent_mode.go to extract dispatch loop"}}`,
+					`{"cmd":"schedule","args":{"name":"pr-digest","when":"0 18 * * 1-5","do":"/run summarize the pull requests opened today","tools":["mcp:github"],"deliver":"telegram"}}`,
+					`{"cmd":"schedule","args":{"name":"price-watch","when":"@every 30m","do":"/run report the current price of the item","tools":["@websearch"],"deliver":"slack:C123","deliver_on":"change"}}`,
 					`schedule --name docker-up --when +5m --do "shell: open -a Docker" --i_know`,
 				},
 			},
@@ -617,7 +632,7 @@ func normalizeSchedulerArgs(cmd, inner string) string {
 	}
 	// "max-block" / "on-timeout" / "older-than" arrive hyphenated from the
 	// argv form.
-	for _, k := range []string{"max_block", "on_timeout", "older_than", "wait_timeout", "max_polls", "max_retries", "depends_on"} {
+	for _, k := range []string{"max_block", "on_timeout", "older_than", "wait_timeout", "max_polls", "max_retries", "depends_on", "deliver_on"} {
 		move(strings.ReplaceAll(k, "_", "-"), k)
 	}
 	b, err := json.Marshal(m)
@@ -655,6 +670,11 @@ func applySchedulerAliases(inner string) string {
 		"wait_for":  "until",
 		"job_id":    "id",
 		"jobid":     "id",
+		// Where the result goes and what the run may call, as a model
+		// phrases them.
+		"send_to":   "deliver",
+		"notify_to": "deliver",
+		"tool":      "tools",
 		// IKnow pre-authorization. The Go field is ToolInput.IKnow with
 		// json tag "i_know" — but the LLM (and the slash-CLI form) reach
 		// for hyphenated/camelCase variants. Alias all of them so

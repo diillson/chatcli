@@ -24,6 +24,7 @@ import (
 type Metrics struct {
 	JobsCreated       *prometheus.CounterVec   // label: owner_kind, action_type
 	JobsFired         *prometheus.CounterVec   // label: outcome, action_type
+	Deliveries        *prometheus.CounterVec   // label: result (sent|failed)
 	WaitChecks        *prometheus.CounterVec   // label: condition_type, satisfied
 	WaitDuration      *prometheus.HistogramVec // label: condition_type
 	ActionDuration    *prometheus.HistogramVec // label: action_type, outcome
@@ -63,6 +64,10 @@ func newMetrics() *Metrics {
 			Name: "chatcli_scheduler_jobs_fired_total",
 			Help: "Total scheduler job fires, labeled by outcome and action type.",
 		}, []string{"outcome", "action_type"}),
+		Deliveries: promauto.NewCounterVec(prometheus.CounterOpts{
+			Name: "chatcli_scheduler_deliveries_total",
+			Help: "Job results sent to a chat target, labeled by result (sent, failed).",
+		}, []string{"result"}),
 
 		WaitChecks: promauto.NewCounterVec(prometheus.CounterOpts{
 			Name: "chatcli_scheduler_wait_checks_total",

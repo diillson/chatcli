@@ -90,6 +90,21 @@ type ToolInput struct {
 	// structs do not serialize their content).
 	Skills []string `json:"skills,omitempty"`
 
+	// Tools are the session tools an agent run of the job may call beyond
+	// the engine's own: builtin tools ("@websearch", "@send"), MCP tools
+	// ("mcp_search_docs"), every tool of one MCP server ("mcp:github") or
+	// every MCP tool ("mcp"). Names, resolved at fire time by the process
+	// that runs the job. Naming a tool here is the creator's go-ahead for
+	// the run to call it; a rule that denies the tool still wins.
+	Tools FlexStrings `json:"tools,omitempty"`
+
+	// Deliver sends the job's result to a chat: "platform" (its home
+	// channel) or "platform:chat_id", one or several. DeliverOn narrows
+	// when: "always" (default), "success", "failure" or "change" (only
+	// when the result differs from the previous one).
+	Deliver   FlexStrings `json:"deliver,omitempty"`
+	DeliverOn string      `json:"deliver_on,omitempty"`
+
 	// query/list/cancel inputs.
 	ID     string     `json:"id,omitempty"`
 	Filter ListFilter `json:"filter,omitempty"`
@@ -470,6 +485,22 @@ func buildJobFromInput(in *ToolInput, owner Owner) (*Job, error) {
 		act.Payload["skills"] = in.Skills
 	}
 
+	// So do the tools the run may call. They apply to the two actions
+	// that start an agent: agent_task and a /run, /agent or /coder command.
+	if tools := NormalizeJobTools(in.Tools); len(tools) > 0 {
+		if act.Type != ActionAgentTask && act.Type != ActionSlashCmd {
+			return nil, fmt.Errorf("tools: only a job that runs an agent takes tools (do: \"/run …\", \"/coder …\" or \"agent: …\")")
+		}
+		if act.Payload == nil {
+			act.Payload = make(map[string]any)
+		}
+		act.Payload[PayloadTools] = tools
+	}
+	delivery, err := NormalizeDelivery(in.Deliver, in.DeliverOn)
+	if err != nil {
+		return nil, err
+	}
+
 	// Checked on the decoded input: the JSON decoder matches "tags" in any
 	// letter case, so a check on the raw key missed "Tags".
 	for key := range in.Tags {
@@ -481,6 +512,7 @@ func buildJobFromInput(in *ToolInput, owner Owner) (*Job, error) {
 	job.Wait = wait
 	job.Description = in.Description
 	job.Tags = in.Tags
+	job.Delivery = delivery
 	applyNotify(in, job)
 	// --i-know / i_know pre-authorizes ShellPolicyAsk commands at
 	// preflight. Denylist is NOT overridable here.
@@ -600,4 +632,27 @@ func firstNonEmpty(xs ...string) string {
 		}
 	}
 	return ""
+}
+
+// FlexStrings is a list of strings that also decodes from a single string
+// ("telegram" or "telegram, slack:C1"): models write a one-item list as a
+// bare value as often as not, and a tool should take both.
+type FlexStrings []string
+
+// UnmarshalJSON accepts a JSON array of strings or one string.
+func (f *FlexStrings) UnmarshalJSON(data []byte) error {
+	var list []string
+	if err := json.Unmarshal(data, &list); err == nil {
+		*f = list
+		return nil
+	}
+	var one string
+	if err := json.Unmarshal(data, &one); err != nil {
+		return fmt.Errorf("expected a string or a list of strings")
+	}
+	*f = nil
+	if strings.TrimSpace(one) != "" {
+		*f = []string{one}
+	}
+	return nil
 }

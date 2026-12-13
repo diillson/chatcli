@@ -41,11 +41,14 @@ const (
 	EventJobPaused        EventType = "job.paused"
 	EventJobResumed       EventType = "job.resumed"
 	EventJobDependency    EventType = "job.dependency_resolved"
-	EventBreakerOpened    EventType = "breaker.opened"
-	EventBreakerHalfOpen  EventType = "breaker.half_open"
-	EventBreakerClosed    EventType = "breaker.closed"
-	EventDaemonStarted    EventType = "daemon.started"
-	EventDaemonStopped    EventType = "daemon.stopped"
+	// EventJobDeliveryFailed: the job ran, and its result could not be
+	// sent to one of its delivery targets.
+	EventJobDeliveryFailed EventType = "job.delivery_failed"
+	EventBreakerOpened     EventType = "breaker.opened"
+	EventBreakerHalfOpen   EventType = "breaker.half_open"
+	EventBreakerClosed     EventType = "breaker.closed"
+	EventDaemonStarted     EventType = "daemon.started"
+	EventDaemonStopped     EventType = "daemon.stopped"
 )
 
 // Event is the payload fan-out. JSON-serialized for IPC + audit; bus

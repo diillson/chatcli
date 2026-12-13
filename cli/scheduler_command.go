@@ -322,6 +322,9 @@ func (cli *ChatCLI) jobsLogs(ctx context.Context, args []string) {
 		if h.ConditionDetails != "" {
 			fmt.Println(colorize(indent(pref, i18n.T("scheduler.jobs.cond_prefix")+h.ConditionDetails), ColorGray))
 		}
+		if h.Delivery != "" {
+			fmt.Println(colorize(indent(pref, i18n.T("scheduler.jobs.delivery_prefix")+h.Delivery), ColorGray))
+		}
 	}
 }
 
@@ -706,6 +709,12 @@ func parseScheduleArgs(args []string) (scheduler.ToolInput, error) {
 //	--skill NAME                      repeatable: persona skills the headless
 //	                                  agent_task run re-resolves at fire time
 //	--tag k=v                         repeatable
+//	--tools NAME[,NAME]               repeatable: session tools the agent
+//	                                  run may call (@websearch, mcp_x,
+//	                                  mcp:<server>, mcp)
+//	--deliver TARGET                  repeatable: send the result to a chat
+//	                                  ("telegram", "slack:C123")
+//	--deliver-on MODE                 always | success | failure | change
 //	--i-know                          pre-authorize a shell command that
 //	                                  would otherwise ask (never a denied one)
 func parseSharedJobFlag(cmd string, in *scheduler.ToolInput, args []string, i int) (ni int, handled bool, err error) {
@@ -715,7 +724,8 @@ func parseSharedJobFlag(cmd string, in *scheduler.ToolInput, args []string, i in
 		return i, true, nil
 	}
 	switch flag {
-	case "--max-polls", "--max-retries", "--depends-on", "--skill", "--tag":
+	case "--max-polls", "--max-retries", "--depends-on", "--skill", "--tag",
+		"--tools", "--deliver", "--deliver-on":
 	default:
 		return i, false, nil
 	}
@@ -743,6 +753,12 @@ func parseSharedJobFlag(cmd string, in *scheduler.ToolInput, args []string, i in
 	case "--tag":
 		k, v, _ := strings.Cut(val, "=")
 		in.Tags[k] = v
+	case "--tools":
+		in.Tools = append(in.Tools, val)
+	case "--deliver":
+		in.Deliver = append(in.Deliver, val)
+	case "--deliver-on":
+		in.DeliverOn = val
 	}
 	return i + 1, true, nil
 }
@@ -845,6 +861,7 @@ func (cli *ChatCLI) printScheduleUsage() {
 	fmt.Println("  " + i18n.T("scheduler.schedule.usage_example_2"))
 	fmt.Println("  " + i18n.T("scheduler.schedule.usage_example_3"))
 	fmt.Println("  " + i18n.T("scheduler.schedule.usage_flags"))
+	fmt.Println("  " + i18n.T("scheduler.usage_agent_flags"))
 }
 
 func (cli *ChatCLI) printWaitUsage() {
@@ -853,6 +870,7 @@ func (cli *ChatCLI) printWaitUsage() {
 	fmt.Println("  " + i18n.T("scheduler.wait.usage_example_2"))
 	fmt.Println("  " + i18n.T("scheduler.wait.usage_example_3"))
 	fmt.Println("  " + i18n.T("scheduler.wait.usage_flags"))
+	fmt.Println("  " + i18n.T("scheduler.usage_agent_flags"))
 	fmt.Println("  " + i18n.T("scheduler.wait.usage_background"))
 }
 

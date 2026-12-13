@@ -299,6 +299,7 @@ func RenderShow(j *Job) string {
 		rows = append(rows, kv{i18n.T("scheduler.render.command"), cmd})
 	}
 	rows = append(rows, waitShowRows(j)...)
+	rows = append(rows, agentShowRows(j)...)
 	if len(j.DependsOn) > 0 {
 		rows = append(rows, kv{i18n.T("scheduler.render.depends_on"), fmt.Sprintf("%v", j.DependsOn)})
 	}
@@ -356,6 +357,7 @@ func RenderShow(j *Job) string {
 			if r.ConditionDetails != "" {
 				fmt.Fprintf(&b, "  cond=%s", truncRender(r.ConditionDetails, 80))
 			}
+			b.WriteString(deliveryNote(r))
 			fmt.Fprintln(&b)
 		}
 	}
@@ -366,6 +368,32 @@ func RenderShow(j *Job) string {
 		}
 	}
 	return b.String()
+}
+
+// agentShowRows are the rows of /jobs show that say what an agent run of
+// the job may call and where the job's result goes.
+func agentShowRows(j *Job) []kv {
+	var rows []kv
+	if tools := j.Action.PayloadStringSlice(PayloadTools); len(tools) > 0 {
+		rows = append(rows, kv{i18n.T("scheduler.render.tools"), strings.Join(tools, ", ")})
+	}
+	if d := j.Delivery; d != nil && len(d.Targets) > 0 {
+		on := d.On
+		if on == "" {
+			on = DeliverAlways
+		}
+		rows = append(rows, kv{i18n.T("scheduler.render.delivers_to"), strings.Join(d.Targets, ", ") + " (" + on + ")"})
+	}
+	return rows
+}
+
+// deliveryNote is the history-line suffix saying what became of sending
+// that result.
+func deliveryNote(r ExecutionResult) string {
+	if r.Delivery == "" {
+		return ""
+	}
+	return "  delivery=" + truncRender(r.Delivery, 80)
 }
 
 // DescribeCondition renders a condition as the target a person recognizes
