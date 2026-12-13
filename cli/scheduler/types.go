@@ -164,6 +164,10 @@ type ExecutionResult struct {
 	// flipped on this poll. Left empty for non-wait executions.
 	ConditionSatisfied bool   `json:"condition_satisfied,omitempty"`
 	ConditionDetails   string `json:"condition_details,omitempty"`
+	// Delivery says what became of sending this result to the job's
+	// delivery targets ("sent to telegram", "not sent to slack (...)").
+	// Empty when the job delivers nothing or this result was not due.
+	Delivery string `json:"delivery,omitempty"`
 }
 
 // Succeeded reports whether the execution ended in OutcomeSuccess.

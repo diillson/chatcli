@@ -99,19 +99,27 @@ func currentPluginToolDefiner() func([]string) []models.ToolDefinition {
 	return pluginToolDefiner
 }
 
-// NormalizePluginGrant canonicalizes and filters grant names: lowercase,
-// "@" prefix restored for builtins, denylisted and empty entries dropped,
-// duplicates removed. Order is preserved.
+// NormalizePluginGrant canonicalizes and filters grant names: builtins
+// lowercased with the "@" prefix restored, denylisted and empty entries
+// dropped, duplicates removed. Order is preserved. An MCP tool keeps the
+// case its server gave it — "mcp_getIssue" and "mcp_getissue" are two
+// tools to a server, and a lowercased grant would match neither the
+// catalog nor the call.
 func NormalizePluginGrant(names []string) []string {
 	seen := make(map[string]bool, len(names))
 	out := make([]string, 0, len(names))
 	for _, raw := range names {
-		name := strings.ToLower(strings.TrimSpace(raw))
+		name := strings.TrimSpace(raw)
 		if name == "" {
 			continue
 		}
-		if !strings.HasPrefix(name, "@") && !strings.HasPrefix(name, "mcp_") {
-			name = "@" + name
+		if len(name) > 4 && strings.EqualFold(name[:4], "mcp_") {
+			name = "mcp_" + name[4:]
+		} else {
+			name = strings.ToLower(name)
+			if !strings.HasPrefix(name, "@") {
+				name = "@" + name
+			}
 		}
 		if pluginGrantDenylist[name] || seen[name] {
 			continue
@@ -158,9 +166,15 @@ func PluginDefName(grant string) string {
 // pluginGrantForName maps a resolved call name back to its canonical grant
 // ("browser" or "@browser" → "@browser"; "mcp_x" → "mcp_x").
 func pluginGrantForName(pluginTools []string, name string) (string, bool) {
-	name = strings.ToLower(strings.TrimSpace(name))
+	name = strings.TrimSpace(name)
+	// An exact match first: two MCP tools may differ only in case.
 	for _, grant := range pluginTools {
 		if name == grant || name == PluginDefName(grant) {
+			return grant, true
+		}
+	}
+	for _, grant := range pluginTools {
+		if strings.EqualFold(name, grant) || strings.EqualFold(name, PluginDefName(grant)) {
 			return grant, true
 		}
 	}

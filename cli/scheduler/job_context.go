@@ -146,3 +146,66 @@ func (s *Scheduler) StoredJobs(match func(*Job) bool) ([]*Job, error) {
 	}
 	return out, nil
 }
+
+// PayloadTools is the action payload key carrying the session tools an
+// agent run of the job may call.
+const PayloadTools = "tools"
+
+type jobToolsKey struct{}
+
+// WithJobTools attaches the tools a job grants to its agent run: builtin
+// tools ("@websearch"), MCP tools ("mcp_search_docs"), every tool of an
+// MCP server ("mcp:github") or every MCP tool ("mcp"). They ride the
+// context so both ways a job starts an agent — the agent_task action and
+// a /run, /agent or /coder slash command — reach the run without a change
+// to the bridge interface.
+func WithJobTools(ctx context.Context, tools []string) context.Context {
+	if len(tools) == 0 {
+		return ctx
+	}
+	return context.WithValue(ctx, jobToolsKey{}, append([]string(nil), tools...))
+}
+
+// JobToolsFrom returns the tools the job running under ctx grants to its
+// agent run, nil when it grants none.
+func JobToolsFrom(ctx context.Context) []string {
+	tools, _ := ctx.Value(jobToolsKey{}).([]string)
+	return tools
+}
+
+// NormalizeJobTools cleans a tool grant: trimmed, comma-separated values
+// split, empty entries and duplicates dropped, order kept. Names are
+// resolved by the process that fires the job, against the tools it has.
+func NormalizeJobTools(tools []string) []string {
+	seen := make(map[string]bool, len(tools))
+	var out []string
+	for _, raw := range tools {
+		for _, part := range strings.Split(raw, ",") {
+			name := strings.TrimSpace(part)
+			if name == "" || seen[strings.ToLower(name)] {
+				continue
+			}
+			seen[strings.ToLower(name)] = true
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+type jobDeliveryKey struct{}
+
+// withJobDelivery attaches the job's delivery to the context its action
+// runs under, so an agent run knows its answer is sent to a chat.
+func withJobDelivery(ctx context.Context, d *Delivery) context.Context {
+	if d == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, jobDeliveryKey{}, d)
+}
+
+// JobDeliveryFrom returns the delivery of the job running under ctx, nil
+// when it sends its result nowhere.
+func JobDeliveryFrom(ctx context.Context) *Delivery {
+	d, _ := ctx.Value(jobDeliveryKey{}).(*Delivery)
+	return d.clone()
+}

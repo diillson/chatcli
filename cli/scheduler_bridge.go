@@ -394,14 +394,29 @@ func (b *schedulerBridge) runHeadlessAgent(ctx context.Context, task, systemPref
 		systemPreface += block
 	}
 
+	// The session tools the job grants on top of the engine's own. A
+	// grant this process cannot serve fails the run here, before the
+	// model is asked to work without it.
+	grants, err := b.jobToolGrants(ctx)
+	if err != nil {
+		return "", err
+	}
+	if hint := deliveryPromptHint(scheduler.JobDeliveryFrom(ctx)); hint != "" {
+		if strings.TrimSpace(systemPreface) != "" {
+			systemPreface += "\n\n"
+		}
+		systemPreface += hint
+	}
+
 	cfg := workers.WorkerReActConfig{
 		MaxTurns:        15,
 		SystemPrompt:    buildSchedulerSystemPrompt(systemPreface, tools),
 		AllowedCommands: tools,
+		PluginTools:     grants,
 		ReadOnly:        false,
 	}
 
-	pc := newSchedulerPolicyChecker(b, b.cli.logger, dangerousConfirmed)
+	pc := newSchedulerPolicyChecker(b, b.cli.logger, dangerousConfirmed, grants)
 	// Register in the run registry so /agents and @agents can observe (and
 	// cancel) scheduler-driven executions like any other agent run.
 	// CallID names the job that fired this run, so its agent node on the
@@ -542,10 +557,18 @@ type schedulerPolicyChecker struct {
 	bridge             *schedulerBridge
 	logger             *zap.Logger
 	dangerousConfirmed bool
+	// granted holds the session tools the job names explicitly. Naming a
+	// tool on the job is the creator's go-ahead for the run to call it,
+	// so an "Ask" on it is admitted; a "Deny" still rejects.
+	granted map[string]bool
 }
 
-func newSchedulerPolicyChecker(b *schedulerBridge, logger *zap.Logger, dangerousConfirmed bool) *schedulerPolicyChecker {
-	return &schedulerPolicyChecker{bridge: b, logger: logger, dangerousConfirmed: dangerousConfirmed}
+func newSchedulerPolicyChecker(b *schedulerBridge, logger *zap.Logger, dangerousConfirmed bool, grants []string) *schedulerPolicyChecker {
+	granted := make(map[string]bool, len(grants))
+	for _, g := range grants {
+		granted[strings.ToLower(g)] = true
+	}
+	return &schedulerPolicyChecker{bridge: b, logger: logger, dangerousConfirmed: dangerousConfirmed, granted: granted}
 }
 
 // CheckAndPrompt classifies a tool call against the live coder policy.
@@ -565,7 +588,7 @@ func (p *schedulerPolicyChecker) CheckAndPrompt(_ context.Context, toolName, arg
 		// Denylist always wins — even with i_know.
 		return false, fmt.Sprintf("scheduler: tool %q denied by coder policy", toolName)
 	case coder.ActionAsk:
-		if p.dangerousConfirmed {
+		if p.dangerousConfirmed || p.granted[strings.ToLower(strings.TrimSpace(toolName))] {
 			return true, ""
 		}
 		return false, fmt.Sprintf(

@@ -337,6 +337,7 @@ func (s *Scheduler) runAction(ctx context.Context, j *Job) {
 	cycleNum := j.CycleCount
 	action := j.Action
 	budget := j.Budget
+	delivery := j.Delivery.clone()
 	_ = s.wal.Write(j)
 	j.unlock()
 
@@ -360,6 +361,8 @@ func (s *Scheduler) runAction(ctx context.Context, j *Job) {
 	// hangs from this job's node on the live dashboard.
 	execCtx = pulse.WithParent(execCtx, pulseJobNodeID(j.ID))
 	execCtx = WithJobTags(execCtx, j.tagsCopy())
+	execCtx = WithJobTools(execCtx, action.PayloadStringSlice(PayloadTools))
+	execCtx = withJobDelivery(execCtx, delivery)
 
 	br := s.actBreakers.Get(string(action.Type))
 	release, bErr := br.Acquire()
@@ -412,6 +415,11 @@ func (s *Scheduler) runAction(ctx context.Context, j *Job) {
 		Error:      errString(res.Err),
 		Tokens:     res.Tokens,
 		Cost:       res.Cost,
+	}
+	// A success is delivered now. A failure is delivered by failJob, once:
+	// an attempt that will be retried is not news yet.
+	if res.Err == nil {
+		exec.Delivery = s.deliverResult(ctx, j, exec)
 	}
 	s.recordActionResult(j, attempt, exec)
 
@@ -482,6 +490,8 @@ func (s *Scheduler) failJob(j *Job, err error, timedOut bool) {
 	_ = s.wal.Write(j)
 	j.unlock()
 
+	s.deliverFailure(j, msg, timedOut)
+
 	var ev Event
 	if timedOut {
 		ev = NewEvent(EventJobTimedOut).WithJob(j).WithMessage(msg)
@@ -491,6 +501,33 @@ func (s *Scheduler) failJob(j *Job, err error, timedOut bool) {
 	s.emit(ev)
 	s.version.Add(1)
 	s.cleanupNameLocked(j)
+}
+
+// deliverFailure sends a job's final failure to its delivery targets and
+// notes the outcome on the job's last execution.
+func (s *Scheduler) deliverFailure(j *Job, msg string, timedOut bool) {
+	outcome := OutcomeFailed
+	if timedOut {
+		outcome = OutcomeTimeout
+	}
+	// s.ctx is set by Start; a scheduler that never started fires nothing
+	// and has nobody to tell.
+	if s.ctx == nil {
+		return
+	}
+	note := s.deliverResult(s.ctx, j, ExecutionResult{Outcome: outcome, Error: msg})
+	if note == "" {
+		return
+	}
+	j.lock()
+	if j.LastResult != nil {
+		j.LastResult.Delivery = note
+		if n := len(j.History); n > 0 {
+			j.History[n-1].Delivery = note
+		}
+	}
+	_ = s.wal.Write(j)
+	j.unlock()
 }
 
 func (s *Scheduler) scheduleRetryOrFail(j *Job, err error) {

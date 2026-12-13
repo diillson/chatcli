@@ -149,7 +149,7 @@ func TestBuildSchedulerSystemPrompt_LayersPreface(t *testing.T) {
 // that points the user at non-interactive remediation paths.
 func TestSchedulerPolicyChecker_NeverPrompts(t *testing.T) {
 	b := &schedulerBridge{cli: &ChatCLI{}}
-	pc := newSchedulerPolicyChecker(b, nil, false)
+	pc := newSchedulerPolicyChecker(b, nil, false, nil)
 
 	type result struct {
 		allowed bool
@@ -191,7 +191,7 @@ func TestSchedulerPolicyChecker_DangerousConfirmedAdmitsAsk(t *testing.T) {
 	b := &schedulerBridge{cli: &ChatCLI{}}
 
 	// dangerousConfirmed=false → Ask should reject (baseline).
-	pcNoConfirm := newSchedulerPolicyChecker(b, nil, false)
+	pcNoConfirm := newSchedulerPolicyChecker(b, nil, false, nil)
 	allowed, msg := pcNoConfirm.CheckAndPrompt(context.Background(), "@coder",
 		`{"cmd":"exec","args":{"cmd":"open -a Docker"}}`)
 	if allowed {
@@ -199,7 +199,7 @@ func TestSchedulerPolicyChecker_DangerousConfirmedAdmitsAsk(t *testing.T) {
 	}
 
 	// dangerousConfirmed=true → Ask should admit.
-	pcConfirmed := newSchedulerPolicyChecker(b, nil, true)
+	pcConfirmed := newSchedulerPolicyChecker(b, nil, true, nil)
 	allowed, msg = pcConfirmed.CheckAndPrompt(context.Background(), "@coder",
 		`{"cmd":"exec","args":{"cmd":"open -a Docker"}}`)
 	if !allowed {

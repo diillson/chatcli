@@ -86,6 +86,13 @@ type Job struct {
 	// Description is a free-form label shown in `/jobs show`.
 	Description string `json:"description,omitempty"`
 
+	// ─── Delivery ──────────────────────────────────────────
+	// Delivery says where the job sends its result and when; nil means it
+	// sends nothing. DeliveryDigest identifies the last successful output,
+	// the baseline of the "change" mode.
+	Delivery       *Delivery `json:"delivery,omitempty"`
+	DeliveryDigest string    `json:"delivery_digest,omitempty"`
+
 	// ─── Concurrency guard ─────────────────────────────────
 	// mu serializes Job state transitions inside the scheduler.
 	// Exported via UnsafeLock only for tests that need to construct a
@@ -146,6 +153,8 @@ func (j *Job) cloneLocked() *Job {
 		CycleCount:         j.CycleCount,
 		DangerousConfirmed: j.DangerousConfirmed,
 		Description:        j.Description,
+		Delivery:           j.Delivery.clone(),
+		DeliveryDigest:     j.DeliveryDigest,
 	}
 	if len(j.Tags) > 0 {
 		dup.Tags = make(map[string]string, len(j.Tags))

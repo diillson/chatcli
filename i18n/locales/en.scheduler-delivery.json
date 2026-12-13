@@ -1,0 +1,16 @@
+{
+  "scheduler.render.tools": "Tools",
+  "scheduler.render.delivers_to": "Delivers to",
+  "scheduler.jobs.delivery_prefix": "delivery: ",
+  "sched.flag.tools": "Session tools the agent run may call (@websearch, mcp_x, mcp:<server>, mcp)",
+  "sched.flag.deliver": "Send the result to a chat (telegram, slack:C123); repeatable",
+  "sched.flag.deliver_on": "When to deliver: always, success, failure or change",
+  "sched.deliver_on.always": "Every result",
+  "sched.deliver_on.success": "Only successful results",
+  "sched.deliver_on.failure": "Only failures",
+  "sched.deliver_on.change": "Only when the result differs from the previous one",
+  "sched.tools.mcp": "Every tool of every connected MCP server",
+  "sched.tools.mcp_server": "Every tool of one MCP server",
+  "sched.tools.builtin": "A builtin tool",
+  "scheduler.usage_agent_flags": "Agent runs: --skill --tools (@websearch, mcp:<server>, mcp_<tool>, mcp) --deliver (telegram, slack:C123) --deliver-on (always|success|failure|change)"
+}
