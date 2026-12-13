@@ -41,6 +41,8 @@ const (
 	EventJobPaused        EventType = "job.paused"
 	EventJobResumed       EventType = "job.resumed"
 	EventJobDependency    EventType = "job.dependency_resolved"
+	// EventJobUpdated: a queued job was edited in place.
+	EventJobUpdated EventType = "job.updated"
 	// EventJobDeliveryFailed: the job ran, and its result could not be
 	// sent to one of its delivery targets.
 	EventJobDeliveryFailed EventType = "job.delivery_failed"

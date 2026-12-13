@@ -1,0 +1,16 @@
+{
+  "scheduler.jobs.edit_usage": "Uso: /jobs edit <id> [--when W | --cron C | --every D] [--do A] [--description T] [--tools T|none] [--skill S|none] [--deliver DESTINO|none] [--deliver-on M] [--timeout D] [--max-retries N] [--i-know|--no-i-know] [--notify|--no-notify]",
+  "scheduler.jobs.edit_unknown_flag": "/jobs edit: %s não é uma flag conhecida (veja /jobs help)",
+  "scheduler.jobs.edit_flag_value": "/jobs edit: %s precisa de um valor",
+  "scheduler.jobs.edit_whole_number": "/jobs edit: %s precisa de um número inteiro, recebeu %q",
+  "scheduler.jobs.edited": "Job %s editado.",
+  "scheduler.jobs.run_usage": "Uso: /jobs run <id>",
+  "scheduler.jobs.run_now": "Job %s (%s) dispara agora; acompanhe com /jobs logs.",
+  "sched.jobs.sub.edit": "Altera um job na fila sem recriá-lo (agenda, ação, ferramentas, entrega)",
+  "sched.jobs.sub.run": "Dispara agora um job pendente",
+  "sched.edit.flag.skill": "Troca as skills de persona de um job de agente (none remove)",
+  "sched.edit.flag.no_i_know": "Retira a pré-autorização de shell",
+  "sched.edit.flag.no_notify": "Para de avisar o fim do job no terminal",
+  "plugins.scheduler.describe.edit": "Editar o job agendado %s",
+  "plugins.scheduler.describe.run": "Rodar agora o job agendado %s"
+}

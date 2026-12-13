@@ -114,6 +114,33 @@ func (c *RemoteClient) Resume(ctx context.Context, owner Owner, id JobID) error 
 	return err
 }
 
+// Update edits a queued job via IPC and returns its new state. patch.ID
+// must be the job's full ID.
+func (c *RemoteClient) Update(ctx context.Context, owner Owner, patch JobPatch) (*Job, error) {
+	raw, _ := json.Marshal(patch)
+	return c.jobReply(ctx, Frame{Kind: KindUpdate, Owner: &owner, Input: raw})
+}
+
+// RunNow fires a queued job ahead of its schedule via IPC.
+func (c *RemoteClient) RunNow(ctx context.Context, owner Owner, id JobID) (*Job, error) {
+	raw, _ := json.Marshal(ToolInput{ID: string(id)})
+	return c.jobReply(ctx, Frame{Kind: KindRunNow, Owner: &owner, Input: raw})
+}
+
+// jobReply sends a frame whose reply carries a job.
+func (c *RemoteClient) jobReply(ctx context.Context, frame Frame) (*Job, error) {
+	reply, err := c.call(ctx, frame)
+	if err != nil {
+		return nil, err
+	}
+	var out ToolOutput
+	_ = json.Unmarshal(reply.Result, &out)
+	if out.Job == nil {
+		return nil, fmt.Errorf("remote: no job in reply")
+	}
+	return out.Job, nil
+}
+
 // Query fetches a single job.
 func (c *RemoteClient) Query(ctx context.Context, id JobID) (*Job, error) {
 	in := ToolInput{ID: string(id)}

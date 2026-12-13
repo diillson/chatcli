@@ -50,10 +50,14 @@ import (
 type FrameKind string
 
 const (
-	KindPing      FrameKind = "ping"
-	KindEnqueue   FrameKind = "enqueue"
-	KindCancel    FrameKind = "cancel"
-	KindPause     FrameKind = "pause"
+	KindPing    FrameKind = "ping"
+	KindEnqueue FrameKind = "enqueue"
+	KindCancel  FrameKind = "cancel"
+	KindPause   FrameKind = "pause"
+	// KindUpdate edits a queued job (Input: a JobPatch); KindRunNow fires
+	// one ahead of its schedule (Input: id). Both reply with the job.
+	KindUpdate    FrameKind = "update"
+	KindRunNow    FrameKind = "run"
 	KindResume    FrameKind = "resume"
 	KindQuery     FrameKind = "query"
 	KindList      FrameKind = "list"

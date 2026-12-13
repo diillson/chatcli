@@ -48,6 +48,14 @@ type SchedulerPauser interface {
 	ResumeJob(ctx context.Context, owner SchedulerOwner, inputJSON string) (string, error)
 }
 
+// SchedulerEditor is an OPTIONAL capability of the wired SchedulerAdapter:
+// changing a queued job in place and firing one ahead of its schedule.
+// Separate interface for the same reason as SchedulerPauser.
+type SchedulerEditor interface {
+	EditJob(ctx context.Context, owner SchedulerOwner, inputJSON string) (string, error)
+	RunJobNow(ctx context.Context, owner SchedulerOwner, inputJSON string) (string, error)
+}
+
 // SchedulerCleaner is an OPTIONAL capability of the wired SchedulerAdapter:
 // dropping finished jobs from the history. Separate interface for the same
 // reason as SchedulerPauser.
@@ -166,6 +174,12 @@ Subcommands (use cmd + args; do/when are required for schedule):
   cancel    {id, reason?}
   pause     {id, reason?}     hold a pending/blocked/waiting job (a running one must be cancelled)
   resume    {id}              put a paused job back in the queue
+  edit      {id, when?, do?, description?, tools?, skills?, deliver?,
+             deliver_on?, timeout?, max_retries?, i_know?, notify?}
+                              change a queued job in place — only the
+                              fields sent change; it keeps id, name and
+                              history (prefer this to cancel + schedule)
+  run       {id}              fire a pending job now, ahead of its schedule
   clear     {filter?:{statuses, name_substr}, older_than?:"24h"}
             drop FINISHED jobs from history (live jobs are never touched)
   daemon    {action:"status"|"start"|"stop"|"restart"}
@@ -188,7 +202,7 @@ the job pre-authorizes itself at fire time (denylist rules still reject):
 }
 
 // Version is semver; bumped when the surface changes.
-func (*BuiltinSchedulerPlugin) Version() string { return "1.5.0" }
+func (*BuiltinSchedulerPlugin) Version() string { return "1.6.0" }
 
 // Path is empty for builtin plugins.
 func (*BuiltinSchedulerPlugin) Path() string { return "" }
@@ -309,6 +323,37 @@ func (*BuiltinSchedulerPlugin) Schema() string {
 				"examples": []string{`{"cmd":"resume","args":{"id":"job-abc123"}}`},
 			},
 			{
+				"name":        "edit",
+				"description": "Change a queued job in place: it keeps its id, name and history. Only the fields you send change. Works on a pending, paused or blocked job; a job in the middle of a run is edited when that run ends. Prefer this to cancel + schedule.",
+				"flags": []map[string]interface{}{
+					{"name": "id", "type": "string", "required": true, "description": "Job id, name, or the start of the id"},
+					{"name": "when", "type": "string", "description": "New schedule, as in schedule (\"+10m\", \"0 9 * * 1-5\", \"every 30m\")"},
+					{"name": "do", "type": "string", "description": "New action, as in schedule. The job's tools and skills are kept when the new action can use them."},
+					{"name": "description", "type": "string", "description": "New description"},
+					{"name": "tools", "type": "array", "description": "Replace the tools the agent run may call; [] or \"none\" removes them"},
+					{"name": "skills", "type": "array", "description": "Replace the persona skills of an agent: job; [] removes them"},
+					{"name": "deliver", "type": "array", "description": "Replace the chat targets; [] or \"none\" stops delivering"},
+					{"name": "deliver_on", "type": "string", "description": "always | success | failure | change"},
+					{"name": "timeout", "type": "string", "description": "New action timeout (e.g. \"10m\")"},
+					{"name": "max_retries", "type": "integer", "description": "New retry count (0 = no retries)"},
+					{"name": "i_know", "type": "boolean", "description": "Pre-authorize shell commands the policy would ask about"},
+					{"name": "notify", "type": "boolean", "description": "Announce the end of each run in the user's terminal"},
+				},
+				"examples": []string{
+					`{"cmd":"edit","args":{"id":"pr-digest","when":"0 9 * * 1-5"}}`,
+					`{"cmd":"edit","args":{"id":"price-watch","deliver":["telegram","slack:C123"],"deliver_on":"change"}}`,
+					`{"cmd":"edit","args":{"id":"pr-digest","do":"/run summarize the pull requests merged today","tools":["mcp:github"]}}`,
+				},
+			},
+			{
+				"name":        "run",
+				"description": "Fire a pending job now instead of at its next scheduled time. A recurring job goes back to its schedule afterwards. Use it to try a job right after creating or editing it.",
+				"flags": []map[string]interface{}{
+					{"name": "id", "type": "string", "required": true, "description": "Job id, name, or the start of the id"},
+				},
+				"examples": []string{`{"cmd":"run","args":{"id":"pr-digest"}}`},
+			},
+			{
 				"name":        "clear",
 				"description": "Drop FINISHED jobs (completed, failed, cancelled, timed_out, skipped) from the history. Live jobs are never touched — cancel those instead.",
 				"flags": []map[string]interface{}{
@@ -403,9 +448,18 @@ func (p *BuiltinSchedulerPlugin) ExecuteWithStream(ctx context.Context, args []s
 			return pz.PauseJob(ctx, adapter.Owner(), inner)
 		}
 		return pz.ResumeJob(ctx, adapter.Owner(), inner)
+	case "edit", "run":
+		ed, ok := adapter.(SchedulerEditor)
+		if !ok {
+			return "", fmt.Errorf("@scheduler %s: not available in this session", cmd)
+		}
+		if cmd == "edit" {
+			return ed.EditJob(ctx, adapter.Owner(), inner)
+		}
+		return ed.RunJobNow(ctx, adapter.Owner(), inner)
 	default:
 		return "", fmt.Errorf(
-			"@scheduler: unknown cmd %q (valid: schedule|wait|query|list|cancel|pause|resume|clear|daemon). "+
+			"@scheduler: unknown cmd %q (valid: schedule|wait|query|list|cancel|pause|resume|edit|run|clear|daemon). "+
 				`Example: {"cmd":"schedule","args":{"name":"x","when":"+5m","do":"/run echo hi"}}`,
 			cmd,
 		)
@@ -442,7 +496,7 @@ func parseSchedulerInvocation(args []string) (string, string, error) {
 		canon := canonicalSchedulerCmd(cmdStr)
 		if canon == "" {
 			return "", "", fmt.Errorf(
-				"missing or unknown cmd %q (valid: schedule|wait|query|list|cancel|pause|resume|clear)", cmdStr,
+				"missing or unknown cmd %q (valid: schedule|wait|query|list|cancel|pause|resume|edit|run|clear|daemon)", cmdStr,
 			)
 		}
 		var inner string
@@ -488,6 +542,10 @@ func canonicalSchedulerCmd(s string) string {
 		return "pause"
 	case "resume", "unpause", "unhold", "continue":
 		return "resume"
+	case "edit", "update", "modify", "change", "edit_job", "update_job":
+		return "edit"
+	case "run", "run_now", "fire", "trigger", "run_job":
+		return "run"
 	case "clear", "clean", "prune", "clear_jobs":
 		return "clear"
 	case "daemon", "background":
@@ -604,6 +662,16 @@ func normalizeSchedulerArgs(cmd, inner string) string {
 		move("\x00action_timeout", "timeout")
 		move("every", "poll")
 		move("then", "do")
+	case "edit":
+		// every= is the new recurring schedule; then= the new action.
+		if v, ok := m["every"].(string); ok {
+			if _, hasWhen := m["when"]; !hasWhen {
+				m["when"] = "every " + v
+			}
+			delete(m, "every")
+		}
+		move("then", "do")
+		move("name", "id")
 	case "schedule":
 		// every= is a recurring schedule when nothing else says when to
 		// fire; next to an explicit when= it is the poll interval.

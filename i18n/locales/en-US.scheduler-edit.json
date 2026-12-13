@@ -1,0 +1,16 @@
+{
+  "scheduler.jobs.edit_usage": "Usage: /jobs edit <id> [--when W | --cron C | --every D] [--do A] [--description T] [--tools T|none] [--skill S|none] [--deliver TARGET|none] [--deliver-on M] [--timeout D] [--max-retries N] [--i-know|--no-i-know] [--notify|--no-notify]",
+  "scheduler.jobs.edit_unknown_flag": "/jobs edit: %s is not a flag it knows (see /jobs help)",
+  "scheduler.jobs.edit_flag_value": "/jobs edit: %s needs a value",
+  "scheduler.jobs.edit_whole_number": "/jobs edit: %s needs a whole number, got %q",
+  "scheduler.jobs.edited": "Job %s edited.",
+  "scheduler.jobs.run_usage": "Usage: /jobs run <id>",
+  "scheduler.jobs.run_now": "Job %s (%s) fires now; follow it with /jobs logs.",
+  "sched.jobs.sub.edit": "Change a queued job in place (schedule, action, tools, delivery)",
+  "sched.jobs.sub.run": "Fire a pending job now",
+  "sched.edit.flag.skill": "Replace the persona skills of an agent job (none removes them)",
+  "sched.edit.flag.no_i_know": "Withdraw the shell pre-authorization",
+  "sched.edit.flag.no_notify": "Stop announcing the job's end in the terminal",
+  "plugins.scheduler.describe.edit": "Edit scheduled job %s",
+  "plugins.scheduler.describe.run": "Run scheduled job %s now"
+}

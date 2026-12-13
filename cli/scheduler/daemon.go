@@ -280,6 +280,10 @@ func (d *Daemon) handleConn(ctx context.Context, dc *daemonConn) {
 			_ = dc.Write(d.handlePause(frame))
 		case KindResume:
 			_ = dc.Write(d.handleResume(frame))
+		case KindUpdate:
+			_ = dc.Write(d.handleUpdate(frame))
+		case KindRunNow:
+			_ = dc.Write(d.handleRunNow(frame))
 		case KindQuery:
 			_ = dc.Write(d.handleQuery(frame))
 		case KindList:
@@ -349,6 +353,44 @@ func (d *Daemon) handleCancel(frame Frame) Frame {
 		return errFrame(frame.ID, err.Error())
 	}
 	return Frame{ID: frame.ID, Kind: KindOK}
+}
+
+// handleUpdate edits a queued job; the reply carries its new state.
+func (d *Daemon) handleUpdate(frame Frame) Frame {
+	var patch JobPatch
+	if err := json.Unmarshal(frame.Input, &patch); err != nil {
+		return errFrame(frame.ID, "update: "+err.Error())
+	}
+	job, err := d.sched.Update(JobID(patch.ID), patch, frameOwner(frame))
+	if err != nil {
+		return errFrame(frame.ID, err.Error())
+	}
+	return jobFrame(frame.ID, job)
+}
+
+// handleRunNow fires a queued job ahead of its schedule.
+func (d *Daemon) handleRunNow(frame Frame) Frame {
+	var in ToolInput
+	_ = json.Unmarshal(frame.Input, &in)
+	job, err := d.sched.RunNow(JobID(in.ID), frameOwner(frame))
+	if err != nil {
+		return errFrame(frame.ID, err.Error())
+	}
+	return jobFrame(frame.ID, job)
+}
+
+// frameOwner is who a frame acts as: the owner it names, else the user.
+func frameOwner(frame Frame) Owner {
+	if frame.Owner != nil {
+		return *frame.Owner
+	}
+	return Owner{Kind: OwnerUser}
+}
+
+// jobFrame is an OK reply carrying a job.
+func jobFrame(id string, job *Job) Frame {
+	raw, _ := json.Marshal(ToolOutput{OK: true, JobID: job.ID, Status: job.Status, Job: job})
+	return Frame{ID: id, Kind: KindOK, Result: raw}
 }
 
 func (d *Daemon) handlePause(frame Frame) Frame {

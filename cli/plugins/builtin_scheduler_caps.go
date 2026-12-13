@@ -73,6 +73,10 @@ func (p *BuiltinSchedulerPlugin) DescribeCall(args []string) string {
 		return i18n.T("plugins.scheduler.describe.pause", extractStringArg(args, "id"))
 	case "resume":
 		return i18n.T("plugins.scheduler.describe.resume", extractStringArg(args, "id"))
+	case "edit":
+		return i18n.T("plugins.scheduler.describe.edit", extractStringArg(args, "id"))
+	case "run":
+		return i18n.T("plugins.scheduler.describe.run", extractStringArg(args, "id"))
 	case "wait":
 		if u := extractStringArg(args, "until"); u != "" {
 			return i18n.T("plugins.scheduler.describe.wait", u)
