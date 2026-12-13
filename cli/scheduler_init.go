@@ -49,6 +49,9 @@ func (cli *ChatCLI) initScheduler(parent context.Context) {
 		return
 	}
 	cli.schedulerParent = context.WithoutCancel(parent)
+	// Before the daemon is looked for: a session that only talks to the
+	// daemon still completes and shows plugin targets.
+	cli.registerPluginSink()
 
 	// Daemon auto-detect.
 	socket := scheduler.DefaultSocketPath(cfg)

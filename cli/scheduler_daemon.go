@@ -110,6 +110,7 @@ func (cli *ChatCLI) RunSchedulerDaemon(ctx context.Context, socket string) error
 		return fmt.Errorf("daemon: build scheduler: %w", err)
 	}
 	builtins.RegisterAll(s)
+	cli.registerPluginSink()
 	cli.scheduler = s
 	cli.schedulerBridge = bridge
 	// An agent run fired by a job can itself schedule, query and cancel.

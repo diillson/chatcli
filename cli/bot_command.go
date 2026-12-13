@@ -298,6 +298,7 @@ func (cli *ChatCLI) printBotUsage() {
 	fmt.Println("  /bot create <name> (--every D | --cron EXPR) --do \"<instructions>\" [--tools T] [--deliver TARGET]")
 	fmt.Println("              [--deliver-on always|success|failure|change] [--description T] [--skill S] [--recall N] [--timeout D] [--i-know]")
 	fmt.Println("              [--deliver-header \"Name: value\"]   TARGET: telegram | slack:C1 | file:PATH | https://URL | sqlite:PATH[#table] | redis://HOST")
+	fmt.Println("                      | dynamodb://TABLE | mongodb://HOST/DB[#collection] | plugin:NAME[:ARG]")
 	fmt.Println("              [--model M | --provider P --model M] [--fallback M]")
 	fmt.Println("  /bot show <name>")
 	fmt.Println("  /bot edit <name> [the flags of create; none removes --tools, --skill or --deliver]")
