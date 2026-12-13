@@ -291,6 +291,7 @@ func (ch *CommandHandler) buildRoutes() {
 		{"/schedule", false, func(ctx context.Context, in string) bool { c.handleScheduleCommand(ctx, in); return false }},
 		{"/wait", false, func(ctx context.Context, in string) bool { c.handleWaitCommand(ctx, in); return false }},
 		{"/jobs", false, func(ctx context.Context, in string) bool { c.handleJobsCommand(ctx, in); return false }},
+		{"/bot", false, func(ctx context.Context, in string) bool { c.handleBotCommand(ctx, in); return false }},
 		{"/parked", true, func(_ context.Context, in string) bool { c.handleParkedCommand(in); return false }},
 		{"/board", true, func(_ context.Context, in string) bool { c.handleBoardCommand(in); return false }},
 		{"/taskgraph", true, func(ctx context.Context, in string) bool { c.handleTaskGraphCommand(ctx, in); return false }},

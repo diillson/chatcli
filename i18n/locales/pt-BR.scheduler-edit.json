@@ -1,8 +1,8 @@
 {
-  "scheduler.jobs.edit_usage": "Uso: /jobs edit <id> [--when W | --cron C | --every D] [--do A] [--description T] [--tools T|none] [--skill S|none] [--deliver DESTINO|none] [--deliver-on M] [--timeout D] [--max-retries N] [--i-know|--no-i-know] [--notify|--no-notify] [--keep-going|--no-keep-going]",
-  "scheduler.jobs.edit_unknown_flag": "/jobs edit: %s não é uma flag conhecida (veja /jobs help)",
-  "scheduler.jobs.edit_flag_value": "/jobs edit: %s precisa de um valor",
-  "scheduler.jobs.edit_whole_number": "/jobs edit: %s precisa de um número inteiro, recebeu %q",
+  "scheduler.jobs.edit_usage": "Uso: /jobs edit <id> [--when W | --cron C | --every D] [--do A] [--description T] [--tools T|none] [--skill S|none] [--deliver DESTINO|none] [--deliver-on M] [--timeout D] [--max-retries N] [--recall N] [--i-know|--no-i-know] [--notify|--no-notify] [--keep-going|--no-keep-going]",
+  "scheduler.jobs.edit_unknown_flag": "%s: %s não é uma flag conhecida",
+  "scheduler.jobs.edit_flag_value": "%s: %s precisa de um valor",
+  "scheduler.jobs.edit_whole_number": "%s: %s precisa de um número inteiro, recebeu %q",
   "scheduler.jobs.edited": "Job %s editado.",
   "scheduler.jobs.run_usage": "Uso: /jobs run <id>",
   "scheduler.jobs.run_now": "Job %s (%s) dispara agora; acompanhe com /jobs logs.",

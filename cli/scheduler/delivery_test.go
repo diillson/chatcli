@@ -177,6 +177,7 @@ type scriptedAct struct {
 	runs   int
 	tools  [][]string
 	chats  []*Delivery
+	recall [][]RecallNote
 }
 
 func (a *scriptedAct) Type() ActionType                    { return ActionAgentTask }
@@ -186,6 +187,7 @@ func (a *scriptedAct) Execute(ctx context.Context, _ Action, _ *ExecEnv) ActionR
 	defer a.mu.Unlock()
 	a.tools = append(a.tools, JobToolsFrom(ctx))
 	a.chats = append(a.chats, JobDeliveryFrom(ctx))
+	a.recall = append(a.recall, JobRecallFrom(ctx))
 	res := a.script[min(a.runs, len(a.script)-1)]
 	a.runs++
 	return res

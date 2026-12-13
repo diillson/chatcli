@@ -204,7 +204,7 @@ the job pre-authorizes itself at fire time (denylist rules still reject):
 }
 
 // Version is semver; bumped when the surface changes.
-func (*BuiltinSchedulerPlugin) Version() string { return "1.7.0" }
+func (*BuiltinSchedulerPlugin) Version() string { return "1.8.0" }
 
 // Path is empty for builtin plugins.
 func (*BuiltinSchedulerPlugin) Path() string { return "" }
@@ -243,6 +243,7 @@ func (*BuiltinSchedulerPlugin) Schema() string {
 					{"name": "tools", "type": "array", "description": "Session tools the agent run may call, by name: a builtin (\"@websearch\", \"@send\"), one MCP tool (\"mcp_search_docs\"), every tool of one MCP server (\"mcp:github\") or every MCP tool (\"mcp\"). Only for jobs whose do= starts an agent (/run, /coder, agent:). Without it the run has only files, search, shell and git."},
 					{"name": "deliver", "type": "array", "description": "Send the job's result to a chat: \"telegram\" (the platform's home channel) or \"slack:C123\" (a specific chat); a list sends to several. An agent run that has nothing worth sending answers exactly [SILENT]."},
 					{"name": "deliver_on", "type": "string", "description": "When to deliver: \"always\" (default), \"success\", \"failure\", or \"change\" (only when the result differs from the previous one)"},
+					{"name": "recall", "type": "integer", "description": "Show each agent run of a recurring job its last N results (0-10), so it can tell what is new. For a recurring agent task a person manages by name, prefer the @bot tool."},
 					{"name": "keep_going", "type": "boolean", "description": "Recurring jobs only: a failed run does not end the job, it fires again at its next time. After 5 failed runs in a row the job is paused. Without it, the first failed run ends a recurring job."},
 					{"name": "tags", "type": "object", "description": "Free-form key/value tags for filtering"},
 					{"name": "i_know", "type": "boolean", "description": "Pre-authorize shell commands that would otherwise hit ShellPolicyAsk (no human at fire-time to approve). Denylist rules still reject. Mirrors --i-know on the /schedule slash command. Aliases: i-know, iKnow, iknow, know — all map to this field."},
@@ -342,6 +343,7 @@ func (*BuiltinSchedulerPlugin) Schema() string {
 					{"name": "i_know", "type": "boolean", "description": "Pre-authorize shell commands the policy would ask about"},
 					{"name": "notify", "type": "boolean", "description": "Announce the end of each run in the user's terminal"},
 					{"name": "keep_going", "type": "boolean", "description": "Whether a recurring job survives a failed run"},
+					{"name": "recall", "type": "integer", "description": "How many previous results an agent run is shown (0-10)"},
 				},
 				"examples": []string{
 					`{"cmd":"edit","args":{"id":"pr-digest","when":"0 9 * * 1-5"}}`,

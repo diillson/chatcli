@@ -19,6 +19,10 @@
     "version": "1.1.0",
     "surface": "74d1e5a4ece23b5a"
   },
+  "@bot": {
+    "version": "1.0.0",
+    "surface": "dfbf02f986f0326c"
+  },
   "@browser": {
     "version": "1.1.0",
     "surface": "a86cb056d41203ce"
@@ -140,8 +144,8 @@
     "surface": "103aacda296019db"
   },
   "@scheduler": {
-    "version": "1.7.0",
-    "surface": "84e2fdc38e1f464b"
+    "version": "1.8.0",
+    "surface": "871d75a47dd93f6c"
   },
   "@search": {
     "version": "1.1.0",

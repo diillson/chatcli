@@ -2330,6 +2330,7 @@ func registerCoreBuiltins(pluginMgr *plugins.Manager) {
 	pluginMgr.RegisterBuiltinPlugin(plugins.NewBuiltinWebFetchPlugin())
 	pluginMgr.RegisterBuiltinPlugin(plugins.NewBuiltinWebSearchPlugin())
 	pluginMgr.RegisterBuiltinPlugin(plugins.NewBuiltinSchedulerPlugin())
+	pluginMgr.RegisterBuiltinPlugin(plugins.NewBuiltinBotPlugin())
 	pluginMgr.RegisterBuiltinPlugin(plugins.NewBuiltinParkPlugin())
 	pluginMgr.RegisterBuiltinPlugin(plugins.NewBuiltinAskPlugin())
 	// @commands — model-facing discovery/expansion of the slash-command

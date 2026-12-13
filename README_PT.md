@@ -105,7 +105,7 @@ O ChatCLI se mantém atualizado com `/update` (Homebrew, `go install` ou auto-su
 <td width="50%" valign="top">
 
 ### 🤖 Agente coder
-Um loop ReAct com 50 tools builtin: arquivos, busca, shell, git, testes, navegação e rename via LSP, JSON/YAML e diffs, segredos e arquivos compactados, um navegador de verdade, forges Git, processos em segundo plano. Toda chamada passa por uma política allow/ask/deny; as edições ganham checkpoint num repositório sombra; um sandbox opcional do sistema operacional confina os comandos. [Modo coder →](https://chatcli.edilsonfreitas.com/pt/usage/coder-mode)
+Um loop ReAct com 52 tools builtin: arquivos, busca, shell, git, testes, navegação e rename via LSP, JSON/YAML e diffs, segredos e arquivos compactados, um navegador de verdade, forges Git, processos em segundo plano. Toda chamada passa por uma política allow/ask/deny; as edições ganham checkpoint num repositório sombra; um sandbox opcional do sistema operacional confina os comandos. [Modo coder →](https://chatcli.edilsonfreitas.com/pt/usage/coder-mode)
 
 </td>
 <td width="50%" valign="top">
@@ -178,8 +178,8 @@ Medido, não prometido: no [LongMemEval-S](https://chatcli.edilsonfreitas.com/pt
 <tr>
 <td valign="top">
 
-### ⏱️ Scheduler
-Jobs duráveis com cron, condições de espera e dependências; um daemon os mantém rodando com o terminal fechado; os agentes podem se estacionar e acordar numa condição. [Scheduler →](https://chatcli.edilsonfreitas.com/pt/tools/scheduler)
+### ⏱️ Scheduler e bots
+Jobs duráveis com cron, condições de espera e dependências; um daemon os mantém rodando com o terminal fechado; os agentes podem se estacionar e acordar numa condição. **Bots** são tarefas de agente recorrentes que você cria com `/bot` ou pedindo: usam tools builtin e de MCP, entregam o resultado num chat e lembram das últimas execuções. [Scheduler →](https://chatcli.edilsonfreitas.com/pt/tools/scheduler) · [Bots →](https://chatcli.edilsonfreitas.com/pt/tools/bots)
 
 </td>
 <td valign="top">

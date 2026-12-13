@@ -1,0 +1,137 @@
+/*
+ * ChatCLI - Builtin @bot tool tests
+ * Copyright (c) 2024 Edilson Freitas
+ * License: Apache-2.0
+ */
+
+package plugins
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"testing"
+)
+
+// fakeBotAdapter is fakeAdapter plus the SchedulerBotManager capability.
+type fakeBotAdapter struct {
+	fakeAdapter
+	calls []string
+}
+
+func (f *fakeBotAdapter) BotCommand(_ context.Context, verb, in string) (string, error) {
+	f.calls = append(f.calls, verb+" "+in)
+	return `{"ok":true}`, nil
+}
+
+func TestBotToolReachesTheSameOperationInEveryShape(t *testing.T) {
+	prev := currentSchedulerAdapter()
+	f := &fakeBotAdapter{}
+	SetSchedulerAdapter(f)
+	t.Cleanup(func() { SetSchedulerAdapter(prev) })
+	p := NewBuiltinBotPlugin()
+	ctx := context.Background()
+
+	for _, tc := range []struct {
+		args     []string
+		want     []string // substrings of the call the adapter must receive
+		readOnly bool
+	}{
+		{[]string{`{"cmd":"create","args":{"name":"pr-digest","when":"0 9 * * 1-5","instructions":"list the PRs","tools":["mcp:github"],"deliver":"telegram"}}`},
+			[]string{"create ", `"name":"pr-digest"`, `"when":"0 9 * * 1-5"`, `"instructions":"list the PRs"`, `"tools":["mcp:github"]`}, false},
+		// The words a model reaches for.
+		{[]string{`{"action":"new","bot":"watch","every":"30m","task":"report the price","send_to":"slack:C1","deliver-on":"change","memory":5}`},
+			[]string{"create ", `"name":"watch"`, `"when":"every 30m"`, `"instructions":"report the price"`, `"deliver":"slack:C1"`, `"deliver_on":"change"`, `"recall":5`}, false},
+		{[]string{"create", "--name", "argv-bot", "--cron", "0 8 * * *", "--prompt", "say hi"},
+			[]string{"create ", `"name":"argv-bot"`, `"when":"0 8 * * *"`, `"instructions":"say hi"`}, false},
+		{[]string{`{"cmd":"update","args":{"id":"watch","schedule":"every 1h"}}`}, []string{"edit ", `"name":"watch"`, `"when":"every 1h"`}, false},
+		{[]string{`{"cmd":"list"}`}, []string{"list "}, true},
+		{[]string{`{"cmd":"status","args":{"name":"watch"}}`}, []string{"show ", `"name":"watch"`}, true},
+		{[]string{`{"cmd":"history","args":{"name":"watch"}}`}, []string{"logs "}, true},
+		{[]string{`{"cmd":"stop","args":{"name":"watch"}}`}, []string{"pause "}, false},
+		{[]string{`{"cmd":"start","args":{"name":"watch"}}`}, []string{"resume "}, false},
+		{[]string{`{"cmd":"test","args":{"name":"watch"}}`}, []string{"run "}, false},
+		{[]string{`{"cmd":"remove","args":{"name":"watch"}}`}, []string{"delete "}, false},
+	} {
+		f.calls = nil
+		out, err := p.Execute(ctx, tc.args)
+		if err != nil || out != `{"ok":true}` {
+			t.Fatalf("%v: %q %v", tc.args, out, err)
+		}
+		if len(f.calls) != 1 {
+			t.Fatalf("%v reached the adapter %d times", tc.args, len(f.calls))
+		}
+		for _, want := range tc.want {
+			if !strings.Contains(f.calls[0], want) {
+				t.Errorf("%v: adapter got %q, want it to contain %q", tc.args, f.calls[0], want)
+			}
+		}
+		if got := p.IsReadOnly(tc.args); got != tc.readOnly || p.IsConcurrencySafe(tc.args) != tc.readOnly {
+			t.Errorf("%v read-only = %v, want %v", tc.args, got, tc.readOnly)
+		}
+		if p.DescribeCall(tc.args) == "" {
+			t.Errorf("%v must describe itself for the approval prompt", tc.args)
+		}
+	}
+
+	for _, bad := range [][]string{nil, {`{"cmd":"explode"}`}, {`{not json`}, {`{"cmd":"create","args":"text"}`}, {"create", "stray"}} {
+		if _, err := p.Execute(ctx, bad); err == nil {
+			t.Errorf("%v must be an error", bad)
+		}
+		if p.IsReadOnly(bad) {
+			t.Errorf("%v cannot be read, so it is not read-only: it is gated", bad)
+		}
+	}
+
+	// A session whose scheduler cannot manage bots says so.
+	SetSchedulerAdapter(&fakeAdapter{})
+	if _, err := p.Execute(ctx, []string{`{"cmd":"list"}`}); err == nil {
+		t.Fatal("@bot without the capability must be an error")
+	}
+}
+
+func TestBotToolDescribesItself(t *testing.T) {
+	p := NewBuiltinBotPlugin()
+	if p.Name() != "@bot" || p.Version() != "1.0.0" || p.Path() != "" || p.Description() == "" {
+		t.Fatalf("unexpected identity: %s %s", p.Name(), p.Version())
+	}
+	var schema struct {
+		Subcommands []struct {
+			Name  string `json:"name"`
+			Flags []struct {
+				Name string `json:"name"`
+			} `json:"flags"`
+		} `json:"subcommands"`
+	}
+	if err := json.Unmarshal([]byte(p.Schema()), &schema); err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, s := range schema.Subcommands {
+		names = append(names, s.Name)
+		// Every verb the schema lists is one the tool runs, and Usage
+		// tells the model about it.
+		if canonicalBotVerb(s.Name) != s.Name || !strings.Contains(p.Usage(), s.Name) {
+			t.Errorf("verb %q is in the schema but not runnable or not in the usage", s.Name)
+		}
+	}
+	if strings.Join(names, " ") != "create list show logs edit pause resume run delete" {
+		t.Fatalf("schema verbs = %v", names)
+	}
+	for _, must := range []string{"daemon_running", "mcp:<server>", "deliver_on", "RECURRING"} {
+		if !strings.Contains(p.Usage(), must) {
+			t.Errorf("the usage must tell the model about %q", must)
+		}
+	}
+}
+
+// A call the tool cannot read is still described: the approval prompt
+// must never be blank.
+func TestBotDescribeCallIsNeverEmpty(t *testing.T) {
+	p := NewBuiltinBotPlugin()
+	for _, args := range [][]string{nil, {`{not json`}, {`{"cmd":"list"}`}, {`{"cmd":"pause","args":{"name":"digest"}}`}} {
+		if strings.TrimSpace(p.DescribeCall(args)) == "" {
+			t.Errorf("DescribeCall(%v) is empty", args)
+		}
+	}
+}

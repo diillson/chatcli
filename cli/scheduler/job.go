@@ -101,6 +101,10 @@ type Job struct {
 	KeepGoing     bool `json:"keep_going,omitempty"`
 	FailureStreak int  `json:"failure_streak,omitempty"`
 
+	// Recall is how many of the job's previous results an agent run of it
+	// is shown before it starts (0 = none): the memory of a recurring job.
+	Recall int `json:"recall,omitempty"`
+
 	// ─── Concurrency guard ─────────────────────────────────
 	// mu serializes Job state transitions inside the scheduler.
 	// Exported via UnsafeLock only for tests that need to construct a
@@ -165,6 +169,7 @@ func (j *Job) cloneLocked() *Job {
 		DeliveryDigest:     j.DeliveryDigest,
 		KeepGoing:          j.KeepGoing,
 		FailureStreak:      j.FailureStreak,
+		Recall:             j.Recall,
 	}
 	if len(j.Tags) > 0 {
 		dup.Tags = make(map[string]string, len(j.Tags))

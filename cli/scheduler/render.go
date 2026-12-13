@@ -389,6 +389,9 @@ func agentShowRows(j *Job) []kv {
 		rows = append(rows, kv{i18n.T("scheduler.render.on_failure"),
 			i18n.T("scheduler.render.keeps_going", strconv.Itoa(j.FailureStreak), strconv.Itoa(FailureStreakLimit))})
 	}
+	if j.Recall > 0 {
+		rows = append(rows, kv{i18n.T("scheduler.render.recall"), i18n.T("scheduler.render.recall_value", strconv.Itoa(j.Recall))})
+	}
 	return rows
 }
 

@@ -339,6 +339,7 @@ func (s *Scheduler) runAction(ctx context.Context, j *Job) {
 	action := j.Action
 	budget := j.Budget
 	delivery := j.Delivery.clone()
+	recall := j.recallNotesLocked()
 	_ = s.wal.Write(j)
 	j.unlock()
 
@@ -364,6 +365,7 @@ func (s *Scheduler) runAction(ctx context.Context, j *Job) {
 	execCtx = WithJobTags(execCtx, j.tagsCopy())
 	execCtx = WithJobTools(execCtx, action.PayloadStringSlice(PayloadTools))
 	execCtx = withJobDelivery(execCtx, delivery)
+	execCtx = withJobRecall(execCtx, recall)
 
 	br := s.actBreakers.Get(string(action.Type))
 	release, bErr := br.Acquire()
