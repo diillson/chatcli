@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -374,6 +375,42 @@ func TestRunWorkerReAct_KeepsTheFinalAnswerApart(t *testing.T) {
 	}
 	if !strings.Contains(result.Output, "BLOCKED BY POLICY") || !strings.Contains(result.Output, "the answer") {
 		t.Errorf("the output still carries everything, got %q", result.Output)
+	}
+}
+
+// Whoever starts a loop can watch its tool calls: what was called, how it
+// ended, when and for how long.
+func TestRunWorkerReAct_ReportsItsToolCalls(t *testing.T) {
+	run := func(policy PolicyChecker) []ToolEvent {
+		var mu sync.Mutex
+		var seen []ToolEvent
+		ctx := WithToolObserver(context.Background(), func(e ToolEvent) {
+			mu.Lock()
+			seen = append(seen, e)
+			mu.Unlock()
+		})
+		client := &mockLLMClient{responses: []string{
+			`<tool_call name="@coder" args='{"cmd":"exec","args":{"cmd":"echo hi"}}' />`,
+			"the answer",
+		}}
+		config := WorkerReActConfig{MaxTurns: 5, SystemPrompt: "test", AllowedCommands: []string{"exec"}}
+		if _, err := RunWorkerReAct(ctx, config, "do it", client, NewFileLockManager(), NewSkillSet(), policy, zap.NewNop()); err != nil {
+			t.Fatal(err)
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		return seen
+	}
+	blocked := run(denyAllPolicy{})
+	if len(blocked) != 1 || blocked[0].Tool != "@coder exec" || blocked[0].Status != ToolStatusBlocked ||
+		!strings.Contains(blocked[0].Args, "echo hi") || blocked[0].Started.IsZero() {
+		t.Fatalf("a refused call is reported as blocked, got %+v", blocked)
+	}
+	if ran := run(nil); len(ran) != 1 || ran[0].Status != ToolStatusOK || !strings.Contains(ran[0].Output, "hi") {
+		t.Fatalf("a call that ran is reported with what it printed, got %+v", ran)
+	}
+	if WithToolObserver(context.Background(), nil) != context.Background() {
+		t.Error("no observer, no new context")
 	}
 }
 

@@ -212,6 +212,9 @@ func (s *Scheduler) deliverResult(ctx context.Context, j *Job, r ExecutionResult
 	if !ok {
 		s.logger.Warn("scheduler: a job asks to deliver its result, but this process cannot send to a chat",
 			zap.String("job", name))
+		for _, target := range d.Targets {
+			s.trail.delivery(j.ID, name, r, target, TrailNotSent, "this process cannot send to a chat")
+		}
 		return "not sent: this process cannot send to a chat"
 	}
 	sendCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), deliveryTimeout)
@@ -222,8 +225,10 @@ func (s *Scheduler) deliverResult(ctx context.Context, j *Job, r ExecutionResult
 		if err := sender.DeliverMessage(sendCtx, target, text); err != nil {
 			failed = append(failed, target+" ("+err.Error()+")")
 			s.metrics.Deliveries.WithLabelValues("failed").Inc()
+			s.trail.delivery(j.ID, name, r, target, TrailNotSent, err.Error())
 			continue
 		}
+		s.trail.delivery(j.ID, name, r, target, TrailSent, "")
 		sent = append(sent, target)
 		s.metrics.Deliveries.WithLabelValues("sent").Inc()
 	}

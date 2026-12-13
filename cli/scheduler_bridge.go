@@ -439,6 +439,11 @@ func (b *schedulerBridge) runHeadlessAgent(ctx context.Context, task, systemPref
 func (b *schedulerBridge) runHeadlessOn(ctx context.Context, route runRoute, cfg workers.WorkerReActConfig, task, description string, dangerousConfirmed bool, grants []string) (string, error) {
 	report := scheduler.RunReportFrom(ctx)
 	report.SetModel(route.provider, route.model)
+	trail := scheduler.TrailFrom(ctx)
+	trail.Model(route.provider, route.model)
+	ctx = workers.WithToolObserver(ctx, func(e workers.ToolEvent) {
+		trail.Tool(scheduler.ToolStep{Tool: e.Tool, Args: e.Args, Status: e.Status, Output: e.Output, Started: e.Started, Duration: e.Duration})
+	})
 	pc := newSchedulerPolicyChecker(b, b.cli.logger, dangerousConfirmed, grants)
 	// Register in the run registry so /agents and @agents can observe (and
 	// cancel) scheduler-driven executions like any other agent run.
@@ -485,6 +490,7 @@ func (b *schedulerBridge) runHeadlessOn(ctx context.Context, route runRoute, cfg
 		report.SetTranscript(res.Output)
 		return "", needsApprovalError(refused)
 	}
+	trail.Answer(answer)
 	return answer, nil
 }
 
@@ -693,6 +699,7 @@ func (b *schedulerBridge) SendLLMPrompt(ctx context.Context, system, prompt stri
 		var sendErr error
 		used = r
 		scheduler.RunReportFrom(ctx).SetModel(r.provider, r.model)
+		scheduler.TrailFrom(ctx).Model(r.provider, r.model)
 		text, sendErr = b.dedicatedClient(r).SendPrompt(ctx, prompt, hist, maxTokens)
 		return sendErr
 	})
