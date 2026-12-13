@@ -401,11 +401,17 @@ func (b *schedulerBridge) runHeadlessAgent(ctx context.Context, task, systemPref
 	if err != nil {
 		return "", err
 	}
-	if hint := deliveryPromptHint(scheduler.JobDeliveryFrom(ctx)); hint != "" {
+	for _, block := range []string{
+		recallPromptBlock(scheduler.JobRecallFrom(ctx)),
+		deliveryPromptHint(scheduler.JobDeliveryFrom(ctx)),
+	} {
+		if block == "" {
+			continue
+		}
 		if strings.TrimSpace(systemPreface) != "" {
 			systemPreface += "\n\n"
 		}
-		systemPreface += hint
+		systemPreface += block
 	}
 
 	cfg := workers.WorkerReActConfig{

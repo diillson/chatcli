@@ -719,6 +719,8 @@ func parseScheduleArgs(args []string) (scheduler.ToolInput, error) {
 //	--deliver TARGET                  repeatable: send the result to a chat
 //	                                  ("telegram", "slack:C123")
 //	--deliver-on MODE                 always | success | failure | change
+//	--recall N                        an agent run is shown the job's
+//	                                  last N results
 //	--keep-going                      a recurring job survives a failed
 //	                                  run and fires again at its next time
 //	--i-know                          pre-authorize a shell command that
@@ -735,7 +737,7 @@ func parseSharedJobFlag(cmd string, in *scheduler.ToolInput, args []string, i in
 	}
 	switch flag {
 	case "--max-polls", "--max-retries", "--depends-on", "--skill", "--tag",
-		"--tools", "--deliver", "--deliver-on":
+		"--tools", "--deliver", "--deliver-on", "--recall":
 	default:
 		return i, false, nil
 	}
@@ -744,15 +746,18 @@ func parseSharedJobFlag(cmd string, in *scheduler.ToolInput, args []string, i in
 	}
 	val := args[i+1]
 	switch flag {
-	case "--max-polls", "--max-retries":
+	case "--max-polls", "--max-retries", "--recall":
 		n, convErr := strconv.Atoi(val)
 		if convErr != nil || n < 0 {
 			return i, true, fmt.Errorf("%s: %s needs a whole number, got %q", cmd, flag, val)
 		}
-		if flag == "--max-polls" {
+		switch flag {
+		case "--max-polls":
 			in.MaxPolls = n
-		} else {
+		case "--max-retries":
 			in.MaxRetries = n
+		default:
+			in.Recall = n
 		}
 	case "--depends-on":
 		in.DependsOn = append(in.DependsOn, val)
@@ -872,6 +877,7 @@ func (cli *ChatCLI) printScheduleUsage() {
 	fmt.Println("  " + i18n.T("scheduler.schedule.usage_example_3"))
 	fmt.Println("  " + i18n.T("scheduler.schedule.usage_flags"))
 	fmt.Println("  " + i18n.T("scheduler.usage_agent_flags"))
+	fmt.Println("  " + i18n.T("scheduler.usage_recall_flag"))
 }
 
 func (cli *ChatCLI) printWaitUsage() {

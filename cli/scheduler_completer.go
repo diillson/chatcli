@@ -173,7 +173,7 @@ func (cli *ChatCLI) getScheduleSuggestions(d prompt.Document) []prompt.Suggest {
 	case "--tag":
 		// No fixed vocabulary — let the user type freely.
 		return nil
-	case "--max-polls", "--max-retries", "--description":
+	case "--max-polls", "--max-retries", "--description", "--recall":
 		return nil
 	}
 
@@ -208,6 +208,7 @@ func scheduleFlagSuggestions() []prompt.Suggest {
 		{Text: "--deliver", Description: i18n.T("sched.flag.deliver")},
 		{Text: "--deliver-on", Description: i18n.T("sched.flag.deliver_on")},
 		{Text: "--keep-going", Description: i18n.T("sched.flag.keep_going")},
+		{Text: "--recall", Description: i18n.T("sched.edit.flag.recall")},
 	}
 }
 
@@ -572,7 +573,7 @@ func (cli *ChatCLI) jobsEditSuggestions(args []string, current string, trailingS
 		return prompt.FilterHasPrefix(scheduleDurationHints(), current, true)
 	case "--do":
 		return prompt.FilterHasPrefix(scheduleDoHints(), current, true)
-	case "--cron", "--description", "--skill", "--max-retries":
+	case "--cron", "--description", "--skill", "--max-retries", "--recall", "--memory":
 		return nil
 	}
 	if strings.HasPrefix(current, "-") || trailingSpace {
@@ -594,6 +595,7 @@ func jobsEditFlagSuggestions() []prompt.Suggest {
 		{Text: "--deliver-on", Description: i18n.T("sched.flag.deliver_on")},
 		{Text: "--timeout", Description: i18n.T("sched.flag.timeout")},
 		{Text: "--max-retries", Description: i18n.T("sched.flag.max_retries")},
+		{Text: "--recall", Description: i18n.T("sched.edit.flag.recall")},
 		{Text: "--i-know", Description: i18n.T("sched.flag.i_know")},
 		{Text: "--no-i-know", Description: i18n.T("sched.edit.flag.no_i_know")},
 		{Text: "--notify", Description: i18n.T("sched.flag.notify")},
@@ -601,4 +603,52 @@ func jobsEditFlagSuggestions() []prompt.Suggest {
 		{Text: "--keep-going", Description: i18n.T("sched.flag.keep_going")},
 		{Text: "--no-keep-going", Description: i18n.T("sched.edit.flag.no_keep_going")},
 	}
+}
+
+// ─── /bot ─────────────────────────────────────────────────────
+
+func (cli *ChatCLI) getBotSuggestions(d prompt.Document) []prompt.Suggest {
+	line := strings.TrimLeft(strings.TrimPrefix(d.TextBeforeCursor(), "/bot"), " ")
+	args := strings.Fields(line)
+	current := d.GetWordBeforeCursor()
+	trailingSpace := strings.HasSuffix(d.TextBeforeCursor(), " ")
+	if len(args) == 0 || (len(args) == 1 && !trailingSpace) {
+		return prompt.FilterHasPrefix(botSubcommandSuggestions(), current, true)
+	}
+	sub := args[0]
+	if !botNameVerbs[sub] {
+		return nil
+	}
+	// The name: free for create, a live bot for the rest.
+	if len(args) == 1 || (len(args) == 2 && !trailingSpace) {
+		if sub == "create" || sub == "new" {
+			return nil
+		}
+		return prompt.FilterHasPrefix(cli.botNameSuggestions(), current, true)
+	}
+	if sub == "create" || sub == "new" || sub == "edit" || sub == "set" {
+		return cli.jobsEditSuggestions(args[1:], current, trailingSpace)
+	}
+	return nil
+}
+
+func botSubcommandSuggestions() []prompt.Suggest {
+	out := make([]prompt.Suggest, 0, 10)
+	for _, sub := range []string{"list", "create", "show", "edit", "pause", "resume", "run", "logs", "delete", "help"} {
+		out = append(out, prompt.Suggest{Text: sub, Description: i18n.T("bot.sub." + sub)})
+	}
+	return out
+}
+
+// botNameSuggestions lists the live bots by name.
+func (cli *ChatCLI) botNameSuggestions() []prompt.Suggest {
+	if !cli.schedulerEnabled() {
+		return nil
+	}
+	list := cli.schedulerList(cli.sessionCtx, scheduler.ListFilter{Tag: scheduler.BotTag})
+	out := make([]prompt.Suggest, 0, len(list))
+	for _, s := range list {
+		out = append(out, prompt.Suggest{Text: s.Name, Description: firstNonEmptyString(s.Description, string(s.Status))})
+	}
+	return out
 }

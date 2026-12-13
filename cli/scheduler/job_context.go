@@ -97,16 +97,23 @@ type trustedTagsKey struct{}
 // the one channel for them: a caller in this process sets it from what it
 // knows about the request, never from the request's own input.
 func WithTrustedJobTags(ctx context.Context, tags map[string]string) context.Context {
-	kept := map[string]string{}
+	added := map[string]string{}
 	for k, v := range tags {
 		if reservedTag(k) && v != "" {
-			kept[k] = v
+			added[k] = v
 		}
 	}
-	if len(kept) == 0 {
+	if len(added) == 0 {
 		return ctx
 	}
-	return context.WithValue(ctx, trustedTagsKey{}, kept)
+	// Tags already on ctx stay: two layers of a call each add their own
+	// (which session created the job, what kind of job it is).
+	for k, v := range trustedTagsFrom(ctx) {
+		if _, set := added[k]; !set {
+			added[k] = v
+		}
+	}
+	return context.WithValue(ctx, trustedTagsKey{}, added)
 }
 
 // trustedTagsFrom returns the reserved tags ctx carries, nil when none.
