@@ -85,7 +85,7 @@ func (SQLite) Deliver(ctx context.Context, target string, _ []string, rec schedu
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		delivered_at TEXT NOT NULL, job TEXT NOT NULL, job_id TEXT NOT NULL, run TEXT NOT NULL,
 		outcome TEXT NOT NULL, started_at TEXT NOT NULL, finished_at TEXT NOT NULL,
-		duration_ms INTEGER NOT NULL, model TEXT, result TEXT, error TEXT)`
+		duration_ms INTEGER NOT NULL, model TEXT, result TEXT, error TEXT)` // #nosec G202 -- the table name matched sqliteTable (letters, digits, underscore); a table name cannot be a bound parameter
 	if _, err := db.ExecContext(ctx, create); err != nil {
 		return err
 	}
