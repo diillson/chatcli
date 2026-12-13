@@ -204,9 +204,16 @@ func TestScheduledPromptFallsBackWhenTheProviderRefuses(t *testing.T) {
 	}
 	b, _ := newRunModelBridge(clients, "OPENROUTER", "GOOGLEAI")
 	ctx := scheduler.WithJobModel(context.Background(), scheduler.JobModel{Fallback: []string{"GOOGLEAI:gemini-3.8-flash"}})
+	trails := scheduler.NewTrailStore(t.TempDir(), nil)
+	ctx, _ = trails.NewRunTrailContext(ctx, "job1", "hi")
 	text, _, _, err := b.SendLLMPrompt(ctx, "", "say hi", 0)
 	if err != nil || text != "hello" {
 		t.Fatalf("the prompt must be answered by the fallback, got %q, %v", text, err)
+	}
+	steps, _, _ := trails.Read("job1")
+	if len(steps) != 4 || steps[2].Kind != scheduler.TrailModelRefused || !strings.Contains(steps[2].Text, "out of credit") ||
+		strings.Contains(steps[2].Text, "user_SECRET") || steps[3].Model != "GOOGLEAI:gemini-3.8-flash" {
+		t.Fatalf("the trail shows the refusal and the model the run moved to: %+v", steps)
 	}
 	_, _, _, err = b.SendLLMPrompt(context.Background(), "", "say hi", 0)
 	if err == nil || !strings.Contains(err.Error(), "out of credit") {
@@ -228,9 +235,22 @@ func TestHeadlessRunSeparatesAnswerAndFailsOnMissingApproval(t *testing.T) {
 	}
 
 	ctx, report := scheduler.NewRunReportContext(context.Background())
+	trails := scheduler.NewTrailStore(t.TempDir(), nil)
+	ctx, _ = trails.NewRunTrailContext(ctx, "job1", "pulse")
 	out, err := newBridge().RunAgentTask(ctx, "run the command and answer", "", true)
 	if err != nil {
 		t.Fatalf("a pre-authorized run: %v", err)
+	}
+	steps, _, _ := trails.Read("job1")
+	var kinds []string
+	for _, e := range steps {
+		kinds = append(kinds, string(e.Kind))
+	}
+	if got := strings.Join(kinds, " "); got != "run.started model tool answer" {
+		t.Fatalf("the run reports its steps to the trail, got %s", got)
+	}
+	if tool := steps[2]; tool.Tool != "@coder exec" || tool.Status != scheduler.TrailOK || !strings.Contains(tool.Text, "from-the-tool") {
+		t.Errorf("the tool step names the call and what it printed: %+v", tool)
 	}
 	model, transcript := report.Snapshot()
 	if out != "the answer" {

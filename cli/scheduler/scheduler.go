@@ -59,6 +59,8 @@ type Scheduler struct {
 	// Persistence.
 	wal   *schedulerWAL
 	audit auditWriter
+	// trail holds the step-by-step record of every run (see trail.go).
+	trail *TrailStore
 
 	// Scheduling.
 	queue   *scheduleQueue
@@ -150,6 +152,7 @@ func New(cfg Config, bridge CLIBridge, deps SchedulerDeps, logger *zap.Logger) (
 		metrics:     metrics,
 		wal:         wal,
 		audit:       audit,
+		trail:       NewTrailStore(cfg.DataDir, logger),
 		queue:       newScheduleQueue(),
 		rateLim:     newRateLimiter(cfg.RateLimitGlobalRPS, cfg.RateLimitOwnerRPS, cfg.RateLimitGlobalBurst, cfg.RateLimitOwnerBurst),
 		conditions:  NewConditionRegistry(),
@@ -1088,6 +1091,7 @@ func (s *Scheduler) Prune(filter PruneFilter) ([]JobID, error) {
 
 	// Third pass: ack the WAL records outside the map lock.
 	for _, id := range removed {
+		s.trail.Remove(id)
 		if err := s.wal.Ack(id); err != nil && s.logger != nil {
 			s.logger.Warn("scheduler prune: wal ack failed",
 				zap.String("job", string(id)), zap.Error(err))

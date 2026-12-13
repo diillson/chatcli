@@ -249,6 +249,7 @@ func (s *Scheduler) gcOnce() {
 		s.mu.Lock()
 		delete(s.jobs, id)
 		s.mu.Unlock()
+		s.trail.Remove(id)
 	}
 	if len(toAck) > 0 {
 		s.logger.Info("scheduler: gc reaped", zap.Int("count", len(toAck)))

@@ -338,6 +338,7 @@ func (s *Scheduler) runAction(ctx context.Context, j *Job) {
 	cycleNum := j.CycleCount
 	action := j.Action
 	budget := j.Budget
+	jobName := j.Name
 	delivery := j.Delivery.clone()
 	recall := j.recallNotesLocked()
 	_ = s.wal.Write(j)
@@ -385,6 +386,7 @@ func (s *Scheduler) runAction(ctx context.Context, j *Job) {
 	}
 
 	startedAt := time.Now()
+	execCtx, trail := s.trail.beginRun(execCtx, j.ID, jobName, cycleNum, attempt, startedAt, action.Type)
 	env := &ExecEnv{
 		Logger:  s.logger,
 		Bridge:  s.bridge,
@@ -423,6 +425,7 @@ func (s *Scheduler) runAction(ctx context.Context, j *Job) {
 	}
 	exec.Model, exec.Transcript = report.Snapshot()
 	exec.Transcript = truncate(exec.Transcript, 1<<15)
+	trail.end(exec, res.Err)
 	// A success is delivered now. A failure is delivered by failJob, once:
 	// an attempt that will be retried is not news yet.
 	if res.Err == nil {

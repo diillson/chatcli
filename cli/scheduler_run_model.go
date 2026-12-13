@@ -152,6 +152,15 @@ type providerRefusal struct {
 	cause  error
 }
 
+// summary is the refusal without the provider and the model, which the
+// step that records it already names.
+func (e *providerRefusal) summary() string {
+	if e.detail == "" {
+		return e.reason
+	}
+	return e.reason + ": " + e.detail
+}
+
 func (e *providerRefusal) Error() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "provider %s (model %s) refused the run: %s", e.route.provider, e.route.model, e.reason)
@@ -271,6 +280,7 @@ func (b *schedulerBridge) overRoutes(ctx context.Context, routes []runRoute, att
 			return err
 		}
 		refused = append(refused, refusal.Error())
+		scheduler.TrailFrom(ctx).ModelRefused(r.provider, r.model, refusal.summary())
 		if i == len(routes)-1 {
 			break
 		}

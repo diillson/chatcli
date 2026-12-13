@@ -657,8 +657,20 @@ func executeToolCall(ctx context.Context, v validatedTC, lockMgr *FileLockManage
 	if pulse.Enabled() {
 		span = pulse.Begin(pulse.KindTool, pulseToolName(v.rtc), runs.FromContext(ctx).ID()).With("subcmd", v.rtc.Subcmd)
 	}
+	observe := toolObserverFrom(ctx)
+	started := time.Now()
 	res := runToolCall(ctx, v, lockMgr, policyChecker)
 	span.End(pulseToolStatus(ctx, v, res))
+	if observe != nil {
+		observe(ToolEvent{
+			Tool:     observedToolName(v.rtc),
+			Args:     observedToolArgs(v.rtc),
+			Status:   observedToolStatus(ctx, v, res),
+			Output:   res.output,
+			Started:  started,
+			Duration: time.Since(started),
+		})
+	}
 	return res
 }
 
