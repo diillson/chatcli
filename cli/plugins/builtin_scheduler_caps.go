@@ -27,7 +27,7 @@ func (p *BuiltinSchedulerPlugin) IsReadOnly(args []string) bool {
 		// stopping it moves every job to another process.
 		return schedulerDaemonActionOf(args) == "status"
 	}
-	return sub == "query" || sub == "list"
+	return sub == "query" || sub == "list" || sub == "trail"
 }
 
 // schedulerDaemonActionOf reads the action of a daemon call from the raw

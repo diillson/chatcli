@@ -75,7 +75,7 @@ func TestRunLeavesItsStepsInTheTrail(t *testing.T) {
 	if got := kindsOf(first.Steps); got != want {
 		t.Fatalf("steps of a run:\n got %s\nwant %s", got, want)
 	}
-	if !first.Finished() || first.Outcome != OutcomeSuccess || first.Model == "" || first.Name != "digest" {
+	if !first.Finished() || first.Outcome != OutcomeSuccess || first.Model != "CLAUDEAI:claude-sonnet-5-5" || first.Name != "digest" {
 		t.Errorf("the run must carry how it ended and on what, got %+v", first)
 	}
 	for i, e := range first.Steps {

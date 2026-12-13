@@ -269,6 +269,24 @@ func (t *TrailStore) readFrom(id JobID, from int64) ([]TrailEntry, int64, error)
 	return out, offset, nil
 }
 
+// Since returns the steps of the jobs ids written after the cursors, and
+// the cursors to continue from. With nil cursors it returns everything
+// kept. It is Follow for a caller that comes back instead of waiting.
+func (t *TrailStore) Since(ids []JobID, cursors map[JobID]int64) ([]TrailEntry, map[JobID]int64) {
+	next := make(map[JobID]int64, len(ids))
+	var out []TrailEntry
+	for _, id := range ids {
+		entries, offset, err := t.readFrom(id, cursors[id])
+		if err != nil {
+			next[id] = cursors[id]
+			continue
+		}
+		next[id] = offset
+		out = append(out, entries...)
+	}
+	return out, next
+}
+
 // Follow calls emit for every step written after the cursors, until ctx
 // ends. ids is asked on every pass, so a job created while following is
 // picked up; a job with no cursor is read from its start.
@@ -312,6 +330,8 @@ type RunTrail struct {
 	mu       sync.Mutex
 	refused  bool
 	answered bool
+	// model is the model of the last attempt, as the steps name it.
+	model string
 }
 
 func (r *RunTrail) add(e TrailEntry) {
@@ -330,10 +350,12 @@ func (r *RunTrail) Model(provider, model string) {
 	if r == nil {
 		return
 	}
+	name := joinModel(provider, model)
 	r.mu.Lock()
 	r.refused = false
+	r.model = name
 	r.mu.Unlock()
-	r.add(TrailEntry{Kind: TrailModel, Model: joinModel(provider, model)})
+	r.add(TrailEntry{Kind: TrailModel, Model: name})
 }
 
 // ModelRefused records that a provider refused the run, and why.
@@ -448,11 +470,19 @@ func (r *RunTrail) end(x ExecutionResult, err error) {
 		Status:     string(x.Outcome),
 		Reason:     failureReason(x.Outcome, err, r.providerRefused()),
 		Text:       trailText(x.Error, trailTextClip),
-		Model:      x.Model,
+		Model:      r.lastModel(),
 		DurationMS: x.Duration.Milliseconds(),
 		Tokens:     x.Tokens,
 		Cost:       x.Cost,
 	})
+}
+
+// lastModel is the model the run ended on, written the same way in every
+// step.
+func (r *RunTrail) lastModel() string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.model
 }
 
 func (r *RunTrail) hasAnswer() bool {

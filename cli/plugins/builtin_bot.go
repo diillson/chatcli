@@ -48,7 +48,7 @@ func (*BuiltinBotPlugin) Description() string {
 }
 
 // Version is the semver of the tool's surface.
-func (*BuiltinBotPlugin) Version() string { return "1.1.0" }
+func (*BuiltinBotPlugin) Version() string { return "1.3.0" }
 
 // Path is empty: the tool is built in.
 func (*BuiltinBotPlugin) Path() string { return "" }
@@ -90,6 +90,19 @@ func (*BuiltinBotPlugin) Usage() string {
   show    {name}                   one bot: schedule, tools, last result
   logs    {name}                   its run history: each run's answer, the
                                    model it ran on and what its tools printed
+  trail   {name, runs?}            what the last runs did, step by step with
+                                   times: model, refusals, every tool call
+                                   (outcome, duration), answer, deliveries,
+                                   how it ended and why. Use it to explain a
+                                   failure or a slow run
+  tail    {name?, lines?, cursor?} the latest steps of one bot or of all,
+                                   with a cursor; send the cursor back to
+                                   get only what happened since (follow a
+                                   run while it is going)
+  stats   {name?, days?}           numbers of one bot, or of all with their
+                                   total: runs, success rate, durations,
+                                   failures by reason, tools, models,
+                                   deliveries, runs per day (default 7 days)
   edit    {name, ...}              change only the fields sent (same fields
                                    as create); [] or "none" removes tools,
                                    skills or delivery
@@ -140,6 +153,28 @@ func (*BuiltinBotPlugin) Schema() string {
 			sub("list", map[string]interface{}{"description": "List the live bots.", "examples": []string{`{"cmd":"list"}`}}),
 			sub("show", byName("One bot: schedule, instructions, tools, delivery, last result.", `{"cmd":"show","args":{"name":"pr-digest"}}`)),
 			sub("logs", byName("A bot's run history with full results.", `{"cmd":"logs","args":{"name":"pr-digest"}}`)),
+			sub("trail", map[string]interface{}{
+				"description": "What a bot's last runs did, step by step, each step with its time: the model it went to, a model that was refused, every tool call with its outcome and duration, the answer, each delivery, how the run ended and why. Use it to explain a failure or a slow run.",
+				"flags":       []map[string]interface{}{name, {"name": "runs", "type": "integer", "description": "How many of the newest runs (default 3)"}},
+				"examples":    []string{`{"cmd":"trail","args":{"name":"pr-digest","runs":1}}`},
+			}),
+			sub("tail", map[string]interface{}{
+				"description": "The latest steps of one bot, or of every bot when name is omitted, oldest first, with a cursor. Send the cursor back to get only the steps written since: that is how to follow a run while it is going.",
+				"flags": []map[string]interface{}{
+					{"name": "name", "type": "string", "description": "The bot's name; omit for all bots"},
+					{"name": "lines", "type": "integer", "description": "How many of the latest steps on the first call (default 20)"},
+					{"name": "cursor", "type": "string", "description": "The cursor of the previous reply: only newer steps are returned"},
+				},
+				"examples": []string{`{"cmd":"tail","args":{"name":"pr-digest"}}`, `{"cmd":"tail","args":{"cursor":"<cursor of the last reply>"}}`},
+			}),
+			sub("stats", map[string]interface{}{
+				"description": "The numbers of one bot, or of every bot plus their total when name is omitted: runs, success rate, durations (average, p50, p95), failures by reason (provider, needs_approval, timeout, task), tools used, models, deliveries, runs per day.",
+				"flags": []map[string]interface{}{
+					{"name": "name", "type": "string", "description": "The bot's name; omit for all bots"},
+					{"name": "days", "type": "integer", "description": "Window in days (default 7, 0 = everything kept)"},
+				},
+				"examples": []string{`{"cmd":"stats","args":{"name":"pr-digest","days":30}}`, `{"cmd":"stats"}`},
+			}),
 			sub("edit", map[string]interface{}{
 				"description": "Change a bot in place; only the fields sent change. [] or \"none\" removes tools, skills or delivery.",
 				"flags":       append([]map[string]interface{}{name}, fields...),
@@ -169,6 +204,12 @@ func canonicalBotVerb(v string) string {
 		return "show"
 	case "logs", "log", "history", "runs":
 		return "logs"
+	case "trail", "steps", "timeline", "trace":
+		return "trail"
+	case "stats", "analytics", "metrics", "numbers", "report":
+		return "stats"
+	case "tail", "follow", "watch", "live", "latest":
+		return "tail"
 	case "edit", "update", "modify", "change", "set":
 		return "edit"
 	case "pause", "stop", "hold", "disable":
@@ -194,6 +235,7 @@ var botArgAliases = map[string]string{
 	"tool": "tools", "skill": "skills", "memory": "recall", "remember": "recall",
 	"fallbacks": "fallback", "fallback_models": "fallback", "fallback_model": "fallback",
 	"i-know-shell": "i_know", "preauthorize": "i_know",
+	"last": "runs", "limit": "runs", "window": "days", "since_days": "days", "n": "lines", "since": "cursor",
 }
 
 // verbThenObject splits "verb {json}" into its two parts.
@@ -316,7 +358,11 @@ func (p *BuiltinBotPlugin) ExecuteWithStream(ctx context.Context, args []string,
 // IsReadOnly reports true for the operations that only read.
 func (p *BuiltinBotPlugin) IsReadOnly(args []string) bool {
 	verb, _, err := parseBotInvocation(args)
-	return err == nil && (verb == "list" || verb == "show" || verb == "logs")
+	switch verb {
+	case "list", "show", "logs", "trail", "stats", "tail":
+		return err == nil
+	}
+	return false
 }
 
 // IsConcurrencySafe matches IsReadOnly.

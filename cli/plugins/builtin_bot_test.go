@@ -92,7 +92,7 @@ func TestBotToolReachesTheSameOperationInEveryShape(t *testing.T) {
 
 func TestBotToolDescribesItself(t *testing.T) {
 	p := NewBuiltinBotPlugin()
-	if p.Name() != "@bot" || p.Version() != "1.1.0" || p.Path() != "" || p.Description() == "" {
+	if p.Name() != "@bot" || p.Version() != "1.3.0" || p.Path() != "" || p.Description() == "" {
 		t.Fatalf("unexpected identity: %s %s", p.Name(), p.Version())
 	}
 	var schema struct {
@@ -115,7 +115,7 @@ func TestBotToolDescribesItself(t *testing.T) {
 			t.Errorf("verb %q is in the schema but not runnable or not in the usage", s.Name)
 		}
 	}
-	if strings.Join(names, " ") != "create list show logs edit pause resume run delete" {
+	if strings.Join(names, " ") != "create list show logs trail tail stats edit pause resume run delete" {
 		t.Fatalf("schema verbs = %v", names)
 	}
 	for _, must := range []string{"daemon_running", "mcp:<server>", "deliver_on", "RECURRING"} {

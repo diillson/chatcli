@@ -357,8 +357,13 @@ var jobsIDSubcommands = map[string]bool{
 	"edit":   true,
 	"run":    true,
 	"logs":   true,
+	"trail":  true,
 	"wait":   true,
 }
+
+// jobsInspectSubcommands look at a job's past, so they complete with ended
+// jobs too.
+var jobsInspectSubcommands = map[string]bool{"logs": true, "show": true, "trail": true}
 
 // jobsSubcommandSuggestions() lists the top-level subcommand table.
 func jobsSubcommandSuggestions() []prompt.Suggest {
@@ -372,6 +377,7 @@ func jobsSubcommandSuggestions() []prompt.Suggest {
 		{Text: "edit", Description: i18n.T("sched.jobs.sub.edit")},
 		{Text: "run", Description: i18n.T("sched.jobs.sub.run")},
 		{Text: "logs", Description: i18n.T("sched.jobs.sub.logs")},
+		{Text: "trail", Description: i18n.T("sched.jobs.sub.trail")},
 		{Text: "wait", Description: i18n.T("sched.jobs.sub.wait")},
 		{Text: "history", Description: i18n.T("sched.jobs.sub.history")},
 		{Text: "clear", Description: i18n.T("sched.jobs.sub.clear")},
@@ -453,8 +459,7 @@ func (cli *ChatCLI) getJobsSuggestions(d prompt.Document) []prompt.Suggest {
 			// Active jobs for show/cancel/pause/resume/logs — include
 			// terminal entries for logs/show since users often inspect
 			// completed jobs.
-			includeTerminal := sub == "logs" || sub == "show"
-			return prompt.FilterHasPrefix(cli.schedulerJobIDSuggestions(!includeTerminal), current, true)
+			return prompt.FilterHasPrefix(cli.schedulerJobIDSuggestions(!jobsInspectSubcommands[sub]), current, true)
 		}
 		if sub == "wait" {
 			return jobsWaitFlagSuggestions(args[1:], current, trailingSpace)
@@ -641,6 +646,9 @@ func (cli *ChatCLI) getBotSuggestions(d prompt.Document) []prompt.Suggest {
 		return prompt.FilterHasPrefix(botSubcommandSuggestions(), current, true)
 	}
 	sub := args[0]
+	if botObserveVerbs[sub] {
+		return cli.botObserveSuggestions(sub, args[1:], current, trailingSpace)
+	}
 	if !botNameVerbs[sub] {
 		return nil
 	}
@@ -659,10 +667,33 @@ func (cli *ChatCLI) getBotSuggestions(d prompt.Document) []prompt.Suggest {
 
 func botSubcommandSuggestions() []prompt.Suggest {
 	out := make([]prompt.Suggest, 0, 10)
-	for _, sub := range []string{"list", "create", "show", "edit", "pause", "resume", "run", "logs", "delete", "help"} {
+	for _, sub := range []string{"list", "create", "show", "edit", "pause", "resume", "run", "logs", "trail", "tail", "stats", "delete", "help"} {
 		out = append(out, prompt.Suggest{Text: sub, Description: i18n.T("bot.sub." + sub)})
 	}
 	return out
+}
+
+// botObserveFlagNames are the flags of each trail command.
+var botObserveFlagNames = map[string][]string{
+	"trail": {"--runs"},
+	"tail":  {"--lines", "--no-follow"},
+	"stats": {"--days"},
+}
+
+// botObserveSuggestions completes /bot trail, tail and stats: the bot,
+// then the command's own flags.
+func (cli *ChatCLI) botObserveSuggestions(sub string, rest []string, current string, trailingSpace bool) []prompt.Suggest {
+	var out []prompt.Suggest
+	if len(rest) == 0 || (len(rest) == 1 && !trailingSpace && !strings.HasPrefix(current, "-")) {
+		out = append(out, cli.botNameSuggestions()...)
+	}
+	if len(rest) > 0 && trailingSpace && strings.HasPrefix(rest[len(rest)-1], "--") && rest[len(rest)-1] != "--no-follow" {
+		return nil // the flag's number
+	}
+	for _, flag := range botObserveFlagNames[sub] {
+		out = append(out, prompt.Suggest{Text: flag, Description: i18n.T("bot.flag." + strings.TrimPrefix(flag, "--"))})
+	}
+	return prompt.FilterHasPrefix(out, current, true)
 }
 
 // botNameSuggestions lists the live bots by name.
