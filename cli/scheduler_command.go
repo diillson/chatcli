@@ -107,6 +107,10 @@ func (cli *ChatCLI) handleJobsCommand(ctx context.Context, input string) {
 		cli.jobsResume(ctx, args[1:])
 	case "logs":
 		cli.jobsLogs(ctx, args[1:])
+	case "edit", "update", "set":
+		cli.jobsEdit(ctx, args[1:])
+	case "run", "run-now", "fire":
+		cli.jobsRun(ctx, args[1:])
 	case "wait", "follow", "attach":
 		cli.jobsWait(ctx, args[1:])
 	case "history":
@@ -882,12 +886,16 @@ func (cli *ChatCLI) printJobsUsage() {
 	fmt.Println("  /jobs cancel <id> [reason...]")
 	fmt.Println("  /jobs pause <id>")
 	fmt.Println("  /jobs resume <id>")
+	fmt.Println("  /jobs edit <id> [--when W | --cron C | --every D] [--do A] [--description T] [--tools T | none]")
+	fmt.Println("             [--skill S | none] [--deliver TARGET | none] [--deliver-on M] [--timeout D] [--max-retries N]")
+	fmt.Println("             [--i-know | --no-i-know] [--notify | --no-notify]")
+	fmt.Println("  /jobs run <id>")
 	fmt.Println("  /jobs logs <id>")
 	fmt.Println("  /jobs wait <id> [--timeout D]")
 	fmt.Println("  /jobs history")
 	fmt.Println("  /jobs clear [--failed | --succeeded | --cancelled | --timed-out | --status S | --older-than D | --name N | --mine | --yes]")
 	fmt.Println("              (aliases: clean, prune)")
-	fmt.Println("  /jobs daemon {status}")
+	fmt.Println("  /jobs daemon {status|start|stop|restart}")
 	fmt.Println("  /jobs gc")
 }
 

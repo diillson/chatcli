@@ -330,6 +330,8 @@ var jobsIDSubcommands = map[string]bool{
 	"cancel": true,
 	"pause":  true,
 	"resume": true,
+	"edit":   true,
+	"run":    true,
 	"logs":   true,
 	"wait":   true,
 }
@@ -343,6 +345,8 @@ func jobsSubcommandSuggestions() []prompt.Suggest {
 		{Text: "cancel", Description: i18n.T("sched.jobs.sub.cancel")},
 		{Text: "pause", Description: i18n.T("sched.jobs.sub.pause")},
 		{Text: "resume", Description: i18n.T("sched.jobs.sub.resume")},
+		{Text: "edit", Description: i18n.T("sched.jobs.sub.edit")},
+		{Text: "run", Description: i18n.T("sched.jobs.sub.run")},
 		{Text: "logs", Description: i18n.T("sched.jobs.sub.logs")},
 		{Text: "wait", Description: i18n.T("sched.jobs.sub.wait")},
 		{Text: "history", Description: i18n.T("sched.jobs.sub.history")},
@@ -430,6 +434,9 @@ func (cli *ChatCLI) getJobsSuggestions(d prompt.Document) []prompt.Suggest {
 		}
 		if sub == "wait" {
 			return jobsWaitFlagSuggestions(args[1:], current, trailingSpace)
+		}
+		if sub == "edit" {
+			return cli.jobsEditSuggestions(args[1:], current, trailingSpace)
 		}
 		return nil
 	}
@@ -548,4 +555,47 @@ func lastFlag(args []string, trailingSpace bool) string {
 	}
 	// Not a flag; the user already moved past a flag's value.
 	return ""
+}
+
+// jobsEditSuggestions completes /jobs edit <id> …: the value of the flag
+// before the cursor, else the flags.
+func (cli *ChatCLI) jobsEditSuggestions(args []string, current string, trailingSpace bool) []prompt.Suggest {
+	prevFlag := lastFlag(args, trailingSpace)
+	if values, ok := cli.jobAgentFlagValues(prevFlag); ok {
+		return prompt.FilterHasPrefix(values, current, true)
+	}
+	switch prevFlag {
+	case "--when":
+		return prompt.FilterHasPrefix(scheduleWhenHints(), current, true)
+	case "--every", "--timeout":
+		return prompt.FilterHasPrefix(scheduleDurationHints(), current, true)
+	case "--do":
+		return prompt.FilterHasPrefix(scheduleDoHints(), current, true)
+	case "--cron", "--description", "--skill", "--max-retries":
+		return nil
+	}
+	if strings.HasPrefix(current, "-") || trailingSpace {
+		return prompt.FilterHasPrefix(jobsEditFlagSuggestions(), current, true)
+	}
+	return nil
+}
+
+func jobsEditFlagSuggestions() []prompt.Suggest {
+	return []prompt.Suggest{
+		{Text: "--when", Description: i18n.T("sched.flag.when")},
+		{Text: "--cron", Description: i18n.T("sched.flag.cron")},
+		{Text: "--every", Description: i18n.T("sched.flag.every")},
+		{Text: "--do", Description: i18n.T("sched.flag.do")},
+		{Text: "--description", Description: i18n.T("sched.flag.description")},
+		{Text: "--tools", Description: i18n.T("sched.flag.tools")},
+		{Text: "--skill", Description: i18n.T("sched.edit.flag.skill")},
+		{Text: "--deliver", Description: i18n.T("sched.flag.deliver")},
+		{Text: "--deliver-on", Description: i18n.T("sched.flag.deliver_on")},
+		{Text: "--timeout", Description: i18n.T("sched.flag.timeout")},
+		{Text: "--max-retries", Description: i18n.T("sched.flag.max_retries")},
+		{Text: "--i-know", Description: i18n.T("sched.flag.i_know")},
+		{Text: "--no-i-know", Description: i18n.T("sched.edit.flag.no_i_know")},
+		{Text: "--notify", Description: i18n.T("sched.flag.notify")},
+		{Text: "--no-notify", Description: i18n.T("sched.edit.flag.no_notify")},
+	}
 }

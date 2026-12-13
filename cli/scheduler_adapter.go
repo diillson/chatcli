@@ -142,6 +142,39 @@ func (a *schedulerPluginAdapter) ResumeJob(ctx context.Context, owner plugins.Sc
 	})
 }
 
+// EditJob implements plugins.SchedulerEditor.
+func (a *schedulerPluginAdapter) EditJob(ctx context.Context, owner plugins.SchedulerOwner, inputJSON string) (string, error) {
+	return a.dispatch(ctx, owner, inputJSON, "edit", func(t *scheduler.ToolAdapter, so scheduler.Owner) (string, error) {
+		return t.EditJob(ctx, so, inputJSON)
+	})
+}
+
+// RunJobNow implements plugins.SchedulerEditor.
+func (a *schedulerPluginAdapter) RunJobNow(ctx context.Context, owner plugins.SchedulerOwner, inputJSON string) (string, error) {
+	return a.dispatch(ctx, owner, inputJSON, "run", func(t *scheduler.ToolAdapter, so scheduler.Owner) (string, error) {
+		return t.RunJobNow(ctx, so, inputJSON)
+	})
+}
+
+// remoteEdit changes a job through the daemon. The patch is decoded on its
+// own: it tells "absent" from "empty", which ToolInput cannot.
+func (a *schedulerPluginAdapter) remoteEdit(ctx context.Context, c *scheduler.RemoteClient, owner scheduler.Owner, inputJSON string) (*scheduler.ToolOutput, error) {
+	var patch scheduler.JobPatch
+	if err := jsonDecodeImpl(inputJSON, &patch); err != nil {
+		return nil, fmt.Errorf("scheduler edit: %w", err)
+	}
+	id, err := resolveRemoteJobRef(ctx, c, "edit", patch.ID)
+	if err != nil {
+		return nil, err
+	}
+	patch.ID = id
+	job, err := c.Update(ctx, owner, patch)
+	if err != nil {
+		return nil, err
+	}
+	return &scheduler.ToolOutput{OK: true, JobID: job.ID, Status: job.Status, Job: job}, nil
+}
+
 // remoteEnqueue creates a schedule or wait job through the daemon. A
 // synchronous wait then holds the caller until the job ends, as the
 // in-process adapter does: it used to return as soon as the job was
@@ -333,6 +366,21 @@ func (a *schedulerPluginAdapter) remote(ctx context.Context, owner scheduler.Own
 			return "", err
 		}
 		out = scheduler.ToolOutput{OK: true, JobID: scheduler.JobID(in.ID), Status: scheduler.StatusPending}
+	case "edit":
+		o, err := a.remoteEdit(ctx, c, owner, inputJSON)
+		if err != nil {
+			return "", err
+		}
+		out = o
+	case "run":
+		if err := needID(); err != nil {
+			return "", err
+		}
+		job, err := c.RunNow(ctx, owner, scheduler.JobID(in.ID))
+		if err != nil {
+			return "", err
+		}
+		out = scheduler.ToolOutput{OK: true, JobID: job.ID, Status: job.Status, Job: job}
 	case "clear":
 		filter, err := scheduler.PruneFilterFromInput(in, owner)
 		if err != nil {

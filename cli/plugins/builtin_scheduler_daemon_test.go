@@ -72,3 +72,68 @@ func TestSchedulerDaemonControl(t *testing.T) {
 		t.Fatal("usage and schema must document the daemon verb")
 	}
 }
+
+// fakeEditorAdapter is fakeAdapter plus the SchedulerEditor capability.
+type fakeEditorAdapter struct {
+	fakeAdapter
+	calls []string
+}
+
+func (f *fakeEditorAdapter) EditJob(_ context.Context, _ SchedulerOwner, in string) (string, error) {
+	f.calls = append(f.calls, "edit "+in)
+	return `{"ok":true}`, nil
+}
+
+func (f *fakeEditorAdapter) RunJobNow(_ context.Context, _ SchedulerOwner, in string) (string, error) {
+	f.calls = append(f.calls, "run "+in)
+	return `{"ok":true}`, nil
+}
+
+func TestSchedulerEditAndRunVerbs(t *testing.T) {
+	prev := currentSchedulerAdapter()
+	f := &fakeEditorAdapter{}
+	SetSchedulerAdapter(f)
+	t.Cleanup(func() { SetSchedulerAdapter(prev) })
+	p := NewBuiltinSchedulerPlugin()
+	ctx := context.Background()
+
+	for _, tc := range []struct {
+		args []string
+		want []string // substrings of the call the adapter must receive
+	}{
+		{[]string{`{"cmd":"edit","args":{"id":"digest","when":"+5m"}}`}, []string{"edit ", `"id":"digest"`, `"when":"+5m"`}},
+		// The words a model reaches for.
+		{[]string{`{"cmd":"update","args":{"name":"digest","every":"30m","then":"/run x","deliver-on":"change"}}`},
+			[]string{"edit ", `"id":"digest"`, `"when":"every 30m"`, `"do":"/run x"`, `"deliver_on":"change"`}},
+		{[]string{`{"cmd":"modify","args":{"job_id":"digest","send_to":"telegram"}}`}, []string{"edit ", `"id":"digest"`, `"deliver":"telegram"`}},
+		{[]string{`{"cmd":"run","args":{"id":"digest"}}`}, []string{"run ", `"id":"digest"`}},
+		{[]string{`{"cmd":"run_now","args":{"job_id":"digest"}}`}, []string{"run ", `"id":"digest"`}},
+		{[]string{`{"cmd":"trigger","args":{"id":"digest"}}`}, []string{"run "}},
+	} {
+		f.calls = nil
+		out, err := p.Execute(ctx, tc.args)
+		if err != nil || !strings.Contains(out, `"ok":true`) {
+			t.Fatalf("%v: %q %v", tc.args, out, err)
+		}
+		if len(f.calls) != 1 {
+			t.Fatalf("%v reached the adapter %d times", tc.args, len(f.calls))
+		}
+		for _, want := range tc.want {
+			if !strings.Contains(f.calls[0], want) {
+				t.Errorf("%v: adapter got %q, want it to contain %q", tc.args, f.calls[0], want)
+			}
+		}
+		if p.IsReadOnly(tc.args) {
+			t.Errorf("%v changes the scheduler and is not read-only", tc.args)
+		}
+		if d := p.DescribeCall(tc.args); strings.Contains(tc.args[0], `"id":"digest"`) && !strings.Contains(d, "digest") {
+			t.Errorf("describe %v = %q", tc.args, d)
+		}
+	}
+
+	// A session whose adapter cannot edit says so.
+	SetSchedulerAdapter(&fakeAdapter{})
+	if _, err := p.Execute(ctx, []string{`{"cmd":"edit","args":{"id":"digest","when":"+5m"}}`}); err == nil {
+		t.Fatal("edit without the capability must be an error")
+	}
+}
