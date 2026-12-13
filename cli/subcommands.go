@@ -47,7 +47,7 @@ var subcommands = []Subcommand{
 	{Name: "healthcheck", Usage: "chatcli healthcheck [flags]", SummaryKey: "subcmd.healthcheck", OwnHelp: true},
 	{Name: "connect", Usage: "chatcli connect [flags] [address]", SummaryKey: "subcmd.connect", OwnHelp: true},
 	{Name: "watch", Usage: "chatcli watch [flags]", SummaryKey: "subcmd.watch", OwnHelp: true},
-	{Name: "gateway", Usage: "chatcli gateway", SummaryKey: "subcmd.gateway"},
+	{Name: "gateway", Usage: "chatcli gateway [status|platforms|stop]", SummaryKey: "subcmd.gateway"},
 	{Name: "daemon", Usage: "chatcli daemon start|stop|status|ping|install [--socket path] [--detach]", SummaryKey: "subcmd.daemon", OwnHelp: true},
 	{Name: "mcp-server", Aliases: []string{"mcp-serve"}, Usage: "chatcli mcp-server", SummaryKey: "subcmd.mcp_server"},
 	{Name: "acp", Usage: "chatcli acp", SummaryKey: "subcmd.acp"},

@@ -67,6 +67,16 @@ func (cli *ChatCLI) HandleOneShotOrFatal(ctx context.Context, opts *Options) boo
 	ctxOne, cancelOne := context.WithTimeout(ctx, opts.Timeout)
 	defer cancelOne()
 
+	// A built-in slash command on -p runs like at the prompt and needs no
+	// model. Only the text of -p is read as a command, never stdin.
+	if line, ok := oneShotBuiltin(opts.Prompt); ok {
+		if err := cli.runOneShotBuiltin(ctxOne, line); err != nil {
+			fmt.Fprintln(os.Stderr, err.Error())
+			cli.logger.Fatal("One-shot: built-in command failed", zap.String("command", line), zap.Error(err))
+		}
+		return true
+	}
+
 	// Monta input a partir de -p e/ou stdin
 	input := strings.TrimSpace(opts.Prompt)
 	if HasStdin() {

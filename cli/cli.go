@@ -1050,10 +1050,10 @@ func NewChatCLI(ctx context.Context, manager manager.LLMManager, logger *zap.Log
 		if !ok || plugin == nil {
 			return coder.PluginCapabilityResult{}
 		}
-		// The resolver feeds the args as a single-element slice (the JSON
-		// envelope) so the plugin's IsReadOnly helper sees the same shape
-		// it would see at Execute time.
-		args := []string{rawArgs}
+		// The plugin's IsReadOnly helper sees the shape it would see at
+		// Execute time: the JSON envelope as one element, an argv call
+		// split into its words.
+		args := capabilityArgs(rawArgs)
 		return coder.PluginCapabilityResult{
 			Known:    true,
 			ReadOnly: plugins.IsReadOnly(plugin, args),
@@ -1341,6 +1341,11 @@ func (cli *ChatCLI) Start(ctx context.Context) {
 	cli.preWelcomeUpdateCheck(ctx)
 	go cli.backgroundUpdateFlow(ctx)
 	cli.PrintWelcomeScreen()
+	if cli.historyManager != nil {
+		if notice := cli.historyManager.TakeLegacyNotice(); notice != "" {
+			fmt.Fprintln(os.Stderr, notice)
+		}
+	}
 	// Started by /restart: resume the handed-over conversation instead of
 	// hinting at the last session (which is that same conversation).
 	if !cli.resumeAfterRestart(ctx) {

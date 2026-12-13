@@ -32,6 +32,11 @@ type HistoryManager struct {
 	// legacyFile is a ./.chatcli_history left by the old per-directory
 	// default: still read so no history is lost, never written again.
 	legacyFile string
+	// legacyNotice is what to tell the person about legacyFile, once, at
+	// the prompt. Loading the history does not print it: every surface
+	// loads it (a tool call, one-shot, the gateway), and only the prompt
+	// has a history to recall.
+	legacyNotice string
 }
 
 // historyFileName is the prompt history under ~/.chatcli. It used to default
@@ -120,6 +125,16 @@ func getMaxHistorySizeFromEnv() int64 {
 	return config.DefaultMaxHistorySize
 }
 
+// TakeLegacyNotice returns the notice about an old per-directory history
+// file that was read, and clears it: it is shown once.
+func (hm *HistoryManager) TakeLegacyNotice() string {
+	hm.mu.Lock()
+	defer hm.mu.Unlock()
+	notice := hm.legacyNotice
+	hm.legacyNotice = ""
+	return notice
+}
+
 // LoadHistory carrega o histórico do arquivo
 func (hm *HistoryManager) LoadHistory() ([]string, error) {
 	hm.mu.Lock()
@@ -129,7 +144,7 @@ func (hm *HistoryManager) LoadHistory() ([]string, error) {
 		// Older entries first, so recall order is preserved.
 		if legacy, err := hm.readHistoryFile(hm.legacyFile); err == nil {
 			history = legacy
-			fmt.Fprintln(os.Stderr, i18n.T("wstrust.history.legacy", hm.legacyFile, hm.historyFile))
+			hm.legacyNotice = i18n.T("wstrust.history.legacy", hm.legacyFile, hm.historyFile)
 		}
 	}
 	if hm.historyFile == "" {

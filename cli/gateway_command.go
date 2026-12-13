@@ -78,7 +78,27 @@ func (cli *ChatCLI) handleGatewayCommand(input string) {
 
 // gatewayStatus reports the running daemon (if any) and which platforms are
 // registered/configured.
-func (cli *ChatCLI) gatewayStatus() {
+func (cli *ChatCLI) gatewayStatus() { printGatewayStatus() }
+
+// GatewayLightCommand serves the `chatcli gateway <sub>` forms that only
+// read or signal the detached gateway: status, platforms and stop. They
+// need no provider and no session, so the caller boots neither. It
+// reports false for a sub it does not know. Before, every argument was
+// ignored and `chatcli gateway status` tried to serve a second gateway in
+// the foreground.
+func GatewayLightCommand(sub string) bool {
+	switch strings.TrimSpace(sub) {
+	case "status", "platforms":
+		printGatewayStatus()
+	case "stop":
+		stopGateway()
+	default:
+		return false
+	}
+	return true
+}
+
+func printGatewayStatus() {
 	names := gateway.RegisteredNames()
 	adapters, _ := gateway.BuildConfigured()
 	if pid, ok := gatewayRunningPID(); ok {
@@ -170,7 +190,9 @@ func (cli *ChatCLI) gatewayStartDetached() {
 }
 
 // gatewayStop signals the detached daemon to terminate and clears the pidfile.
-func (cli *ChatCLI) gatewayStop() {
+func (cli *ChatCLI) gatewayStop() { stopGateway() }
+
+func stopGateway() {
 	pid, ok := gatewayRunningPID()
 	if !ok {
 		fmt.Printf("  %s %s\n", colorize("--", ColorGray), i18n.T("gateway.status_stopped"))

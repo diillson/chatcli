@@ -58,6 +58,12 @@ func dispatchSubcommand() bool {
 		cli.PrintSubcommandUsage(os.Stdout, sc)
 		return true
 	}
+	// `chatcli gateway status|platforms|stop` only reads or signals the
+	// detached gateway; bare `chatcli gateway` is the gateway itself.
+	if subcmd == "gateway" && len(os.Args) > 2 {
+		runGatewayLightSubcommand(os.Args[2:])
+		return true
+	}
 	switch subcmd {
 	case "server", "serve", "connect", "watch", "mcp-server", "mcp-serve", "acp", "gateway", "tool", "web":
 		runSubcommand(subcmd, os.Args[2:])
@@ -693,6 +699,21 @@ func runMindSubcommand(args []string) {
 		fmt.Fprintln(os.Stderr, i18n.T("mind.cli.failed", err))
 		os.Exit(1)
 	}
+}
+
+// runGatewayLightSubcommand answers `chatcli gateway <sub>` without
+// booting providers or a logger: nothing here runs a model. An argument
+// it does not know is an error, never a gateway started by accident.
+func runGatewayLightSubcommand(args []string) {
+	_ = loadDotenvThenI18n()
+	theme.InitFromEnv()
+	if len(args) == 1 && cli.GatewayLightCommand(args[0]) {
+		return
+	}
+	if sc, ok := cli.LookupSubcommand("gateway"); ok {
+		cli.PrintSubcommandUsage(os.Stderr, sc)
+	}
+	os.Exit(2)
 }
 
 // runDaemonSubcommand handles the "daemon" subcommand. Only its foreground
