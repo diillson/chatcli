@@ -12,5 +12,5 @@
   "sched.tools.mcp": "Todas as ferramentas de todos os servidores MCP conectados",
   "sched.tools.mcp_server": "Todas as ferramentas de um servidor MCP",
   "sched.tools.builtin": "Uma ferramenta embutida",
-  "scheduler.usage_agent_flags": "Execuções de agente: --skill --tools (@websearch, mcp:<servidor>, mcp_<tool>, mcp) --deliver (telegram, slack:C123) --deliver-on (always|success|failure|change)"
+  "scheduler.usage_agent_flags": "Execuções de agente: --skill --tools (@websearch, mcp:<servidor>, mcp_<tool>, mcp) --deliver (telegram, slack:C123) --deliver-on (always|success|failure|change) · --keep-going (recorrente: sobrevive a uma execução que falha)"
 }

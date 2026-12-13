@@ -105,6 +105,15 @@ type ToolInput struct {
 	Deliver   FlexStrings `json:"deliver,omitempty"`
 	DeliverOn string      `json:"deliver_on,omitempty"`
 
+	// KeepGoing makes a failed run of a recurring job a failed cycle: the
+	// job fires again at its next time instead of ending (see
+	// Job.KeepGoing). Ignored by a job that fires once.
+	KeepGoing bool `json:"keep_going,omitempty"`
+
+	// Recall shows an agent run of the job its last N results (see
+	// Job.Recall), so a recurring job can tell what is new.
+	Recall int `json:"recall,omitempty"`
+
 	// query/list/cancel inputs.
 	ID     string     `json:"id,omitempty"`
 	Filter ListFilter `json:"filter,omitempty"`
@@ -513,6 +522,10 @@ func buildJobFromInput(in *ToolInput, owner Owner) (*Job, error) {
 	job.Description = in.Description
 	job.Tags = in.Tags
 	job.Delivery = delivery
+	job.KeepGoing = in.KeepGoing && sched.IsRecurring()
+	if job.Recall, err = checkRecall(in.Recall); err != nil {
+		return nil, err
+	}
 	applyNotify(in, job)
 	// --i-know / i_know pre-authorizes ShellPolicyAsk commands at
 	// preflight. Denylist is NOT overridable here.
@@ -520,21 +533,21 @@ func buildJobFromInput(in *ToolInput, owner Owner) (*Job, error) {
 	if err := applyBudget(in, job); err != nil {
 		return nil, err
 	}
-	if len(in.DependsOn) > 0 {
-		ids := make([]JobID, len(in.DependsOn))
-		for i, s := range in.DependsOn {
-			ids[i] = JobID(s)
-		}
-		job.DependsOn = ids
-	}
-	if len(in.Triggers) > 0 {
-		ids := make([]JobID, len(in.Triggers))
-		for i, s := range in.Triggers {
-			ids[i] = JobID(s)
-		}
-		job.Triggers = ids
-	}
+	job.DependsOn = jobIDs(in.DependsOn)
+	job.Triggers = jobIDs(in.Triggers)
 	return job, nil
+}
+
+// jobIDs converts job references to IDs, nil for none.
+func jobIDs(refs []string) []JobID {
+	if len(refs) == 0 {
+		return nil
+	}
+	ids := make([]JobID, len(refs))
+	for i, ref := range refs {
+		ids[i] = JobID(ref)
+	}
+	return ids
 }
 
 // applyBudget copies the input's timeouts and limits onto the job. A

@@ -719,6 +719,10 @@ func parseScheduleArgs(args []string) (scheduler.ToolInput, error) {
 //	--deliver TARGET                  repeatable: send the result to a chat
 //	                                  ("telegram", "slack:C123")
 //	--deliver-on MODE                 always | success | failure | change
+//	--recall N                        an agent run is shown the job's
+//	                                  last N results
+//	--keep-going                      a recurring job survives a failed
+//	                                  run and fires again at its next time
 //	--i-know                          pre-authorize a shell command that
 //	                                  would otherwise ask (never a denied one)
 func parseSharedJobFlag(cmd string, in *scheduler.ToolInput, args []string, i int) (ni int, handled bool, err error) {
@@ -727,9 +731,13 @@ func parseSharedJobFlag(cmd string, in *scheduler.ToolInput, args []string, i in
 		in.IKnow = true
 		return i, true, nil
 	}
+	if flag == "--keep-going" {
+		in.KeepGoing = true
+		return i, true, nil
+	}
 	switch flag {
 	case "--max-polls", "--max-retries", "--depends-on", "--skill", "--tag",
-		"--tools", "--deliver", "--deliver-on":
+		"--tools", "--deliver", "--deliver-on", "--recall":
 	default:
 		return i, false, nil
 	}
@@ -738,15 +746,18 @@ func parseSharedJobFlag(cmd string, in *scheduler.ToolInput, args []string, i in
 	}
 	val := args[i+1]
 	switch flag {
-	case "--max-polls", "--max-retries":
+	case "--max-polls", "--max-retries", "--recall":
 		n, convErr := strconv.Atoi(val)
 		if convErr != nil || n < 0 {
 			return i, true, fmt.Errorf("%s: %s needs a whole number, got %q", cmd, flag, val)
 		}
-		if flag == "--max-polls" {
+		switch flag {
+		case "--max-polls":
 			in.MaxPolls = n
-		} else {
+		case "--max-retries":
 			in.MaxRetries = n
+		default:
+			in.Recall = n
 		}
 	case "--depends-on":
 		in.DependsOn = append(in.DependsOn, val)
@@ -866,6 +877,7 @@ func (cli *ChatCLI) printScheduleUsage() {
 	fmt.Println("  " + i18n.T("scheduler.schedule.usage_example_3"))
 	fmt.Println("  " + i18n.T("scheduler.schedule.usage_flags"))
 	fmt.Println("  " + i18n.T("scheduler.usage_agent_flags"))
+	fmt.Println("  " + i18n.T("scheduler.usage_recall_flag"))
 }
 
 func (cli *ChatCLI) printWaitUsage() {
@@ -888,7 +900,7 @@ func (cli *ChatCLI) printJobsUsage() {
 	fmt.Println("  /jobs resume <id>")
 	fmt.Println("  /jobs edit <id> [--when W | --cron C | --every D] [--do A] [--description T] [--tools T | none]")
 	fmt.Println("             [--skill S | none] [--deliver TARGET | none] [--deliver-on M] [--timeout D] [--max-retries N]")
-	fmt.Println("             [--i-know | --no-i-know] [--notify | --no-notify]")
+	fmt.Println("             [--i-know | --no-i-know] [--notify | --no-notify] [--keep-going | --no-keep-going]")
 	fmt.Println("  /jobs run <id>")
 	fmt.Println("  /jobs logs <id>")
 	fmt.Println("  /jobs wait <id> [--timeout D]")

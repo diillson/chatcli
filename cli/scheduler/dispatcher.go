@@ -134,6 +134,7 @@ func (s *Scheduler) rearmRecurring(j *Job, r ExecutionResult) {
 	}
 	j.NextFireAt = next
 	j.Attempts = 0
+	j.FailureStreak = 0
 	_ = s.wal.Write(j)
 	j.unlock()
 
@@ -338,6 +339,7 @@ func (s *Scheduler) runAction(ctx context.Context, j *Job) {
 	action := j.Action
 	budget := j.Budget
 	delivery := j.Delivery.clone()
+	recall := j.recallNotesLocked()
 	_ = s.wal.Write(j)
 	j.unlock()
 
@@ -363,6 +365,7 @@ func (s *Scheduler) runAction(ctx context.Context, j *Job) {
 	execCtx = WithJobTags(execCtx, j.tagsCopy())
 	execCtx = WithJobTools(execCtx, action.PayloadStringSlice(PayloadTools))
 	execCtx = withJobDelivery(execCtx, delivery)
+	execCtx = withJobRecall(execCtx, recall)
 
 	br := s.actBreakers.Get(string(action.Type))
 	release, bErr := br.Acquire()
@@ -442,7 +445,70 @@ func (s *Scheduler) runAction(ctx context.Context, j *Job) {
 		s.scheduleRetryOrFail(j, res.Err)
 		return
 	}
-	s.failJob(j, res.Err, false)
+	s.failRun(j, res.Err)
+}
+
+// FailureStreakLimit is how many runs in a row a keep-going recurring job
+// may fail before it is paused: a job that cannot succeed should stop
+// spending money and attention until someone looks at it.
+const FailureStreakLimit = 5
+
+// failRun ends a run that failed for good (its retries are spent). For a
+// keep-going recurring job that is a failed cycle and the job goes on to
+// its next time; for any other job it is the end.
+func (s *Scheduler) failRun(j *Job, err error) {
+	if !s.continueAfterFailure(j, err) {
+		s.failJob(j, err, false)
+	}
+}
+
+// continueAfterFailure re-arms a keep-going recurring job after a failed
+// run, or pauses it at FailureStreakLimit. It reports false when the job
+// is not one that keeps going, and the caller fails it.
+func (s *Scheduler) continueAfterFailure(j *Job, err error) bool {
+	j.lock()
+	if !j.KeepGoing || !j.Schedule.IsRecurring() || j.Status.IsTerminal() {
+		j.unlock()
+		return false
+	}
+	next := j.Schedule.Next(time.Now(), j.CreatedAt)
+	if next.IsZero() {
+		j.unlock()
+		return false
+	}
+	j.FailureStreak++
+	streak := j.FailureStreak
+	paused := streak >= FailureStreakLimit
+	msg := errString(err)
+	if paused {
+		reason := fmt.Sprintf("paused after %d failed runs in a row; last error: %s", streak, msg)
+		if tErr := j.transition(StatusPaused, reason, s.logger); tErr != nil {
+			j.unlock()
+			return false
+		}
+		j.PauseReason = reason
+		msg = reason
+	} else {
+		if tErr := j.transition(StatusPending, "re-armed after a failed run", s.logger); tErr != nil {
+			j.unlock()
+			return false
+		}
+		j.NextFireAt = next
+	}
+	j.Attempts = 0
+	_ = s.wal.Write(j)
+	j.unlock()
+
+	// The failure is told once per cycle, like a job's final failure.
+	s.deliverFailure(j, msg, false)
+	s.emit(NewEvent(EventJobFailed).WithJob(j).WithMessage(msg).WithData(nextFireDataKey, next))
+	if paused {
+		s.emit(NewEvent(EventJobPaused).WithJob(j).WithMessage(msg))
+	} else {
+		s.queue.Enqueue(j.ID, next)
+	}
+	s.version.Add(1)
+	return true
 }
 
 // ─── Finalization helpers ────────────────────────────────────
@@ -541,7 +607,7 @@ func (s *Scheduler) scheduleRetryOrFail(j *Job, err error) {
 	j.unlock()
 
 	if !shouldRetry(budget, attempts) {
-		s.failJob(j, fmt.Errorf("retries exhausted: %w", err), false)
+		s.failRun(j, fmt.Errorf("retries exhausted: %w", err))
 		return
 	}
 

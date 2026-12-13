@@ -70,6 +70,8 @@ var acpCommandAllow = map[string]bool{
 	// context with the session (WithProcSession).
 	"/proc":     true,
 	"/schedule": true, "/wait": true, "/jobs": true,
+	// /bot reads and changes bots through the scheduler: no stdin.
+	"/bot": true,
 }
 
 // acpModeCommands are advertised alongside the allowlist but handled by the

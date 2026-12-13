@@ -15,6 +15,7 @@ package scheduler
 import (
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -383,6 +384,13 @@ func agentShowRows(j *Job) []kv {
 			on = DeliverAlways
 		}
 		rows = append(rows, kv{i18n.T("scheduler.render.delivers_to"), strings.Join(d.Targets, ", ") + " (" + on + ")"})
+	}
+	if j.KeepGoing {
+		rows = append(rows, kv{i18n.T("scheduler.render.on_failure"),
+			i18n.T("scheduler.render.keeps_going", strconv.Itoa(j.FailureStreak), strconv.Itoa(FailureStreakLimit))})
+	}
+	if j.Recall > 0 {
+		rows = append(rows, kv{i18n.T("scheduler.render.recall"), i18n.T("scheduler.render.recall_value", strconv.Itoa(j.Recall))})
 	}
 	return rows
 }

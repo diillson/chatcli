@@ -582,6 +582,8 @@ func (s *Scheduler) Resume(id JobID, requester Owner) error {
 		return err
 	}
 	j.PauseReason = ""
+	// A job held for failing too often starts over with a clean count.
+	j.FailureStreak = 0
 	// Recompute next fire time.
 	j.NextFireAt = j.Schedule.Next(time.Now(), j.CreatedAt)
 	if j.NextFireAt.IsZero() {

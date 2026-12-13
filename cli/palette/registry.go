@@ -167,6 +167,7 @@ var rootCommands = []RootCommand{
 	{"/schedule", CatScheduler, "help.command.schedule", ""},
 	{"/wait", CatScheduler, "help.command.wait", ""},
 	{"/jobs", CatScheduler, "help.command.jobs", ""},
+	{"/bot", CatScheduler, "help.command.bot", ""},
 	{"/parked", CatScheduler, "help.command.parked", ""},
 	{"/resume", CatScheduler, "help.command.resume", ""},
 	{"/cancel-park", CatScheduler, "help.command.cancel_park", ""},

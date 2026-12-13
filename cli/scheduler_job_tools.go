@@ -148,6 +148,21 @@ func deliveryPromptHint(d *scheduler.Delivery) string {
 		"answer with exactly " + scheduler.SilentMarker + " and nothing is sent."
 }
 
+// recallPromptBlock shows a run the job's previous results, so a
+// recurring job can tell what is new and need not repeat itself.
+func recallPromptBlock(notes []scheduler.RecallNote) string {
+	if len(notes) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("## YOUR PREVIOUS RUNS\nThis task runs on a schedule. These are the results of your last runs, oldest first. " +
+		"Use them to tell what changed since then and to avoid repeating what you already reported.\n")
+	for _, n := range notes {
+		fmt.Fprintf(&b, "\n### %s (%s)\n%s\n", n.At.Format("2006-01-02 15:04 MST"), n.Outcome, n.Text)
+	}
+	return b.String()
+}
+
 // DeliverMessage implements scheduler.Deliverer through the gateway's
 // platform adapters, the same path the @send tool takes.
 func (b *schedulerBridge) DeliverMessage(ctx context.Context, target, text string) error {

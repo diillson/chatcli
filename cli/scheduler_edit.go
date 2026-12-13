@@ -31,8 +31,16 @@ const jobEditTimeout = 10 * time.Second
 //	--deliver TARGET | none                repeatable
 //	--deliver-on MODE
 //	--timeout D, --max-retries N
+//	--recall N (alias --memory)            previous results shown to the run
 //	--i-know / --no-i-know, --notify / --no-notify
+//	--keep-going / --no-keep-going         survive a failed run, or not
 func parseJobPatchArgs(args []string) (scheduler.JobPatch, error) {
+	return parseJobPatchFlags("/jobs edit", args)
+}
+
+// parseJobPatchFlags is parseJobPatchArgs for the command named cmd
+// (/jobs edit, /bot create, /bot edit share the flags).
+func parseJobPatchFlags(cmd string, args []string) (scheduler.JobPatch, error) {
 	var p scheduler.JobPatch
 	str := func(s string) *string { return &s }
 	flag := func(b bool) *bool { return &b }
@@ -57,12 +65,18 @@ func parseJobPatchArgs(args []string) (scheduler.JobPatch, error) {
 		case "--no-notify":
 			p.Notify = flag(false)
 			continue
+		case "--keep-going":
+			p.KeepGoing = flag(true)
+			continue
+		case "--no-keep-going":
+			p.KeepGoing = flag(false)
+			continue
 		}
 		if !jobEditValueFlags[name] {
-			return p, fmt.Errorf("%s", i18n.T("scheduler.jobs.edit_unknown_flag", name))
+			return p, fmt.Errorf("%s", i18n.T("scheduler.jobs.edit_unknown_flag", cmd, name))
 		}
 		if i+1 >= len(args) {
-			return p, fmt.Errorf("%s", i18n.T("scheduler.jobs.edit_flag_value", name))
+			return p, fmt.Errorf("%s", i18n.T("scheduler.jobs.edit_flag_value", cmd, name))
 		}
 		i++
 		val := args[i]
@@ -87,12 +101,16 @@ func parseJobPatchArgs(args []string) (scheduler.JobPatch, error) {
 			p.DeliverOn = str(val)
 		case "--timeout":
 			p.Timeout = str(val)
-		case "--max-retries":
+		case "--max-retries", "--recall", "--memory":
 			n, err := strconv.Atoi(val)
 			if err != nil || n < 0 {
-				return p, fmt.Errorf("%s", i18n.T("scheduler.jobs.edit_whole_number", name, val))
+				return p, fmt.Errorf("%s", i18n.T("scheduler.jobs.edit_whole_number", cmd, name, val))
 			}
-			p.MaxRetries = &n
+			if name == "--max-retries" {
+				p.MaxRetries = &n
+			} else {
+				p.Recall = &n
+			}
 		}
 	}
 	return p, nil
@@ -102,7 +120,7 @@ func parseJobPatchArgs(args []string) (scheduler.JobPatch, error) {
 var jobEditValueFlags = map[string]bool{
 	"--when": true, "--cron": true, "--every": true, "--do": true, "--description": true,
 	"--tools": true, "--skill": true, "--deliver": true, "--deliver-on": true,
-	"--timeout": true, "--max-retries": true,
+	"--timeout": true, "--max-retries": true, "--recall": true, "--memory": true,
 }
 
 // jobsEdit implements /jobs edit <id> [flags].
