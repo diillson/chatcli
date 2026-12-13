@@ -197,13 +197,16 @@ func (a *scriptedAct) count() int {
 	return a.runs
 }
 
-func newDeliveryScheduler(t *testing.T, bridge CLIBridge, act ActionExecutor) *Scheduler {
+func newDeliveryScheduler(t *testing.T, bridge CLIBridge, act ActionExecutor, tweaks ...func(*Config)) *Scheduler {
 	t.Helper()
 	cfg := DefaultConfig()
 	cfg.DataDir = t.TempDir()
 	cfg.AuditEnabled = false
 	cfg.SnapshotInterval = 0
 	cfg.WALGCInterval = 0
+	for _, tweak := range tweaks {
+		tweak(&cfg)
+	}
 	s, err := New(cfg, bridge, SchedulerDeps{}, nil)
 	if err != nil {
 		t.Fatal(err)

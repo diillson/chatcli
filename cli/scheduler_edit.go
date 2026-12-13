@@ -32,6 +32,7 @@ const jobEditTimeout = 10 * time.Second
 //	--deliver-on MODE
 //	--timeout D, --max-retries N
 //	--i-know / --no-i-know, --notify / --no-notify
+//	--keep-going / --no-keep-going         survive a failed run, or not
 func parseJobPatchArgs(args []string) (scheduler.JobPatch, error) {
 	var p scheduler.JobPatch
 	str := func(s string) *string { return &s }
@@ -56,6 +57,12 @@ func parseJobPatchArgs(args []string) (scheduler.JobPatch, error) {
 			continue
 		case "--no-notify":
 			p.Notify = flag(false)
+			continue
+		case "--keep-going":
+			p.KeepGoing = flag(true)
+			continue
+		case "--no-keep-going":
+			p.KeepGoing = flag(false)
 			continue
 		}
 		if !jobEditValueFlags[name] {

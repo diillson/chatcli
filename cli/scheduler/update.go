@@ -56,13 +56,15 @@ type JobPatch struct {
 	// IKnow pre-authorizes shell commands the policy would ask about.
 	IKnow  *bool `json:"i_know,omitempty"`
 	Notify *bool `json:"notify,omitempty"`
+	// KeepGoing changes whether a recurring job survives a failed run.
+	KeepGoing *bool `json:"keep_going,omitempty"`
 }
 
 // IsEmpty reports whether the patch changes nothing.
 func (p *JobPatch) IsEmpty() bool {
 	return p.Description == nil && p.When == nil && p.Do == nil && p.Tools == nil &&
 		p.Skills == nil && p.Deliver == nil && p.DeliverOn == nil && p.Timeout == nil &&
-		p.MaxRetries == nil && p.IKnow == nil && p.Notify == nil
+		p.MaxRetries == nil && p.IKnow == nil && p.Notify == nil && p.KeepGoing == nil
 }
 
 // clearsList reports whether a patched list means "remove": empty, or the
@@ -111,6 +113,12 @@ func applyPatch(job *Job, p *JobPatch) (scheduleChanged, actionChanged bool, err
 	}
 	if p.Notify != nil {
 		applyNotify(&ToolInput{Notify: p.Notify}, job)
+	}
+	if p.KeepGoing != nil {
+		job.KeepGoing = *p.KeepGoing
+	}
+	if !job.Schedule.IsRecurring() {
+		job.KeepGoing = false // only a recurring job has a next time
 	}
 	return scheduleChanged, actionChanged, nil
 }
@@ -308,6 +316,7 @@ func (s *Scheduler) Update(id JobID, patch JobPatch, requester Owner) (*Job, err
 	j.Budget = candidate.Budget
 	j.DangerousConfirmed = candidate.DangerousConfirmed
 	j.Tags = candidate.Tags
+	j.KeepGoing = candidate.KeepGoing
 	if actionChanged {
 		// Another task: its first result is a new baseline.
 		j.DeliveryDigest = ""

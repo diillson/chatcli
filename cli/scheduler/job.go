@@ -93,6 +93,14 @@ type Job struct {
 	Delivery       *Delivery `json:"delivery,omitempty"`
 	DeliveryDigest string    `json:"delivery_digest,omitempty"`
 
+	// ─── Failure handling of a recurring job ───────────────
+	// KeepGoing makes a failed run of a recurring job a failed cycle
+	// instead of the end of the job: it fires again at its next time.
+	// FailureStreak counts the failed cycles in a row; at
+	// FailureStreakLimit the job is paused.
+	KeepGoing     bool `json:"keep_going,omitempty"`
+	FailureStreak int  `json:"failure_streak,omitempty"`
+
 	// ─── Concurrency guard ─────────────────────────────────
 	// mu serializes Job state transitions inside the scheduler.
 	// Exported via UnsafeLock only for tests that need to construct a
@@ -155,6 +163,8 @@ func (j *Job) cloneLocked() *Job {
 		Description:        j.Description,
 		Delivery:           j.Delivery.clone(),
 		DeliveryDigest:     j.DeliveryDigest,
+		KeepGoing:          j.KeepGoing,
+		FailureStreak:      j.FailureStreak,
 	}
 	if len(j.Tags) > 0 {
 		dup.Tags = make(map[string]string, len(j.Tags))

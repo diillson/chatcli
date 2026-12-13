@@ -1,0 +1,6 @@
+{
+  "scheduler.render.on_failure": "Em caso de falha",
+  "scheduler.render.keeps_going": "continua (%s de %s falhas seguidas antes de ser pausado)",
+  "sched.flag.keep_going": "Um job recorrente sobrevive a uma execução que falha e dispara de novo no próximo horário",
+  "sched.edit.flag.no_keep_going": "A primeira execução que falhar volta a encerrar o job"
+}

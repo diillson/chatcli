@@ -73,6 +73,9 @@ var transitionTable = map[JobStatus]map[JobStatus]struct{}{
 		// Recurring schedules re-arm via Running→Pending after a
 		// successful action so the same JobID keeps cycling.
 		StatusPending: {},
+		// A keep-going recurring job that failed too many runs in a row
+		// is held for a person to look at (see continueAfterFailure).
+		StatusPaused: {},
 	},
 	StatusPaused: {
 		StatusPending:   {},

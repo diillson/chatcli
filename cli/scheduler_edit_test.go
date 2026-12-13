@@ -22,7 +22,7 @@ func TestParseJobPatchArgs(t *testing.T) {
 		"--every", "30m", "--do", "/run summarize", "--description", "the digest",
 		"--tools", "mcp:github", "--tools", "@websearch", "--skill", "none",
 		"--deliver", "telegram", "--deliver-on", "change", "--timeout", "10m",
-		"--max-retries", "2", "--no-i-know", "--notify",
+		"--max-retries", "2", "--no-i-know", "--notify", "--keep-going",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -30,8 +30,11 @@ func TestParseJobPatchArgs(t *testing.T) {
 	if *p.When != "every 30m" || *p.Do != "/run summarize" || *p.Description != "the digest" ||
 		strings.Join(*p.Tools, "|") != "mcp:github|@websearch" || strings.Join(*p.Skills, "|") != "none" ||
 		strings.Join(*p.Deliver, "|") != "telegram" || *p.DeliverOn != "change" || *p.Timeout != "10m" ||
-		*p.MaxRetries != 2 || *p.IKnow || !*p.Notify {
+		*p.MaxRetries != 2 || *p.IKnow || !*p.Notify || !*p.KeepGoing {
 		t.Fatalf("got %+v", p)
+	}
+	if off, err := parseJobPatchArgs([]string{"--no-keep-going", "--no-notify"}); err != nil || *off.KeepGoing || *off.Notify {
+		t.Fatalf("got %+v, %v", off, err)
 	}
 	// What is not given stays untouched.
 	only, err := parseJobPatchArgs([]string{"--cron", "0 9 * * 1-5"})
