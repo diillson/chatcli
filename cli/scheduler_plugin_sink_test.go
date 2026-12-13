@@ -44,13 +44,16 @@ func (p *storePlugin) ExecuteWithStream(ctx context.Context, args []string, _ fu
 
 func TestResultIsDeliveredToAPlugin(t *testing.T) {
 	store := &storePlugin{path: "/plugins/store"}
-	builtin := &storePlugin{}
+	builtin := &storePlugin{path: plugins.NewBuiltinCoderPlugin().Path()}
 	sink := pluginSink{lookup: func(name string) (plugins.Plugin, bool) {
 		switch name {
 		case "@store":
 			return store, true
 		case "@coder":
 			return builtin, true
+		case "@real":
+			// The real builtin, as the plugin manager holds it.
+			return plugins.NewBuiltinCoderPlugin(), true
 		}
 		return nil, false
 	}}
@@ -65,6 +68,7 @@ func TestResultIsDeliveredToAPlugin(t *testing.T) {
 		"plugin:../x":      "plugin:<name>",
 		"plugin:missing":   "no plugin named @missing",
 		"plugin:coder:run": "builtin tool",
+		"plugin:real:exec": "builtin tool",
 	} {
 		if _, err := sink.Check(target); err == nil || !strings.Contains(err.Error(), why) {
 			t.Errorf("%s must be refused (%s), got %v", target, why, err)

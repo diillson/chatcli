@@ -27,6 +27,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"regexp"
 	"strings"
 
@@ -73,7 +74,9 @@ func (s pluginSink) find(name string) (plugins.Plugin, error) {
 	if !ok || p == nil {
 		return nil, fmt.Errorf("no plugin named @%s is installed (see /plugin list)", name)
 	}
-	if p.Path() == "" {
+	// An installed plugin is a file on disk. Builtin tools and tools of
+	// other origins name no file, and are never a target.
+	if !filepath.IsAbs(p.Path()) {
 		return nil, fmt.Errorf("@%s is a builtin tool, not an installed plugin: it cannot be a delivery target", name)
 	}
 	return p, nil
