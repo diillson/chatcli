@@ -42,7 +42,10 @@ type BotView struct {
 	Skills       []string `json:"skills,omitempty"`
 	Deliver      []string `json:"deliver,omitempty"`
 	DeliverOn    string   `json:"deliver_on,omitempty"`
-	Recall       int      `json:"recall"`
+	// DeliverHeaders names the headers sent to the HTTP targets. Their
+	// values are never shown.
+	DeliverHeaders []string `json:"deliver_headers,omitempty"`
+	Recall         int      `json:"recall"`
 	// Model is the model the bot runs on; empty means the model the
 	// session (or the daemon) is on when it fires. Fallback lists the
 	// models tried when that one is refused by its provider.
@@ -148,7 +151,8 @@ func botViewOf(j *scheduler.Job, withHistory bool) BotView {
 		}
 	}
 	if d := j.Delivery; d != nil {
-		v.Deliver = d.Targets
+		v.Deliver = scheduler.RedactTargets(d.Targets)
+		v.DeliverHeaders = scheduler.HeaderNames(d.Headers)
 		v.DeliverOn = d.On
 		if v.DeliverOn == "" {
 			v.DeliverOn = scheduler.DeliverAlways

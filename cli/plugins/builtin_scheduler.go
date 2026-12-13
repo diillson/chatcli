@@ -160,7 +160,12 @@ Subcommands (use cmd + args; do/when are required for schedule):
              without this a scheduled run has only files, search, shell
              and git),
              deliver?:"telegram"|"slack:C123"|[...] (send the result to
-             a chat; a bare platform means its home channel),
+             a chat; a bare platform means its home channel — or to a
+             file "file:~/out.jsonl", an HTTP API "https://host/path", a
+             SQLite table "sqlite:~/bots.db#results", Redis
+             "redis://host:6379/0#list:key"),
+             deliver_headers?:["Name: value"] (headers for the HTTP
+             targets; a secret is written ${CHATCLI_DELIVER_NAME}),
              deliver_on?:"always"|"success"|"failure"|"change" ("change"
              sends only when the result differs from the previous one —
              use it for monitors),
@@ -222,7 +227,7 @@ the job pre-authorizes itself at fire time (denylist rules still reject):
 }
 
 // Version is semver; bumped when the surface changes.
-func (*BuiltinSchedulerPlugin) Version() string { return "1.10.0" }
+func (*BuiltinSchedulerPlugin) Version() string { return "1.11.0" }
 
 // Path is empty for builtin plugins.
 func (*BuiltinSchedulerPlugin) Path() string { return "" }
@@ -259,7 +264,8 @@ func (*BuiltinSchedulerPlugin) Schema() string {
 					{"name": "triggers", "type": "array", "description": "Job IDs that should run when this one finishes"},
 					{"name": "ttl", "type": "string", "description": "Auto-cancel after this duration"},
 					{"name": "tools", "type": "array", "description": "Session tools the agent run may call, by name: a builtin (\"@websearch\", \"@send\"), one MCP tool (\"mcp_search_docs\"), every tool of one MCP server (\"mcp:github\") or every MCP tool (\"mcp\"). Only for jobs whose do= starts an agent (/run, /coder, agent:). Without it the run has only files, search, shell and git."},
-					{"name": "deliver", "type": "array", "description": "Send the job's result to a chat: \"telegram\" (the platform's home channel) or \"slack:C123\" (a specific chat); a list sends to several. An agent run that has nothing worth sending answers exactly [SILENT]."},
+					{"name": "deliver", "type": "array", "description": "Where the result goes, one or several: a chat (\"telegram\", \"slack:C123\"), a file (\"file:~/out.jsonl\"; .jsonl, .csv, .json or text by extension), an HTTP API that receives the record as JSON (\"https://api.example.com/hook\"), a SQLite table (\"sqlite:~/bots.db#results\") or Redis (\"redis://host:6379/0#list:key\", also #stream:, #channel:, #key:). A secret is written as ${CHATCLI_DELIVER_NAME}, never in clear"},
+					{"name": "deliver_headers", "type": "array", "description": "Headers sent to the HTTP targets, \"Name: value\" (e.g. \"Authorization: Bearer ${CHATCLI_DELIVER_TOKEN}\"); \"none\" removes them"},
 					{"name": "deliver_on", "type": "string", "description": "When to deliver: \"always\" (default), \"success\", \"failure\", or \"change\" (only when the result differs from the previous one)"},
 					{"name": "recall", "type": "integer", "description": "Show each agent run of a recurring job its last N results (0-10), so it can tell what is new. For a recurring agent task a person manages by name, prefer the @bot tool."},
 					{"name": "model", "type": "string", "description": "Model an agent run or a prompt of the job runs on: a model name or \"PROVIDER:model\". Omit for the model the session (or the daemon) is on when the job fires"},
@@ -365,7 +371,8 @@ func (*BuiltinSchedulerPlugin) Schema() string {
 					{"name": "description", "type": "string", "description": "New description"},
 					{"name": "tools", "type": "array", "description": "Replace the tools the agent run may call; [] or \"none\" removes them"},
 					{"name": "skills", "type": "array", "description": "Replace the persona skills of an agent: job; [] removes them"},
-					{"name": "deliver", "type": "array", "description": "Replace the chat targets; [] or \"none\" stops delivering"},
+					{"name": "deliver", "type": "array", "description": "Replace the delivery targets (chats, file:, https://, sqlite:, redis://); [] or \"none\" stops delivering"},
+					{"name": "deliver_headers", "type": "array", "description": "Headers sent to the HTTP targets, \"Name: value\" (e.g. \"Authorization: Bearer ${CHATCLI_DELIVER_TOKEN}\"); \"none\" removes them"},
 					{"name": "deliver_on", "type": "string", "description": "always | success | failure | change"},
 					{"name": "timeout", "type": "string", "description": "New action timeout (e.g. \"10m\")"},
 					{"name": "max_retries", "type": "integer", "description": "New retry count (0 = no retries)"},

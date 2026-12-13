@@ -11,6 +11,9 @@ package cli
 import (
 	"context"
 	"fmt"
+	"os"
+	"sort"
+	"strings"
 	"time"
 
 	"github.com/diillson/chatcli/cli/scheduler"
@@ -54,6 +57,10 @@ func (cli *ChatCLI) showConfigScheduler(ctx context.Context) {
 	kv(p, "CHATCLI_SCHEDULER_AUDIT_ENABLED", envBool("CHATCLI_SCHEDULER_AUDIT_ENABLED"))
 	kv(p, "CHATCLI_SCHEDULER_AUDIT_MAX_SIZE_MB", envOr("CHATCLI_SCHEDULER_AUDIT_MAX_SIZE_MB"))
 	kv(p, "CHATCLI_SCHEDULER_SHELL_ALLOW_BYPASS", envBool("CHATCLI_SCHEDULER_SHELL_ALLOW_BYPASS"))
+
+	// The secrets a delivery target or header may refer to: which are
+	// set, never what they hold.
+	kv(p, scheduler.DeliveryEnvPrefix+"*", deliveryVarNames())
 
 	fmt.Println(p)
 	subheader(p, "cfg.sub.sched.daemon")
@@ -123,4 +130,21 @@ func (cli *ChatCLI) schedulerDaemonStatus() string {
 		return "in-process"
 	}
 	return "disabled"
+}
+
+// deliveryVarNames lists the CHATCLI_DELIVER_* variables set in this
+// process, by name.
+func deliveryVarNames() string {
+	var names []string
+	for _, kv := range os.Environ() {
+		name, _, _ := strings.Cut(kv, "=")
+		if strings.HasPrefix(name, "CHATCLI_DELIVER_") {
+			names = append(names, name)
+		}
+	}
+	if len(names) == 0 {
+		return i18n.T("cfg.sched.no_delivery_vars")
+	}
+	sort.Strings(names)
+	return strings.Join(names, ", ")
 }

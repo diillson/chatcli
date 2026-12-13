@@ -112,6 +112,9 @@ type ToolInput struct {
 	// when the result differs from the previous one).
 	Deliver   FlexStrings `json:"deliver,omitempty"`
 	DeliverOn string      `json:"deliver_on,omitempty"`
+	// DeliverHeaders are "Name: value" headers sent with the result to
+	// the HTTP targets.
+	DeliverHeaders FlexStrings `json:"deliver_headers,omitempty"`
 
 	// KeepGoing makes a failed run of a recurring job a failed cycle: the
 	// job fires again at its next time instead of ending (see
@@ -516,7 +519,7 @@ func buildJobFromInput(in *ToolInput, owner Owner) (*Job, error) {
 	if err := setInputModel(&act, in); err != nil {
 		return nil, err
 	}
-	delivery, err := NormalizeDelivery(in.Deliver, in.DeliverOn)
+	delivery, err := NormalizeDeliveryWithHeaders(in.Deliver, in.DeliverHeaders, in.DeliverOn)
 	if err != nil {
 		return nil, err
 	}

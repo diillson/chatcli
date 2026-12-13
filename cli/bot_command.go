@@ -156,6 +156,7 @@ func (cli *ChatCLI) botCreateFromFlags(ctx context.Context, a *schedulerPluginAd
 	spec.Instructions, spec.When, spec.Description = text(p.Do), text(p.When), text(p.Description)
 	spec.DeliverOn, spec.Timeout = text(p.DeliverOn), text(p.Timeout)
 	spec.Tools, spec.Skills, spec.Deliver = list(p.Tools), list(p.Skills), list(p.Deliver)
+	spec.DeliverHeaders = list(p.DeliverHeaders)
 	spec.IKnow = p.IKnow != nil && *p.IKnow
 	spec.Model, spec.Fallback = text(p.Model), list(p.Fallback)
 	return a.botCreate(ctx, spec)
@@ -243,6 +244,9 @@ func printBotView(b *BotView) {
 	row(i18n.T("bot.field.skills"), strings.Join(b.Skills, ", "))
 	if len(b.Deliver) > 0 {
 		row(i18n.T("bot.col.delivers"), strings.Join(b.Deliver, ", ")+" ("+b.DeliverOn+")")
+		if len(b.DeliverHeaders) > 0 {
+			row(i18n.T("bot.field.deliver_headers"), strings.Join(b.DeliverHeaders, ", "))
+		}
 	}
 	row(i18n.T("bot.field.model"), firstNonEmptyString(b.Model, i18n.T("bot.model_session")))
 	row(i18n.T("bot.field.fallback"), strings.Join(b.Fallback, ", "))
@@ -293,6 +297,7 @@ func (cli *ChatCLI) printBotUsage() {
 	fmt.Println("  /bot list")
 	fmt.Println("  /bot create <name> (--every D | --cron EXPR) --do \"<instructions>\" [--tools T] [--deliver TARGET]")
 	fmt.Println("              [--deliver-on always|success|failure|change] [--description T] [--skill S] [--recall N] [--timeout D] [--i-know]")
+	fmt.Println("              [--deliver-header \"Name: value\"]   TARGET: telegram | slack:C1 | file:PATH | https://URL | sqlite:PATH[#table] | redis://HOST")
 	fmt.Println("              [--model M | --provider P --model M] [--fallback M]")
 	fmt.Println("  /bot show <name>")
 	fmt.Println("  /bot edit <name> [the flags of create; none removes --tools, --skill or --deliver]")

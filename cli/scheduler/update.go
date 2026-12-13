@@ -50,6 +50,9 @@ type JobPatch struct {
 	// stops the job from delivering. DeliverOn changes only the mode.
 	Deliver   *FlexStrings `json:"deliver,omitempty"`
 	DeliverOn *string      `json:"deliver_on,omitempty"`
+	// DeliverHeaders replaces the headers sent to the HTTP targets;
+	// "none" removes them.
+	DeliverHeaders *FlexStrings `json:"deliver_headers,omitempty"`
 	// Timeout is the action timeout ("90s", "10m").
 	Timeout    *string `json:"timeout,omitempty"`
 	MaxRetries *int    `json:"max_retries,omitempty"`
@@ -71,7 +74,7 @@ type JobPatch struct {
 // IsEmpty reports whether the patch changes nothing.
 func (p *JobPatch) IsEmpty() bool {
 	return p.Description == nil && p.When == nil && p.Do == nil && p.Tools == nil &&
-		p.Skills == nil && p.Deliver == nil && p.DeliverOn == nil && p.Timeout == nil &&
+		p.Skills == nil && p.Deliver == nil && p.DeliverOn == nil && p.DeliverHeaders == nil && p.Timeout == nil &&
 		p.MaxRetries == nil && p.IKnow == nil && p.Notify == nil && p.KeepGoing == nil && p.Recall == nil &&
 		p.Model == nil && p.Fallback == nil
 }
@@ -225,18 +228,21 @@ func setGrant(act *Action, key string, values []string, supported bool, unsuppor
 }
 
 func patchDelivery(job *Job, p *JobPatch) error {
-	if p.Deliver == nil && p.DeliverOn == nil {
+	if p.Deliver == nil && p.DeliverOn == nil && p.DeliverHeaders == nil {
 		return nil
 	}
-	var targets []string
+	var targets, headers []string
 	on := ""
 	if job.Delivery != nil {
-		targets, on = job.Delivery.Targets, job.Delivery.On
+		targets, headers, on = job.Delivery.Targets, job.Delivery.Headers, job.Delivery.On
+	}
+	if p.DeliverHeaders != nil {
+		headers = *p.DeliverHeaders
 	}
 	if p.Deliver != nil {
 		targets = *p.Deliver
 		if clearsList(targets) {
-			targets = nil
+			targets, headers = nil, nil
 			if p.DeliverOn == nil {
 				on = "" // the mode goes with the targets it qualified
 			}
@@ -245,7 +251,7 @@ func patchDelivery(job *Job, p *JobPatch) error {
 	if p.DeliverOn != nil {
 		on = *p.DeliverOn
 	}
-	delivery, err := NormalizeDelivery(targets, on)
+	delivery, err := NormalizeDeliveryWithHeaders(targets, headers, on)
 	if err != nil {
 		return err
 	}

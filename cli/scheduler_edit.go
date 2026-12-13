@@ -100,6 +100,8 @@ func parseJobPatchFlags(cmd string, args []string) (scheduler.JobPatch, error) {
 			appendTo(&p.Deliver, val)
 		case "--deliver-on":
 			p.DeliverOn = str(val)
+		case "--deliver-header":
+			appendTo(&p.DeliverHeaders, val)
 		case "--timeout":
 			p.Timeout = str(val)
 		case "--model", "--provider", "--fallback":
@@ -153,7 +155,7 @@ func qualifyPatchModel(cmd string, p *scheduler.JobPatch, provider string) error
 // jobEditValueFlags are the /jobs edit flags that take a value.
 var jobEditValueFlags = map[string]bool{
 	"--when": true, "--cron": true, "--every": true, "--do": true, "--description": true,
-	"--tools": true, "--skill": true, "--deliver": true, "--deliver-on": true,
+	"--tools": true, "--skill": true, "--deliver": true, "--deliver-on": true, "--deliver-header": true,
 	"--timeout": true, "--max-retries": true, "--recall": true, "--memory": true,
 	"--model": true, "--provider": true, "--fallback": true,
 }

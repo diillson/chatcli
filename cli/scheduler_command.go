@@ -755,7 +755,7 @@ func parseSharedJobFlag(cmd string, in *scheduler.ToolInput, args []string, i in
 	}
 	switch flag {
 	case "--max-polls", "--max-retries", "--depends-on", "--skill", "--tag",
-		"--tools", "--deliver", "--deliver-on", "--recall", "--model", "--provider", "--fallback":
+		"--tools", "--deliver", "--deliver-on", "--deliver-header", "--recall", "--model", "--provider", "--fallback":
 	default:
 		return i, false, nil
 	}
@@ -792,6 +792,8 @@ func parseSharedJobFlag(cmd string, in *scheduler.ToolInput, args []string, i in
 		in.Deliver = append(in.Deliver, val)
 	case "--deliver-on":
 		in.DeliverOn = val
+	case "--deliver-header":
+		in.DeliverHeaders = append(in.DeliverHeaders, val)
 	case "--fallback":
 		in.Fallback = append(in.Fallback, val)
 	case "--model", "--provider":
@@ -941,7 +943,7 @@ func (cli *ChatCLI) printJobsUsage() {
 	fmt.Println("  /jobs pause <id>")
 	fmt.Println("  /jobs resume <id>")
 	fmt.Println("  /jobs edit <id> [--when W | --cron C | --every D] [--do A] [--description T] [--tools T | none]")
-	fmt.Println("             [--skill S | none] [--deliver TARGET | none] [--deliver-on M] [--timeout D] [--max-retries N]")
+	fmt.Println("             [--skill S | none] [--deliver TARGET | none] [--deliver-on M] [--deliver-header H | none] [--timeout D] [--max-retries N]")
 	fmt.Println("             [--i-know | --no-i-know] [--notify | --no-notify] [--keep-going | --no-keep-going]")
 	fmt.Println("  /jobs run <id>")
 	fmt.Println("  /jobs logs <id>")

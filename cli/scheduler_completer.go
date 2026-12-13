@@ -207,6 +207,7 @@ func scheduleFlagSuggestions() []prompt.Suggest {
 		{Text: "--tools", Description: i18n.T("sched.flag.tools")},
 		{Text: "--deliver", Description: i18n.T("sched.flag.deliver")},
 		{Text: "--deliver-on", Description: i18n.T("sched.flag.deliver_on")},
+		{Text: "--deliver-header", Description: i18n.T("sched.flag.deliver_header")},
 		{Text: "--keep-going", Description: i18n.T("sched.flag.keep_going")},
 		{Text: "--recall", Description: i18n.T("sched.edit.flag.recall")},
 		{Text: "--model", Description: i18n.T("sched.flag.model")},
@@ -234,6 +235,10 @@ func (cli *ChatCLI) jobAgentFlagValues(flag string) (values []prompt.Suggest, ok
 		sort.Strings(names)
 		for _, name := range names {
 			values = append(values, prompt.Suggest{Text: name})
+		}
+		// And the places that are not a chat.
+		for _, scheme := range scheduler.SinkSchemes() {
+			values = append(values, prompt.Suggest{Text: sinkTargetStart(scheme), Description: i18n.T("sched.sink." + scheme)})
 		}
 		return values, true
 	case "--provider":
@@ -339,6 +344,7 @@ func waitFlagSuggestions() []prompt.Suggest {
 		{Text: "--tools", Description: i18n.T("sched.flag.tools")},
 		{Text: "--deliver", Description: i18n.T("sched.flag.deliver")},
 		{Text: "--deliver-on", Description: i18n.T("sched.flag.deliver_on")},
+		{Text: "--deliver-header", Description: i18n.T("sched.flag.deliver_header")},
 		{Text: "--model", Description: i18n.T("sched.flag.model")},
 		{Text: "--provider", Description: i18n.T("sched.flag.provider")},
 		{Text: "--fallback", Description: i18n.T("sched.flag.fallback")},
@@ -620,6 +626,7 @@ func jobsEditFlagSuggestions() []prompt.Suggest {
 		{Text: "--skill", Description: i18n.T("sched.edit.flag.skill")},
 		{Text: "--deliver", Description: i18n.T("sched.flag.deliver")},
 		{Text: "--deliver-on", Description: i18n.T("sched.flag.deliver_on")},
+		{Text: "--deliver-header", Description: i18n.T("sched.flag.deliver_header")},
 		{Text: "--timeout", Description: i18n.T("sched.flag.timeout")},
 		{Text: "--max-retries", Description: i18n.T("sched.flag.max_retries")},
 		{Text: "--recall", Description: i18n.T("sched.edit.flag.recall")},
@@ -633,6 +640,15 @@ func jobsEditFlagSuggestions() []prompt.Suggest {
 		{Text: "--keep-going", Description: i18n.T("sched.flag.keep_going")},
 		{Text: "--no-keep-going", Description: i18n.T("sched.edit.flag.no_keep_going")},
 	}
+}
+
+// sinkTargetStart is how a target of the sink scheme begins.
+func sinkTargetStart(scheme string) string {
+	switch scheme {
+	case "file", "sqlite":
+		return scheme + ":~/"
+	}
+	return scheme + "://"
 }
 
 // ─── /bot ─────────────────────────────────────────────────────

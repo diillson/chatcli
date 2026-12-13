@@ -61,3 +61,18 @@ func TestSchedulerToolTrailIsARead(t *testing.T) {
 		t.Error("the tool must tell the model about trail")
 	}
 }
+
+// A model that writes "headers" means the headers of the delivery.
+func TestBotToolDescribesTheSinks(t *testing.T) {
+	_, inner, err := parseBotInvocation([]string{`{"cmd":"edit","args":{"name":"pulse","headers":["X-Api-Key: ${CHATCLI_DELIVER_KEY}"]}}`})
+	if err != nil || !strings.Contains(inner, `"deliver_headers"`) {
+		t.Fatalf("got %s, %v", inner, err)
+	}
+	for _, p := range []interface{ Usage() string }{NewBuiltinBotPlugin(), NewBuiltinSchedulerPlugin()} {
+		for _, word := range []string{"file:~/out.jsonl", "https://host/path", "sqlite:~/bots.db#results", "redis://host:6379/0#list:key", "CHATCLI_DELIVER_"} {
+			if !strings.Contains(p.Usage(), word) {
+				t.Errorf("the tool must tell the model about %q", word)
+			}
+		}
+	}
+}
