@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.238.0](https://github.com/diillson/chatcli/compare/v1.237.0...v1.238.0) (2026-12-13)
+
+
+### Features
+
+* **bots:** add recurring agent bots with a tool and a command to manage them ([#2078](https://github.com/diillson/chatcli/issues/2078)) ([e37f720](https://github.com/diillson/chatcli/commit/e37f72096232cf26b08a32e5a4b341442e503205))
+* **scheduler:** edit a queued job in place and run it on demand ([#2076](https://github.com/diillson/chatcli/issues/2076)) ([79649ca](https://github.com/diillson/chatcli/commit/79649ca0a952bedab8515847c613dfc07001b040))
+* **scheduler:** give scheduled agent runs MCP tools and deliver results to chat ([#2075](https://github.com/diillson/chatcli/issues/2075)) ([771f3a5](https://github.com/diillson/chatcli/commit/771f3a504a9be88be18bfda1cbf6306f8c961f87))
+* **scheduler:** let a recurring job survive a failed run ([#2077](https://github.com/diillson/chatcli/issues/2077)) ([fbcb08d](https://github.com/diillson/chatcli/commit/fbcb08d91dc8c0722a7495497dbc4322b21821e2))
+* **scheduler:** run agent tasks, prompts and shell in the daemon ([#2074](https://github.com/diillson/chatcli/issues/2074)) ([6089663](https://github.com/diillson/chatcli/commit/60896638867daea4acbe3c6c3a44920c79815cb5))
+
+
+### Bug Fixes
+
+* **providerhost:** honour the plugin start timeout and kill a plugin that never answers ([#2080](https://github.com/diillson/chatcli/issues/2080)) ([e72b2d0](https://github.com/diillson/chatcli/commit/e72b2d071c0cc9797ac485ed5a8a070b7f625e74))
+
 ## [1.237.0](https://github.com/diillson/chatcli/compare/v1.236.2...v1.237.0) (2026-12-12)
 
 
