@@ -7,6 +7,7 @@ package workers
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"time"
 )
@@ -66,12 +67,33 @@ func observedToolName(rtc resolvedToolCall) string {
 	return "@coder"
 }
 
-// observedToolArgs is the arguments of a call for a record.
+// observedToolArgs is the arguments of a call for a record: what was
+// asked, without the envelope it came in. A call with one argument
+// (a command to run, a path to read) is that argument.
 func observedToolArgs(rtc resolvedToolCall) string {
-	if raw := strings.TrimSpace(rtc.RawArgs); raw != "" {
+	raw := strings.TrimSpace(rtc.RawArgs)
+	if raw == "" {
+		return strings.Join(rtc.Args, " ")
+	}
+	var envelope struct {
+		Args map[string]json.RawMessage `json:"args"`
+	}
+	if json.Unmarshal([]byte(raw), &envelope) != nil || len(envelope.Args) == 0 {
 		return raw
 	}
-	return strings.Join(rtc.Args, " ")
+	if len(envelope.Args) == 1 {
+		for _, v := range envelope.Args {
+			var text string
+			if json.Unmarshal(v, &text) == nil {
+				return text
+			}
+		}
+	}
+	inner, err := json.Marshal(envelope.Args)
+	if err != nil {
+		return raw
+	}
+	return string(inner)
 }
 
 // observedToolStatus classifies how a call ended.

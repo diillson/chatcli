@@ -107,6 +107,8 @@ func (cli *ChatCLI) handleJobsCommand(ctx context.Context, input string) {
 		cli.jobsResume(ctx, args[1:])
 	case "logs":
 		cli.jobsLogs(ctx, args[1:])
+	case "trail":
+		cli.jobsTrail(ctx, args[1:])
 	case "edit", "update", "set":
 		cli.jobsEdit(ctx, args[1:])
 	case "run", "run-now", "fire":
@@ -943,6 +945,7 @@ func (cli *ChatCLI) printJobsUsage() {
 	fmt.Println("             [--i-know | --no-i-know] [--notify | --no-notify] [--keep-going | --no-keep-going]")
 	fmt.Println("  /jobs run <id>")
 	fmt.Println("  /jobs logs <id>")
+	fmt.Println("  /jobs trail <id> [--runs N]")
 	fmt.Println("  /jobs wait <id> [--timeout D]")
 	fmt.Println("  /jobs history")
 	fmt.Println("  /jobs clear [--failed | --succeeded | --cancelled | --timed-out | --status S | --older-than D | --name N | --mine | --yes]")

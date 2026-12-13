@@ -403,11 +403,23 @@ func TestRunWorkerReAct_ReportsItsToolCalls(t *testing.T) {
 	}
 	blocked := run(denyAllPolicy{})
 	if len(blocked) != 1 || blocked[0].Tool != "@coder exec" || blocked[0].Status != ToolStatusBlocked ||
-		!strings.Contains(blocked[0].Args, "echo hi") || blocked[0].Started.IsZero() {
+		blocked[0].Args != "echo hi" || blocked[0].Started.IsZero() {
 		t.Fatalf("a refused call is reported as blocked, got %+v", blocked)
 	}
 	if ran := run(nil); len(ran) != 1 || ran[0].Status != ToolStatusOK || !strings.Contains(ran[0].Output, "hi") {
 		t.Fatalf("a call that ran is reported with what it printed, got %+v", ran)
+	}
+	for raw, want := range map[string]string{
+		`{"cmd":"read","args":{"file":"a.go","start":1}}`: `{"file":"a.go","start":1}`,
+		`--file a.go`:    `--file a.go`,
+		`{"cmd":"tree"}`: `{"cmd":"tree"}`,
+	} {
+		if got := observedToolArgs(resolvedToolCall{RawArgs: raw}); got != want {
+			t.Errorf("args of %s: got %s, want %s", raw, got, want)
+		}
+	}
+	if got := observedToolArgs(resolvedToolCall{Args: []string{"--file", "a.go"}}); got != "--file a.go" {
+		t.Errorf("a call with no raw text is its argv, got %q", got)
 	}
 	if WithToolObserver(context.Background(), nil) != context.Background() {
 		t.Error("no observer, no new context")

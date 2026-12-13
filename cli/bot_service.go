@@ -84,6 +84,14 @@ type botPatch struct {
 	scheduler.JobPatch
 	Name         string  `json:"name,omitempty"`
 	Instructions *string `json:"instructions,omitempty"`
+	// Runs and Days belong to trail and stats: how many runs to show,
+	// and the window of days to count.
+	Runs looseInt  `json:"runs,omitempty"`
+	Days *looseInt `json:"days,omitempty"`
+	// Lines and Cursor belong to tail: how many of the latest steps, and
+	// where the previous reply stopped.
+	Lines  looseInt `json:"lines,omitempty"`
+	Cursor string   `json:"cursor,omitempty"`
 }
 
 // botResultRunes bounds a result shown in a bot view; the whole output is
@@ -351,6 +359,16 @@ func (a *schedulerPluginAdapter) BotCommand(ctx context.Context, verb, inputJSON
 		}
 	}
 	ref := firstNonEmptyString(p.Name, p.ID)
+	if verb == "tail" {
+		return a.botTailReply(ctx, ref, int(p.Lines), p.Cursor)
+	}
+	if verb == "trail" || verb == "stats" {
+		days := 0
+		if p.Days != nil {
+			days = int(*p.Days)
+		}
+		return a.botTrailReply(ctx, verb, ref, int(p.Runs), days, p.Days != nil)
+	}
 	reply := botReplyJSON{OK: true}
 	var err error
 	switch verb {

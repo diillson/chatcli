@@ -34,10 +34,15 @@ func (cli *ChatCLI) handleBotCommand(ctx context.Context, input string) {
 	if len(args) == 0 {
 		args = []string{"list"}
 	}
-	ctx, cancel := context.WithTimeout(ctx, botCommandTimeout)
-	defer cancel()
 	a := &schedulerPluginAdapter{cli: cli}
 	verb, rest := args[0], args[1:]
+	if botObserveVerbs[verb] {
+		// A tail runs until it is interrupted: it takes no time limit.
+		cli.botObserve(ctx, a, verb, rest)
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, botCommandTimeout)
+	defer cancel()
 	switch verb {
 	case "help":
 		cli.printBotUsage()
@@ -292,5 +297,8 @@ func (cli *ChatCLI) printBotUsage() {
 	fmt.Println("  /bot show <name>")
 	fmt.Println("  /bot edit <name> [the flags of create; none removes --tools, --skill or --deliver]")
 	fmt.Println("  /bot pause <name> | resume <name> | run <name> | logs <name> | delete <name>")
+	fmt.Println("  /bot trail <name> [--runs N]")
+	fmt.Println("  /bot tail [name] [--lines N] [--no-follow]")
+	fmt.Println("  /bot stats [name] [--days N]")
 	fmt.Println("  " + i18n.T("bot.usage_note"))
 }

@@ -105,6 +105,12 @@ func currentSchedulerAdapter() SchedulerAdapter {
 	return h.a
 }
 
+// SchedulerTrailReader is the optional part of the adapter that reads
+// the step-by-step trail of a job's runs.
+type SchedulerTrailReader interface {
+	JobTrail(ctx context.Context, owner SchedulerOwner, inputJSON string) (string, error)
+}
+
 // BuiltinSchedulerPlugin is the @scheduler tool.
 type BuiltinSchedulerPlugin struct{}
 
@@ -179,6 +185,9 @@ Subcommands (use cmd + args; do/when are required for schedule):
             or the wait times out. For anything that may take minutes, pass
             async:true (or a short max_block) and check back with query.
   query     {id}              id accepts the job id, its name, or an id prefix
+  trail     {id, runs?}       what the job's last runs did, step by step with
+            times: model, refusals, each tool call (outcome, duration),
+            answer, deliveries, how the run ended and why
   list      {filter?:{owner, statuses, tag, name_substr, include_terminal}}
             a waiting job reports wait_polls, wait_deadline and wait_detail
   cancel    {id, reason?}
@@ -213,7 +222,7 @@ the job pre-authorizes itself at fire time (denylist rules still reject):
 }
 
 // Version is semver; bumped when the surface changes.
-func (*BuiltinSchedulerPlugin) Version() string { return "1.9.0" }
+func (*BuiltinSchedulerPlugin) Version() string { return "1.10.0" }
 
 // Path is empty for builtin plugins.
 func (*BuiltinSchedulerPlugin) Path() string { return "" }
@@ -299,6 +308,15 @@ func (*BuiltinSchedulerPlugin) Schema() string {
 					{"name": "id", "type": "string", "required": true, "description": "Job id returned by schedule/wait, the job's name, or the start of its id"},
 				},
 				"examples": []string{`{"cmd":"query","args":{"id":"job-abc123"}}`},
+			},
+			{
+				"name":        "trail",
+				"description": "What a job's last runs did, step by step, each step with its time: the model it went to, a model that was refused, every tool call with its outcome and duration, the answer, each delivery, how the run ended and why. Use it to explain a failed or a slow run.",
+				"flags": []map[string]interface{}{
+					{"name": "id", "type": "string", "required": true, "description": "Job id, the job's name, or the start of its id"},
+					{"name": "runs", "type": "integer", "description": "How many of the newest runs (default 3)"},
+				},
+				"examples": []string{`{"cmd":"trail","args":{"id":"job-abc123","runs":1}}`},
 			},
 			{
 				"name":        "list",
@@ -454,6 +472,12 @@ func (p *BuiltinSchedulerPlugin) ExecuteWithStream(ctx context.Context, args []s
 		return adapter.WaitUntil(ctx, adapter.Owner(), inner)
 	case "query":
 		return adapter.QueryJob(ctx, adapter.Owner(), inner)
+	case "trail":
+		tr, ok := adapter.(SchedulerTrailReader)
+		if !ok {
+			return "", errors.New("@scheduler trail: not available in this session")
+		}
+		return tr.JobTrail(ctx, adapter.Owner(), inner)
 	case "list":
 		return adapter.ListJobs(ctx, adapter.Owner(), inner)
 	case "cancel":
@@ -553,6 +577,8 @@ func canonicalSchedulerCmd(s string) string {
 		return "wait"
 	case "query", "get":
 		return "query"
+	case "trail", "steps", "timeline", "trace":
+		return "trail"
 	case "list":
 		return "list"
 	case "cancel":
