@@ -86,7 +86,7 @@ func wiredPlugin(t *testing.T, fixture, backendURL, wire, modelWire string, logg
 			t.Fatal(err)
 		}
 	}
-	set := Load(context.Background(), LoadOptions{Dir: dir, Store: newMemStore(), CacheDir: t.TempDir(), HostVersion: "test", Logger: logger})
+	set := Load(context.Background(), LoadOptions{Dir: dir, Store: newMemStore(), CacheDir: t.TempDir(), HostVersion: "test", Logger: logger, StartTimeout: fixtureStartTimeout})
 	t.Cleanup(func() { set.Close(context.Background()) })
 	p, ok := set.Get("PH_GATEWAY")
 	if !ok {

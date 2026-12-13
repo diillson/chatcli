@@ -62,14 +62,29 @@ func exeName(name string) string {
 }
 
 // installFixture copies the test binary into dir under a fixture name.
+// fixtureStartTimeout is the startup bound for a fixture. A fixture is this
+// test binary, built with the race detector and, in CI, coverage of the
+// whole module: on a busy runner its start says nothing about the default
+// bound, which is sized for a plugin binary. What the default guards is
+// covered by TestStartTimeoutBoundsASilentPlugin.
+const fixtureStartTimeout = 2 * time.Minute
+
+// installFixture installs the test binary as the plugin called name. It
+// hard-links it, so the tests share one copy of a large binary already in
+// the page cache instead of each writing and cold-starting its own; it
+// copies only where a link is impossible (another filesystem).
 func installFixture(t *testing.T, dir, name string) {
 	t.Helper()
+	target := filepath.Join(dir, exeName(name))
+	if err := os.Link(os.Args[0], target); err == nil {
+		return
+	}
 	src, err := os.Open(os.Args[0])
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer src.Close()
-	dst, err := os.OpenFile(filepath.Join(dir, exeName(name)), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755)
+	dst, err := os.OpenFile(target, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +107,7 @@ func buildEcho(t *testing.T, dir string) {
 
 func loadSet(t *testing.T, dir string, store CredentialStore) *Set {
 	t.Helper()
-	set := Load(context.Background(), LoadOptions{Dir: dir, Store: store, CacheDir: t.TempDir(), HostVersion: "test"})
+	set := Load(context.Background(), LoadOptions{Dir: dir, Store: store, CacheDir: t.TempDir(), HostVersion: "test", StartTimeout: fixtureStartTimeout})
 	t.Cleanup(func() { set.Close(context.Background()) })
 	return set
 }
@@ -346,6 +361,41 @@ func TestImpostorIsRejected(t *testing.T) {
 	}
 }
 
+// The start bound is the one the caller sets, on the host and through
+// Load, and a plugin that never answers initialize is given up on at that
+// bound and killed, not waited on.
+func TestStartTimeoutBoundsASilentPlugin(t *testing.T) {
+	dir := t.TempDir()
+	installFixture(t, dir, "ph-silent")
+	const bound = 400 * time.Millisecond
+
+	h := NewHost(HostOptions{Path: filepath.Join(dir, exeName("ph-silent")), StartTimeout: bound})
+	began := time.Now()
+	_, err := h.Info(context.Background())
+	if !errors.Is(err, ErrUnavailable) || !strings.Contains(err.Error(), "deadline exceeded") {
+		t.Fatalf("err = %v, want the plugin unavailable on a deadline", err)
+	}
+	// Well under the default bound and under the grace a polite shutdown
+	// gets: a plugin that never spoke is killed, not asked to leave.
+	if took := time.Since(began); took < bound || took >= exitGrace {
+		t.Fatalf("gave up after %s, want it at the %s bound", took, bound)
+	}
+	h.Close(context.Background())
+
+	began = time.Now()
+	set := Load(context.Background(), LoadOptions{Dir: dir, Store: newMemStore(), HostVersion: "test", StartTimeout: bound})
+	defer set.Close(context.Background())
+	if errs := set.Errors(); len(errs) != 1 || !strings.Contains(errs[0].Error(), "deadline exceeded") {
+		t.Fatalf("errors = %v, want the silent plugin refused on a deadline", errs)
+	}
+	if took := time.Since(began); took >= exitGrace {
+		t.Fatalf("Load gave up after %s, want its own %s bound", took, bound)
+	}
+	if h := NewHost(HostOptions{}); h.startLimit() != startTimeout {
+		t.Fatalf("no bound set means the default, got %s", h.startLimit())
+	}
+}
+
 func TestBrokenBinaryOpensBreaker(t *testing.T) {
 	h := NewHost(HostOptions{Path: filepath.Join(t.TempDir(), "missing")})
 	for i := 0; i < breakerThreshold; i++ {
@@ -489,7 +539,7 @@ func TestModelsAfterCloseDoesNotWriteCache(t *testing.T) {
 		t.Fatal(err)
 	}
 	cache := t.TempDir()
-	set := Load(context.Background(), LoadOptions{Dir: dir, Store: newMemStore(), CacheDir: cache, HostVersion: "test"})
+	set := Load(context.Background(), LoadOptions{Dir: dir, Store: newMemStore(), CacheDir: cache, HostVersion: "test", StartTimeout: fixtureStartTimeout})
 	p, ok := set.Get("PH_GATEWAY")
 	if !ok {
 		t.Fatalf("plugin not loaded: %v", set.Errors())
