@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.239.0](https://github.com/diillson/chatcli/compare/v1.238.0...v1.239.0) (2026-12-13)
+
+
+### Features
+
+* **bots:** give a bot its own model and make a refused run a failed run ([#2082](https://github.com/diillson/chatcli/issues/2082)) ([41e832c](https://github.com/diillson/chatcli/commit/41e832c0ac27705c4e65bf66eac5f61c70f54291))
+* **bots:** read a bot's trail, follow it live and see its numbers ([#2084](https://github.com/diillson/chatcli/issues/2084)) ([2fe09f6](https://github.com/diillson/chatcli/commit/2fe09f69e3cd0d5e4b97ca7dc20366e9109f37a0))
+* **scheduler:** deliver a result to a file, an HTTP API or a database ([#2085](https://github.com/diillson/chatcli/issues/2085)) ([8b5e84a](https://github.com/diillson/chatcli/commit/8b5e84a97384d4c2180c7f683a674b3b3a767bb6))
+* **scheduler:** deliver a result to DynamoDB, MongoDB, DocumentDB or a plugin ([#2086](https://github.com/diillson/chatcli/issues/2086)) ([6213229](https://github.com/diillson/chatcli/commit/6213229e8d5888017f6ef4ccef33e250fdf198bd))
+* **scheduler:** keep a trail of what each run did, step by step ([#2083](https://github.com/diillson/chatcli/issues/2083)) ([6e2cc73](https://github.com/diillson/chatcli/commit/6e2cc73a6baa994c92ab3208862572b4dac0b5c1))
+* **web:** manage bots from the web UI, with their trail and numbers ([#2087](https://github.com/diillson/chatcli/issues/2087)) ([8bd6537](https://github.com/diillson/chatcli/commit/8bd6537cc4e36c4511add0bcad94af7f5a709a51))
+
+
+### Bug Fixes
+
+* **cli:** run read commands and status checks without a prompt to approve them ([#2081](https://github.com/diillson/chatcli/issues/2081)) ([86aea15](https://github.com/diillson/chatcli/commit/86aea15525f9ba46d4de53a13da8327667fd1caf))
+* **coder:** run from the JSON envelope when called as a tool by name ([#2088](https://github.com/diillson/chatcli/issues/2088)) ([79b3dba](https://github.com/diillson/chatcli/commit/79b3dbaa748d6faa7702a6ee39e5c59c4974b7c6))
+
 ## [1.238.0](https://github.com/diillson/chatcli/compare/v1.237.0...v1.238.0) (2026-12-13)
 
 
