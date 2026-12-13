@@ -72,3 +72,17 @@ func TestHistoryDefaultsToTheChatCLIDirAndKeepsLegacyReadOnly(t *testing.T) {
 		t.Fatalf("explicit path: %s %q", hm.GetHistoryFilePath(), hm.legacyFile)
 	}
 }
+
+// Reading an old per-directory history file is told to the person once, at
+// the prompt, and never printed by the load itself: every surface loads
+// the history.
+func TestLegacyHistoryNoticeIsHeldForThePrompt(t *testing.T) {
+	hm := &HistoryManager{logger: zap.NewNop()}
+	if hm.TakeLegacyNotice() != "" {
+		t.Fatal("nothing read, nothing to say")
+	}
+	hm.legacyNotice = "old history was read"
+	if hm.TakeLegacyNotice() != "old history was read" || hm.TakeLegacyNotice() != "" {
+		t.Fatal("the notice is handed over once")
+	}
+}

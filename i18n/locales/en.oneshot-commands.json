@@ -1,0 +1,3 @@
+{
+  "oneshot.command.unavailable": "%s cannot run on -p: it needs the interactive prompt."
+}

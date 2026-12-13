@@ -135,3 +135,40 @@ func TestBotDescribeCallIsNeverEmpty(t *testing.T) {
 		}
 	}
 }
+
+// The shapes a call arrived in during the first live run: the verb then a
+// JSON object, and an argv call joined into one string.
+func TestBotToolReadsVerbThenObjectAndJoinedArgv(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		verb string
+		want []string
+	}{
+		{[]string{`create {"name":"pulse","when":"every 30m","instructions":"report, in three lines","model":"CLAUDEAI:claude-sonnet-5-5","fallback":["GOOGLEAI:gemini-3.8-flash"]}`},
+			"create", []string{`"name":"pulse"`, `"instructions":"report, in three lines"`, `"model":"CLAUDEAI:claude-sonnet-5-5"`, `"fallback":["GOOGLEAI:gemini-3.8-flash"]`}},
+		{[]string{"create", `{"name":"pulse","when":"every 30m","instructions":"x"}`}, "create", []string{`"name":"pulse"`}},
+		{[]string{`edit {"args":{"name":"pulse","when":"every 1h"}}`}, "edit", []string{`"name":"pulse"`, `"when":"every 1h"`}},
+		{[]string{"show --name pulse"}, "show", []string{`"name":"pulse"`}},
+		{[]string{"logs", "--name", "pulse"}, "logs", []string{`"name":"pulse"`}},
+	} {
+		verb, inner, err := parseBotInvocation(tc.args)
+		if err != nil || verb != tc.verb {
+			t.Fatalf("%q: verb %q, err %v", tc.args, verb, err)
+		}
+		for _, want := range tc.want {
+			if !strings.Contains(inner, want) {
+				t.Errorf("%q: arguments %s must contain %s", tc.args, inner, want)
+			}
+		}
+	}
+	// A call it cannot read says how to write it, without echoing a whole
+	// set of instructions back.
+	long := strings.Repeat("a very long instruction ", 40)
+	_, _, err := parseBotInvocation([]string{"create", long})
+	if err == nil || len(err.Error()) > 400 || !strings.Contains(err.Error(), `{"cmd":"create"`) {
+		t.Fatalf("got %v", err)
+	}
+	if _, _, err = parseBotInvocation([]string{`create {"name":`}); err == nil || !strings.Contains(err.Error(), "not a JSON object") {
+		t.Fatalf("broken JSON after the verb must be named as such, got %v", err)
+	}
+}

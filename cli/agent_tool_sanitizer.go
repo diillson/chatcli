@@ -1068,3 +1068,25 @@ func normalizeShellLineContinuations(input string) string {
 	}
 	return result.String()
 }
+
+// capabilityArgs turns the raw args of a tool call into the slice a
+// plugin's capability helpers (IsReadOnly) are asked about. A JSON
+// envelope stays one element. An argv call arrives joined into one string
+// ("show --name pr-digest") and is split back into its words: handed over
+// whole, no plugin recognized its subcommand, so a read was classified as
+// a call that needs approval.
+func capabilityArgs(rawArgs string) []string {
+	trimmed := strings.TrimSpace(rawArgs)
+	if trimmed == "" || strings.HasPrefix(trimmed, "{") || strings.HasPrefix(trimmed, "[") {
+		return []string{rawArgs}
+	}
+	// "verb {json}": the object stays whole, quotes and all.
+	if verb, rest, found := strings.Cut(trimmed, " "); found && strings.HasPrefix(strings.TrimSpace(rest), "{") {
+		return []string{verb, strings.TrimSpace(rest)}
+	}
+	words, err := splitToolArgsMultiline(trimmed)
+	if err != nil || len(words) == 0 {
+		return []string{rawArgs}
+	}
+	return words
+}

@@ -178,6 +178,28 @@ var botArgAliases = map[string]string{
 	"tool": "tools", "skill": "skills", "memory": "recall", "remember": "recall",
 }
 
+// verbThenObject splits "verb {json}" into its two parts.
+func verbThenObject(payload string) (verb, object string, ok bool) {
+	verb, rest, found := strings.Cut(payload, " ")
+	rest = strings.TrimSpace(rest)
+	if !found || !strings.HasPrefix(rest, "{") {
+		return "", "", false
+	}
+	return verb, rest, true
+}
+
+// botArgvError keeps an argv error short: the flag parser quotes the
+// argument it could not place, and that can be a whole set of
+// instructions.
+func botArgvError(err error) error {
+	const limit = 160
+	msg := err.Error()
+	if r := []rune(msg); len(r) > limit {
+		msg = string(r[:limit]) + "…"
+	}
+	return errors.New(msg + ` — pass --flag value pairs, or JSON: {"cmd":"create","args":{…}}`)
+}
+
 // parseBotInvocation reads a @bot call in any shape (JSON envelope, flat
 // JSON, argv) into its verb and its canonical arguments as JSON.
 func parseBotInvocation(args []string) (verb, inner string, err error) {
@@ -209,11 +231,26 @@ func parseBotInvocation(args []string) (verb, inner string, err error) {
 				m[k] = val
 			}
 		}
+	} else if verbWord, object, ok := verbThenObject(payload); ok {
+		// "create {...}": the verb, then its arguments as one JSON object.
+		rawVerb = verbWord
+		if err := json.Unmarshal([]byte(object), &m); err != nil {
+			return "", "", fmt.Errorf(`@bot: the arguments after %q are not a JSON object: %w. Expected %s {"name":"…", …} or {"cmd":"%s","args":{…}}`,
+				verbWord, err, verbWord, verbWord)
+		}
+		if nested, isMap := m["args"].(map[string]interface{}); isMap && len(m) == 1 {
+			m = nested
+		}
 	} else {
-		rawVerb = args[0]
-		flat, flagErr := schedulerFlagsToJSON(args[1:])
+		words := args
+		if len(args) == 1 {
+			// An argv call that arrived as one string.
+			words = strings.Fields(args[0])
+		}
+		rawVerb = words[0]
+		flat, flagErr := schedulerFlagsToJSON(words[1:])
 		if flagErr != nil {
-			return "", "", fmt.Errorf("@bot: %w", flagErr)
+			return "", "", fmt.Errorf("@bot: %w", botArgvError(flagErr))
 		}
 		_ = json.Unmarshal([]byte(flat), &m)
 	}
