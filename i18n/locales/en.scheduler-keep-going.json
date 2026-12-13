@@ -1,0 +1,6 @@
+{
+  "scheduler.render.on_failure": "On failure",
+  "scheduler.render.keeps_going": "keeps going (%s of %s failed runs in a row before it is paused)",
+  "sched.flag.keep_going": "A recurring job survives a failed run and fires again at its next time",
+  "sched.edit.flag.no_keep_going": "The first failed run ends the job again"
+}

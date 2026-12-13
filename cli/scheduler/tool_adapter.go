@@ -105,6 +105,11 @@ type ToolInput struct {
 	Deliver   FlexStrings `json:"deliver,omitempty"`
 	DeliverOn string      `json:"deliver_on,omitempty"`
 
+	// KeepGoing makes a failed run of a recurring job a failed cycle: the
+	// job fires again at its next time instead of ending (see
+	// Job.KeepGoing). Ignored by a job that fires once.
+	KeepGoing bool `json:"keep_going,omitempty"`
+
 	// query/list/cancel inputs.
 	ID     string     `json:"id,omitempty"`
 	Filter ListFilter `json:"filter,omitempty"`
@@ -513,6 +518,7 @@ func buildJobFromInput(in *ToolInput, owner Owner) (*Job, error) {
 	job.Description = in.Description
 	job.Tags = in.Tags
 	job.Delivery = delivery
+	job.KeepGoing = in.KeepGoing && sched.IsRecurring()
 	applyNotify(in, job)
 	// --i-know / i_know pre-authorizes ShellPolicyAsk commands at
 	// preflight. Denylist is NOT overridable here.

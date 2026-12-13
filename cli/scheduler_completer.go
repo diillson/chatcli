@@ -207,6 +207,7 @@ func scheduleFlagSuggestions() []prompt.Suggest {
 		{Text: "--tools", Description: i18n.T("sched.flag.tools")},
 		{Text: "--deliver", Description: i18n.T("sched.flag.deliver")},
 		{Text: "--deliver-on", Description: i18n.T("sched.flag.deliver_on")},
+		{Text: "--keep-going", Description: i18n.T("sched.flag.keep_going")},
 	}
 }
 
@@ -597,5 +598,7 @@ func jobsEditFlagSuggestions() []prompt.Suggest {
 		{Text: "--no-i-know", Description: i18n.T("sched.edit.flag.no_i_know")},
 		{Text: "--notify", Description: i18n.T("sched.flag.notify")},
 		{Text: "--no-notify", Description: i18n.T("sched.edit.flag.no_notify")},
+		{Text: "--keep-going", Description: i18n.T("sched.flag.keep_going")},
+		{Text: "--no-keep-going", Description: i18n.T("sched.edit.flag.no_keep_going")},
 	}
 }

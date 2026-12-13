@@ -719,12 +719,18 @@ func parseScheduleArgs(args []string) (scheduler.ToolInput, error) {
 //	--deliver TARGET                  repeatable: send the result to a chat
 //	                                  ("telegram", "slack:C123")
 //	--deliver-on MODE                 always | success | failure | change
+//	--keep-going                      a recurring job survives a failed
+//	                                  run and fires again at its next time
 //	--i-know                          pre-authorize a shell command that
 //	                                  would otherwise ask (never a denied one)
 func parseSharedJobFlag(cmd string, in *scheduler.ToolInput, args []string, i int) (ni int, handled bool, err error) {
 	flag := args[i]
 	if flag == "--i-know" {
 		in.IKnow = true
+		return i, true, nil
+	}
+	if flag == "--keep-going" {
+		in.KeepGoing = true
 		return i, true, nil
 	}
 	switch flag {
@@ -888,7 +894,7 @@ func (cli *ChatCLI) printJobsUsage() {
 	fmt.Println("  /jobs resume <id>")
 	fmt.Println("  /jobs edit <id> [--when W | --cron C | --every D] [--do A] [--description T] [--tools T | none]")
 	fmt.Println("             [--skill S | none] [--deliver TARGET | none] [--deliver-on M] [--timeout D] [--max-retries N]")
-	fmt.Println("             [--i-know | --no-i-know] [--notify | --no-notify]")
+	fmt.Println("             [--i-know | --no-i-know] [--notify | --no-notify] [--keep-going | --no-keep-going]")
 	fmt.Println("  /jobs run <id>")
 	fmt.Println("  /jobs logs <id>")
 	fmt.Println("  /jobs wait <id> [--timeout D]")

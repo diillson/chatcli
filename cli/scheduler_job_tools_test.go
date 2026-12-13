@@ -121,12 +121,12 @@ func TestBridgeDeliveryNeedsAConfiguredPlatform(t *testing.T) {
 func TestScheduleFlagsCarryToolsAndDelivery(t *testing.T) {
 	in, err := parseScheduleArgs([]string{"digest", "--when", "+1m", "--do", "/run summarize",
 		"--tools", "mcp:github,@websearch", "--tools", "mcp_query",
-		"--deliver", "telegram", "--deliver", "slack:C1", "--deliver-on", "change"})
+		"--deliver", "telegram", "--deliver", "slack:C1", "--deliver-on", "change", "--keep-going"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if strings.Join(in.Tools, "|") != "mcp:github,@websearch|mcp_query" ||
-		strings.Join(in.Deliver, "|") != "telegram|slack:C1" || in.DeliverOn != "change" {
+		strings.Join(in.Deliver, "|") != "telegram|slack:C1" || in.DeliverOn != "change" || !in.KeepGoing {
 		t.Fatalf("got tools=%v deliver=%v on=%q", in.Tools, in.Deliver, in.DeliverOn)
 	}
 	if _, err := parseScheduleArgs([]string{"x", "--when", "+1m", "--do", "noop", "--deliver"}); err == nil {
