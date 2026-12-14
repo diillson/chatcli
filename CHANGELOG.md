@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.240.0](https://github.com/diillson/chatcli/compare/v1.239.0...v1.240.0) (2026-12-14)
+
+
+### Features
+
+* **bots:** pick a bot's model from the provider's list in the web form ([#2091](https://github.com/diillson/chatcli/issues/2091)) ([5ac3cdd](https://github.com/diillson/chatcli/commit/5ac3cddcfc6c7950f623de031b644e1440d960d5))
+
+
+### Bug Fixes
+
+* **agent:** do not take unexecuted tool-call markup as a worker's final answer ([#2090](https://github.com/diillson/chatcli/issues/2090)) ([cfd6e2f](https://github.com/diillson/chatcli/commit/cfd6e2f85561f2a81575b4278c96e13741da50f5))
+
 ## [1.239.0](https://github.com/diillson/chatcli/compare/v1.238.0...v1.239.0) (2026-12-13)
 
 
