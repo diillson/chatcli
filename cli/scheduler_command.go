@@ -755,7 +755,8 @@ func parseSharedJobFlag(cmd string, in *scheduler.ToolInput, args []string, i in
 	}
 	switch flag {
 	case "--max-polls", "--max-retries", "--depends-on", "--skill", "--tag",
-		"--tools", "--deliver", "--deliver-on", "--deliver-header", "--recall", "--model", "--provider", "--fallback":
+		"--tools", "--deliver", "--deliver-on", "--deliver-header", "--recall", "--model", "--provider", "--fallback",
+		"--ends", "--max-runs":
 	default:
 		return i, false, nil
 	}
@@ -764,7 +765,9 @@ func parseSharedJobFlag(cmd string, in *scheduler.ToolInput, args []string, i in
 	}
 	val := args[i+1]
 	switch flag {
-	case "--max-polls", "--max-retries", "--recall":
+	case "--ends":
+		in.Ends = val
+	case "--max-polls", "--max-retries", "--recall", "--max-runs":
 		n, convErr := strconv.Atoi(val)
 		if convErr != nil || n < 0 {
 			return i, true, fmt.Errorf("%s: %s needs a whole number, got %q", cmd, flag, val)
@@ -774,6 +777,8 @@ func parseSharedJobFlag(cmd string, in *scheduler.ToolInput, args []string, i in
 			in.MaxPolls = n
 		case "--max-retries":
 			in.MaxRetries = n
+		case "--max-runs":
+			in.MaxRuns = n
 		default:
 			in.Recall = n
 		}

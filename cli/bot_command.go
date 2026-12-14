@@ -159,6 +159,10 @@ func (cli *ChatCLI) botCreateFromFlags(ctx context.Context, a *schedulerPluginAd
 	spec.DeliverHeaders = list(p.DeliverHeaders)
 	spec.IKnow = p.IKnow != nil && *p.IKnow
 	spec.Model, spec.Fallback = text(p.Model), list(p.Fallback)
+	spec.Ends = text(p.Ends)
+	if p.MaxRuns != nil {
+		spec.MaxRuns = *p.MaxRuns
+	}
 	return a.botCreate(ctx, spec)
 }
 
@@ -253,6 +257,11 @@ func printBotView(b *BotView) {
 	row(i18n.T("bot.field.timeout"), b.Timeout)
 	row(i18n.T("bot.field.i_know"), i18n.T(map[bool]string{true: "bot.i_know_yes", false: "bot.i_know_no"}[b.IKnow]))
 	row(i18n.T("bot.field.recall"), i18n.T("scheduler.render.recall_value", strconv.Itoa(b.Recall)))
+	left := 0
+	if b.RunsLeft != nil {
+		left = *b.RunsLeft
+	}
+	row(i18n.T("bot.field.ends"), scheduler.DescribeEnd(b.Ends, b.MaxRuns, left))
 	row(i18n.T("bot.field.runs"), strconv.Itoa(b.Runs))
 	if r := b.LastRun; r != nil {
 		row(i18n.T("bot.col.last"), r.Outcome+" · "+r.At.Format(time.RFC3339))
@@ -300,6 +309,7 @@ func (cli *ChatCLI) printBotUsage() {
 	fmt.Println("              [--deliver-header \"Name: value\"]   TARGET: telegram | slack:C1 | file:PATH | https://URL | sqlite:PATH[#table] | redis://HOST")
 	fmt.Println("                      | dynamodb://TABLE | mongodb://HOST/DB[#collection] | plugin:NAME[:ARG]")
 	fmt.Println("              [--model M | --provider P --model M] [--fallback M]")
+	fmt.Println("              [--until 7d | 2026-12-31 | \"2026-12-31 18:00\" | 18:00 | \"0 18 * * 5\"] [--max-runs N]")
 	fmt.Println("  /bot show <name>")
 	fmt.Println("  /bot edit <name> [the flags of create; none removes --tools, --skill or --deliver]")
 	fmt.Println("  /bot pause <name> | resume <name> | run <name> | logs <name> | delete <name>")

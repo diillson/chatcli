@@ -1,0 +1,15 @@
+{
+  "sched.flag.ends": "When the job stops firing: 7d, 2026-12-31, \"2026-12-31 18:00\", 18:00 or a cron expression; none removes it",
+  "sched.flag.max_runs": "How many runs it makes in all, then it stops (0 = no limit)",
+  "sched.end.hint.duration": "That long from now",
+  "sched.end.hint.date": "The end of that day",
+  "sched.end.hint.datetime": "That date and time",
+  "sched.end.hint.time": "The next time the clock shows it",
+  "sched.end.hint.cron": "The next time the cron expression matches",
+  "sched.end.hint.none": "No end",
+  "scheduler.render.ends": "Ends",
+  "scheduler.end.at": "on %s",
+  "scheduler.end.runs": "after %s runs (%s left)",
+  "scheduler.end.reached": "reached",
+  "bot.field.ends": "Ends"
+}

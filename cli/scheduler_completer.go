@@ -20,6 +20,7 @@ package cli
 import (
 	"sort"
 	"strings"
+	"time"
 
 	prompt "github.com/c-bata/go-prompt"
 	"github.com/diillson/chatcli/cli/agent/workers"
@@ -173,8 +174,10 @@ func (cli *ChatCLI) getScheduleSuggestions(d prompt.Document) []prompt.Suggest {
 	case "--tag":
 		// No fixed vocabulary — let the user type freely.
 		return nil
-	case "--max-polls", "--max-retries", "--description", "--recall":
+	case "--max-polls", "--max-retries", "--description", "--recall", "--max-runs":
 		return nil
+	case "--ends":
+		return prompt.FilterHasPrefix(scheduleEndHints(), current, true)
 	}
 
 	// Flag listing.
@@ -213,6 +216,8 @@ func scheduleFlagSuggestions() []prompt.Suggest {
 		{Text: "--model", Description: i18n.T("sched.flag.model")},
 		{Text: "--provider", Description: i18n.T("sched.flag.provider")},
 		{Text: "--fallback", Description: i18n.T("sched.flag.fallback")},
+		{Text: "--ends", Description: i18n.T("sched.flag.ends")},
+		{Text: "--max-runs", Description: i18n.T("sched.flag.max_runs")},
 	}
 }
 
@@ -606,8 +611,10 @@ func (cli *ChatCLI) jobsEditSuggestions(args []string, current string, trailingS
 		return prompt.FilterHasPrefix(scheduleDurationHints(), current, true)
 	case "--do":
 		return prompt.FilterHasPrefix(scheduleDoHints(), current, true)
-	case "--cron", "--description", "--skill", "--max-retries", "--recall", "--memory":
+	case "--cron", "--description", "--skill", "--max-retries", "--recall", "--memory", "--max-runs":
 		return nil
+	case "--until", "--ends":
+		return prompt.FilterHasPrefix(scheduleEndHints(), current, true)
 	}
 	if strings.HasPrefix(current, "-") || trailingSpace {
 		return prompt.FilterHasPrefix(jobsEditFlagSuggestions(), current, true)
@@ -633,6 +640,8 @@ func jobsEditFlagSuggestions() []prompt.Suggest {
 		{Text: "--model", Description: i18n.T("sched.flag.model")},
 		{Text: "--provider", Description: i18n.T("sched.flag.provider")},
 		{Text: "--fallback", Description: i18n.T("sched.flag.fallback")},
+		{Text: "--ends", Description: i18n.T("sched.flag.ends")},
+		{Text: "--max-runs", Description: i18n.T("sched.flag.max_runs")},
 		{Text: "--i-know", Description: i18n.T("sched.flag.i_know")},
 		{Text: "--no-i-know", Description: i18n.T("sched.edit.flag.no_i_know")},
 		{Text: "--notify", Description: i18n.T("sched.flag.notify")},
@@ -678,9 +687,26 @@ func (cli *ChatCLI) getBotSuggestions(d prompt.Document) []prompt.Suggest {
 		return prompt.FilterHasPrefix(cli.botNameSuggestions(), current, true)
 	}
 	if sub == "create" || sub == "new" || sub == "edit" || sub == "set" {
-		return cli.jobsEditSuggestions(args[1:], current, trailingSpace)
+		return botEndFlagName(cli.jobsEditSuggestions(args[1:], current, trailingSpace), current)
 	}
 	return nil
+}
+
+// botEndFlagName offers a bot's end as --until, the name it goes by in
+// /bot (a job's is --ends, since /schedule already has an --until: the
+// condition a job waits on). Both are accepted by both commands.
+func botEndFlagName(in []prompt.Suggest, current string) []prompt.Suggest {
+	out := make([]prompt.Suggest, 0, len(in))
+	for _, s := range in {
+		if s.Text == "--ends" {
+			s.Text = "--until"
+			if !strings.HasPrefix(s.Text, current) {
+				continue
+			}
+		}
+		out = append(out, s)
+	}
+	return out
 }
 
 func botSubcommandSuggestions() []prompt.Suggest {
@@ -725,4 +751,16 @@ func (cli *ChatCLI) botNameSuggestions() []prompt.Suggest {
 		out = append(out, prompt.Suggest{Text: s.Name, Description: firstNonEmptyString(s.Description, string(s.Status))})
 	}
 	return out
+}
+
+// scheduleEndHints are the ways the end of a recurring job is written.
+func scheduleEndHints() []prompt.Suggest {
+	return []prompt.Suggest{
+		{Text: "7d", Description: i18n.T("sched.end.hint.duration")},
+		{Text: time.Now().AddDate(0, 1, 0).Format("2006-01-02"), Description: i18n.T("sched.end.hint.date")},
+		{Text: "\"" + time.Now().AddDate(0, 0, 7).Format("2006-01-02") + " 18:00\"", Description: i18n.T("sched.end.hint.datetime")},
+		{Text: "18:00", Description: i18n.T("sched.end.hint.time")},
+		{Text: "\"0 18 * * 5\"", Description: i18n.T("sched.end.hint.cron")},
+		{Text: "none", Description: i18n.T("sched.end.hint.none")},
+	}
 }

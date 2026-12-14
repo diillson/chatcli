@@ -125,6 +125,12 @@ type ToolInput struct {
 	// Job.Recall), so a recurring job can tell what is new.
 	Recall int `json:"recall,omitempty"`
 
+	// Ends and MaxRuns give a recurring job an end: a moment in the
+	// forms ParseEnd reads, and a number of runs (see Job.EndAt). Until
+	// was taken: it is the condition a job waits on.
+	Ends    string `json:"ends,omitempty"`
+	MaxRuns int    `json:"max_runs,omitempty"`
+
 	// query/list/cancel inputs.
 	ID     string     `json:"id,omitempty"`
 	Filter ListFilter `json:"filter,omitempty"`
@@ -538,6 +544,9 @@ func buildJobFromInput(in *ToolInput, owner Owner) (*Job, error) {
 	job.Delivery = delivery
 	job.KeepGoing = in.KeepGoing && sched.IsRecurring()
 	if job.Recall, err = checkRecall(in.Recall); err != nil {
+		return nil, err
+	}
+	if err := setEndFromInput(job, in); err != nil {
 		return nil, err
 	}
 	applyNotify(in, job)

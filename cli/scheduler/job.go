@@ -105,6 +105,14 @@ type Job struct {
 	// is shown before it starts (0 = none): the memory of a recurring job.
 	Recall int `json:"recall,omitempty"`
 
+	// ─── The end of a recurring job ────────────────────────
+	// EndAt is the moment after which the job no longer fires; MaxRuns is
+	// how many runs it makes in all (0 = no limit). At its end the job is
+	// held, not removed, and EndedBy says which of the two it was.
+	EndAt   time.Time `json:"end_at,omitempty"`
+	MaxRuns int       `json:"max_runs,omitempty"`
+	EndedBy string    `json:"ended_by,omitempty"`
+
 	// ─── Concurrency guard ─────────────────────────────────
 	// mu serializes Job state transitions inside the scheduler.
 	// Exported via UnsafeLock only for tests that need to construct a
@@ -170,6 +178,9 @@ func (j *Job) cloneLocked() *Job {
 		KeepGoing:          j.KeepGoing,
 		FailureStreak:      j.FailureStreak,
 		Recall:             j.Recall,
+		EndAt:              j.EndAt,
+		MaxRuns:            j.MaxRuns,
+		EndedBy:            j.EndedBy,
 	}
 	if len(j.Tags) > 0 {
 		dup.Tags = make(map[string]string, len(j.Tags))

@@ -400,6 +400,12 @@ func agentShowRows(j *Job) []kv {
 	if j.Recall > 0 {
 		rows = append(rows, kv{i18n.T("scheduler.render.recall"), i18n.T("scheduler.render.recall_value", strconv.Itoa(j.Recall))})
 	}
+	if end := DescribeEnd(j.EndAt, j.MaxRuns, j.RunsLeft()); end != "" {
+		if j.EndedBy != "" {
+			end += " · " + i18n.T("scheduler.end.reached")
+		}
+		rows = append(rows, kv{i18n.T("scheduler.render.ends"), end})
+	}
 	return rows
 }
 
