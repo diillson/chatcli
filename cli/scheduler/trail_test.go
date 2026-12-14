@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -163,6 +164,9 @@ func TestFollowSeesNewSteps(t *testing.T) {
 	<-done
 	mu.Lock()
 	defer mu.Unlock()
+	// A pass reads one job at a time, so steps of different jobs written
+	// during a pass can come out in either order: only the set is fixed.
+	sort.Strings(seen)
 	if got := strings.Join(seen, " "); got != "aaaa:answer bbbb:run.started" {
 		t.Errorf("only what was written after the cursor, and the new job from its start: %s", got)
 	}
