@@ -25,7 +25,9 @@ import (
 var endTester = Owner{Kind: OwnerUser, ID: "tester"}
 
 func TestParseEnd(t *testing.T) {
-	loc := time.FixedZone("test", -3*3600)
+	// A time written without a zone, and a cron expression, are read on the
+	// clock of the machine the scheduler runs on.
+	loc := time.Local
 	now := time.Date(2026, 12, 13, 15, 0, 0, 0, loc) // a Sunday
 	at := func(y int, m time.Month, d, h, min, s int) time.Time { return time.Date(y, m, d, h, min, s, 0, loc) }
 	cases := []struct {
