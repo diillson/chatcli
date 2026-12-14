@@ -21,6 +21,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/diillson/chatcli/i18n"
@@ -48,7 +49,7 @@ func (*BuiltinBotPlugin) Description() string {
 }
 
 // Version is the semver of the tool's surface.
-func (*BuiltinBotPlugin) Version() string { return "1.5.1" }
+func (*BuiltinBotPlugin) Version() string { return "1.5.2" }
 
 // Path is empty: the tool is built in.
 func (*BuiltinBotPlugin) Path() string { return "" }
@@ -351,6 +352,24 @@ func parseBotInvocation(args []string) (verb, inner string, err error) {
 	}
 	b, err := json.Marshal(m)
 	return verb, string(b), err
+}
+
+// NormalizeBotCall reads one bot operation the way the tool reads it, for a
+// caller that is not the tool (the web page's API): the same verbs, the same
+// field aliases ("schedule" for "when", "every": "30m"), so a field the tool
+// takes is never refused by another door.
+func NormalizeBotCall(verb, argsJSON string) (string, string, error) {
+	if strings.TrimSpace(argsJSON) == "" {
+		argsJSON = "{}"
+	}
+	envelope, err := json.Marshal(map[string]json.RawMessage{
+		"cmd":  json.RawMessage(strconv.Quote(verb)),
+		"args": json.RawMessage(argsJSON),
+	})
+	if err != nil {
+		return "", "", fmt.Errorf("@bot: %w", err)
+	}
+	return parseBotInvocation([]string{string(envelope)})
 }
 
 // Execute runs one @bot call.
