@@ -203,7 +203,8 @@ func openAIFrontierPricing(model string) (float64, float64, bool) {
 	// ids (openai.gpt-6.2-*, same rates on the global profile) and the
 	// OpenRouter and Copilot slugs. The Fast, Ultrafast and Batch tiers
 	// and the 12-hour cache write (2.5x) are not modeled.
-	case strings.Contains(model, "gpt-6.2-astra"):
+	case strings.Contains(model, "gpt-6.2-astra"), strings.Contains(model, "gpt-6.3-astra"):
+		// gpt-6.3-astra (Dec 11 2026) keeps 6.2 Astra's price and tiers.
 		return 8.0, 40.0, true
 	case strings.Contains(model, "gpt-6.2-sol"):
 		return 2.0, 10.0, true
@@ -413,6 +414,9 @@ func zaiPricing(model string) (float64, float64, bool) {
 		return 0.37, 1.25, true
 	case strings.Contains(model, "glm-5.3-flash"), strings.Contains(model, "glm-5-3-flash"):
 		return 0.15, 0.50, true
+	case strings.Contains(model, "glm-5.4"), strings.Contains(model, "glm-5-4"):
+		// GLM-5.4 (docs.z.ai pricing, Dec 2026): GLM-5.3's price.
+		return 1.40, 4.40, true
 	case strings.Contains(model, "glm-5.3"), strings.Contains(model, "glm-5-3"):
 		return 1.40, 4.40, true
 	case strings.Contains(model, "glm-5.2"), strings.Contains(model, "glm-5-2"):
@@ -457,6 +461,11 @@ func zaiPricing(model string) (float64, float64, bool) {
 // "deepseek-reasoner" é o alias de API do R1 — mesma tarifa.
 func deepseekPricing(model string) (float64, float64, bool) {
 	switch {
+	case strings.Contains(model, "deepseek-flash"):
+		// DeepSeek-Flash as MiniMax serves it (DeepSeek V4.1 Flash,
+		// platform.minimax.io pricing-paygo, Dec 2026): $0.30/$1.20 at
+		// peak hours, half off-peak.
+		return 0.30, 1.20, true
 	case strings.Contains(model, "deepseek-v4-pro"):
 		return 1.32, 3.96, true
 	case strings.Contains(model, "deepseek-v4"):
@@ -520,6 +529,14 @@ func devinListedPricing(model string) (float64, float64, bool) {
 // tier so old session logs still price instead of reporting zero.
 func providerFallbackPricing(provider, model string) (float64, float64, bool) {
 	switch {
+	case strings.Contains(model, "minimax-m4-highspeed"):
+		// MiniMax-M4-Highspeed (pricing-paygo, Dec 2026): $1.60/$6.20,
+		// twice M4. Before M4, which is its prefix.
+		return 1.60, 6.20, true
+	case strings.Contains(model, "minimax-m4"):
+		// MiniMax-M4 (pricing-paygo, Dec 2026): flat $0.80/$3.10, no
+		// long-context tier. Covers the OpenRouter slug.
+		return 0.80, 3.10, true
 	case strings.Contains(model, "minimax-m3.1-flash"):
 		// MiniMax-M3.1-Flash (pricing-paygo, Nov 2026): flat $0.15/$0.60,
 		// no long-context tier. Before M3, which is its prefix.
@@ -671,7 +688,8 @@ func getCachePricing(provider, model string) (cacheWriteCost, cacheReadCost floa
 		// lifecycle events (cli/cost_cache_resources.go).
 		return 0, inputCost * 0.10
 	case strings.Contains(model, "gpt-6.1-sol"), strings.Contains(model, "gpt-6.1-terra"),
-		strings.Contains(model, "gpt-6.2-astra"), strings.Contains(model, "gpt-6.2-sol"):
+		strings.Contains(model, "gpt-6.2-astra"), strings.Contains(model, "gpt-6.2-sol"),
+		strings.Contains(model, "gpt-6.3-astra"):
 		// gpt-6.2-astra and gpt-6.2-sol keep the 6.1 ratios: cached input
 		// $0.40 on $8 and $0.10 on $2 (5%), 30-minute cache write $10 and
 		// $2.50 (1.25x).
@@ -707,6 +725,9 @@ func getCachePricing(provider, model string) (cacheWriteCost, cacheReadCost floa
 		// OpenAI automatic prompt caching: hits at 50% of input, no write
 		// surcharge (platform.openai.com/docs/pricing).
 		return 0, inputCost * 0.50
+	case strings.Contains(model, "deepseek-flash"):
+		// MiniMax's DeepSeek-Flash: cache read $0.006 on $0.30 = 2%.
+		return 0, inputCost * 0.02
 	case strings.Contains(model, "deepseek"):
 		// DeepSeek cache hit ≈ 25% of the miss price.
 		return 0, inputCost * 0.25
@@ -738,6 +759,10 @@ func getCachePricing(provider, model string) (cacheWriteCost, cacheReadCost floa
 		// a published cache price (turbo, older GLM-4.x) bill cached
 		// tokens at the input price, as before.
 		return 0, zaiCacheReadPerMTok(model)
+	case strings.Contains(model, "minimax-m4"):
+		// MiniMax-M4 and M4-Highspeed: cache read $0.05 on $0.80 and
+		// $0.10 on $1.60 = 6.25%.
+		return 0, inputCost * 0.0625
 	case strings.Contains(model, "minimax-m2.7-highspeed"), strings.Contains(model, "minimax-m3.1-flash"):
 		// MiniMax pay-as-you-go (platform.minimax.io pricing-paygo, Nov
 		// 2026): cache read at 10% of input — $0.06 on the $0.60 M2.7
@@ -760,7 +785,8 @@ func zaiCacheReadPerMTok(model string) float64 {
 		return 0.075
 	case strings.Contains(model, "glm-5.3-flash"), strings.Contains(model, "glm-5-3-flash"):
 		return 0.03
-	case strings.Contains(model, "glm-5.3"), strings.Contains(model, "glm-5-3"),
+	case strings.Contains(model, "glm-5.4"), strings.Contains(model, "glm-5-4"),
+		strings.Contains(model, "glm-5.3"), strings.Contains(model, "glm-5-3"),
 		strings.Contains(model, "glm-5.2"), strings.Contains(model, "glm-5-2"),
 		strings.Contains(model, "glm-5.1"), strings.Contains(model, "glm-5-1"):
 		return 0.26
