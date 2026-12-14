@@ -49,7 +49,7 @@ func (*BuiltinBotPlugin) Description() string {
 }
 
 // Version is the semver of the tool's surface.
-func (*BuiltinBotPlugin) Version() string { return "1.5.3" }
+func (*BuiltinBotPlugin) Version() string { return "1.6.0" }
 
 // Path is empty: the tool is built in.
 func (*BuiltinBotPlugin) Path() string { return "" }
@@ -150,6 +150,8 @@ func (*BuiltinBotPlugin) Schema() string {
 		{"name": "i_know", "type": "boolean", "description": "Pre-authorize shell commands and other calls the policy would ask about. Without it such a call fails the run: a scheduled run has nobody to ask"},
 		{"name": "model", "type": "string", "description": "Model the bot runs on: a model name or \"PROVIDER:model\". Omit for the session's model; \"none\" on edit goes back to it"},
 		{"name": "fallback", "type": "array", "description": "Models tried, in order, when the one before is refused by its provider (max 3)"},
+		{"name": "ends", "type": "string", "description": "When the bot stops running (alias: until): a duration from now (\"7d\"), a date (\"2026-12-31\", the end of that day), a date and time (\"2026-12-31 18:00\"), a time (\"18:00\", the next one) or a cron expression (\"0 18 * * 5\", the next match). \"none\" removes it. Omit for a bot that runs until paused or deleted"},
+		{"name": "max_runs", "type": "integer", "description": "How many runs the bot makes in all, then it stops (0 = no limit). At its end, by time or by runs, the bot is kept with status \"ended\" and runs again once its end is moved or removed by an edit"},
 	}
 	byName := func(description string, examples ...string) map[string]interface{} {
 		return map[string]interface{}{"description": description, "flags": []map[string]interface{}{name}, "examples": examples}
@@ -251,6 +253,8 @@ var botArgAliases = map[string]string{
 	"deliver-header": "deliver_headers", "deliver_header": "deliver_headers", "headers": "deliver_headers",
 	"tool": "tools", "skill": "skills", "memory": "recall", "remember": "recall",
 	"fallbacks": "fallback", "fallback_models": "fallback", "fallback_model": "fallback",
+	"until": "ends", "end": "ends", "end_at": "ends", "ends_at": "ends", "expires": "ends", "stop_at": "ends",
+	"max-runs": "max_runs", "maxruns": "max_runs", "times": "max_runs", "run_limit": "max_runs",
 	"i-know-shell": "i_know", "preauthorize": "i_know",
 	"last": "runs", "limit": "runs", "window": "days", "since_days": "days", "n": "lines", "since": "cursor",
 }

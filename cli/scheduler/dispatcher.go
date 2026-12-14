@@ -74,6 +74,9 @@ func (s *Scheduler) handleJob(ctx context.Context, id JobID, workerID int) {
 	// retries (which re-enter handleJob via scheduleRetryOrFail) don't
 	// inflate the counter. A cycle = one logical run; retries within
 	// it share a CycleNum.
+	if s.endBeforeFire(j) {
+		return
+	}
 	if j.Schedule.IsRecurring() {
 		j.lock()
 		if j.Attempts == 0 {
@@ -122,6 +125,18 @@ func (s *Scheduler) rearmRecurring(j *Job, r ExecutionResult) {
 	if next.IsZero() {
 		j.unlock()
 		s.markCompleted(j, r)
+		return
+	}
+	if by := j.endDue(next); by != "" {
+		reason, ok := s.endLocked(j, by)
+		j.unlock()
+		if !ok {
+			return
+		}
+		s.emit(NewEvent(EventJobCompleted).WithJob(j).WithExecution(r).
+			WithMessage(fmt.Sprintf("cycle %d completed; %s", r.CycleNum, reason)))
+		s.emit(NewEvent(EventJobPaused).WithJob(j).WithMessage(reason))
+		s.version.Add(1)
 		return
 	}
 	if err := j.transition(StatusPending, "recurring re-arm", s.logger); err != nil {
@@ -487,7 +502,15 @@ func (s *Scheduler) continueAfterFailure(j *Job, err error) bool {
 	streak := j.FailureStreak
 	paused := streak >= FailureStreakLimit
 	msg := errString(err)
-	if paused {
+	if by := j.endDue(next); by != "" {
+		// The failed run was its last: held at its end, not for failing.
+		reason, ok := s.endLocked(j, by)
+		if !ok {
+			j.unlock()
+			return false
+		}
+		paused, msg = true, msg+"; "+reason
+	} else if paused {
 		reason := fmt.Sprintf("paused after %d failed runs in a row; last error: %s", streak, msg)
 		if tErr := j.transition(StatusPaused, reason, s.logger); tErr != nil {
 			j.unlock()

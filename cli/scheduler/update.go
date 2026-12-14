@@ -30,6 +30,10 @@ import (
 // because it is in the middle of a run or of a wait.
 var ErrJobBusy = errors.New("scheduler: job is busy")
 
+// ErrJobEnded is returned when a job held at its end is asked to run on
+// with that end still in place.
+var ErrJobEnded = errors.New("scheduler: job reached its end")
+
 // JobPatch describes a change to a job. A nil field leaves that aspect of
 // the job as it is; a non-nil one replaces it.
 type JobPatch struct {
@@ -69,6 +73,11 @@ type JobPatch struct {
 	// them.
 	Model    *string      `json:"model,omitempty"`
 	Fallback *FlexStrings `json:"fallback,omitempty"`
+	// Ends and MaxRuns change the end of a recurring job; "none" and 0
+	// remove that half of it. A job held at its end runs again when the
+	// change leaves it with runs to make.
+	Ends    *string `json:"ends,omitempty"`
+	MaxRuns *int    `json:"max_runs,omitempty"`
 }
 
 // IsEmpty reports whether the patch changes nothing.
@@ -76,7 +85,7 @@ func (p *JobPatch) IsEmpty() bool {
 	return p.Description == nil && p.When == nil && p.Do == nil && p.Tools == nil &&
 		p.Skills == nil && p.Deliver == nil && p.DeliverOn == nil && p.DeliverHeaders == nil && p.Timeout == nil &&
 		p.MaxRetries == nil && p.IKnow == nil && p.Notify == nil && p.KeepGoing == nil && p.Recall == nil &&
-		p.Model == nil && p.Fallback == nil
+		p.Model == nil && p.Fallback == nil && p.Ends == nil && p.MaxRuns == nil
 }
 
 // clearsList reports whether a patched list means "remove": empty, or the
@@ -136,6 +145,12 @@ func applyPatch(job *Job, p *JobPatch) (scheduleChanged, actionChanged bool, err
 		if job.Recall, err = checkRecall(*p.Recall); err != nil {
 			return false, false, err
 		}
+	}
+	if err := setEnd(job, p.Ends, p.MaxRuns, time.Now()); err != nil {
+		return false, false, err
+	}
+	if !job.Schedule.IsRecurring() {
+		job.EndAt, job.MaxRuns = time.Time{}, 0 // only a recurring job has an end
 	}
 	return scheduleChanged, actionChanged, nil
 }
@@ -350,6 +365,17 @@ func (s *Scheduler) Update(id JobID, patch JobPatch, requester Owner) (*Job, err
 	j.Tags = candidate.Tags
 	j.KeepGoing = candidate.KeepGoing
 	j.Recall = candidate.Recall
+	j.EndAt, j.MaxRuns = candidate.EndAt, candidate.MaxRuns
+	// A job held at its end goes back to work when the edit moved that end.
+	reopened := false
+	if j.EndedBy != "" && j.Status == StatusPaused {
+		next := j.Schedule.Next(time.Now(), j.CreatedAt)
+		if !next.IsZero() && j.endDue(next) == "" && j.transition(StatusPending, "its end was changed", s.logger) == nil {
+			j.EndedBy, j.PauseReason, j.FailureStreak = "", "", 0
+			j.NextFireAt = next
+			reopened = true
+		}
+	}
 	if actionChanged {
 		// Another task: its first result is a new baseline.
 		j.DeliveryDigest = ""
@@ -361,7 +387,7 @@ func (s *Scheduler) Update(id JobID, patch JobPatch, requester Owner) (*Job, err
 		}
 	}
 	j.UpdatedAt = time.Now()
-	requeue := scheduleChanged && j.Status == StatusPending
+	requeue := (scheduleChanged || reopened) && j.Status == StatusPending
 	fireAt := j.NextFireAt
 	if err := s.wal.Write(j); err != nil {
 		j.unlock()
@@ -375,6 +401,9 @@ func (s *Scheduler) Update(id JobID, patch JobPatch, requester Owner) (*Job, err
 	}
 	s.version.Add(1)
 	s.emit(NewEvent(EventJobUpdated).WithJob(j).WithMessage("job edited"))
+	if reopened {
+		s.emit(NewEvent(EventJobResumed).WithJob(j).WithMessage("its end was changed"))
+	}
 	return j.Clone(), nil
 }
 
@@ -399,6 +428,10 @@ func (s *Scheduler) RunNow(id JobID, requester Owner) (*Job, error) {
 	j.lock()
 	switch st := j.Status; {
 	case st == StatusPending:
+	case st == StatusPaused && j.EndedBy != "":
+		reason := j.PauseReason
+		j.unlock()
+		return nil, fmt.Errorf("%w: %s; change or remove its end to run it again", ErrJobEnded, strings.TrimPrefix(reason, "ended: "))
 	case st == StatusPaused:
 		j.unlock()
 		return nil, fmt.Errorf("%w: it is paused; resume it first", ErrJobBusy)

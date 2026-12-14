@@ -129,6 +129,13 @@ func TestScheduleFlagsCarryToolsAndDelivery(t *testing.T) {
 		strings.Join(in.Deliver, "|") != "telegram|slack:C1" || in.DeliverOn != "change" || !in.KeepGoing || in.Recall != 4 {
 		t.Fatalf("got tools=%v deliver=%v on=%q", in.Tools, in.Deliver, in.DeliverOn)
 	}
+	in, err = parseScheduleArgs([]string{"digest", "--every", "1h", "--do", "/run summarize", "--ends", "0 18 * * 5", "--max-runs", "12"})
+	if err != nil || in.Ends != "0 18 * * 5" || in.MaxRuns != 12 {
+		t.Fatalf("the end of a job: ends=%q max_runs=%d, %v", in.Ends, in.MaxRuns, err)
+	}
+	if _, err := parseScheduleArgs([]string{"x", "--every", "1h", "--do", "noop", "--max-runs", "many"}); err == nil {
+		t.Fatal("--max-runs takes a whole number")
+	}
 	if _, err := parseScheduleArgs([]string{"x", "--when", "+1m", "--do", "noop", "--deliver"}); err == nil {
 		t.Fatal("--deliver without a value must be refused")
 	}

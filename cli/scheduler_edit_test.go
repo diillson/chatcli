@@ -150,6 +150,22 @@ func TestJobsEditCompletion(t *testing.T) {
 	if got := c.jobsEditSuggestions([]string{"digest", "--description"}, "", true); got != nil {
 		t.Errorf("free text offers nothing, got %v", got)
 	}
+	if got := texts(c.jobsEditSuggestions([]string{"digest"}, "--", false)); !strings.Contains(got, "--ends") || !strings.Contains(got, "--max-runs") {
+		t.Errorf("the end is offered among the flags, got %q", got)
+	}
+	if got := texts(c.jobsEditSuggestions([]string{"digest", "--ends"}, "", true)); !strings.Contains(got, "7d") || !strings.Contains(got, "none") || !strings.Contains(got, "18:00") {
+		t.Errorf("--ends offers the ways an end is written, got %q", got)
+	}
+	if got := c.jobsEditSuggestions([]string{"digest", "--max-runs"}, "", true); got != nil {
+		t.Errorf("a number offers nothing, got %v", got)
+	}
+	bot := texts(botEndFlagName(c.jobsEditSuggestions([]string{"digest"}, "--", false), "--"))
+	if !strings.Contains(bot, "--until") || strings.Contains(bot, "--ends") {
+		t.Errorf("/bot calls its end --until, got %q", bot)
+	}
+	if got := botEndFlagName([]prompt.Suggest{{Text: "--ends"}}, "--e"); len(got) != 0 {
+		t.Errorf("--until does not answer to what was typed, got %v", got)
+	}
 	subs := texts(jobsSubcommandSuggestions())
 	if !strings.Contains(subs, "edit") || !strings.Contains(subs, "run") {
 		t.Errorf("/jobs must offer edit and run, got %q", subs)

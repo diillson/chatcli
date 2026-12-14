@@ -230,7 +230,7 @@ the job pre-authorizes itself at fire time (denylist rules still reject):
 }
 
 // Version is semver; bumped when the surface changes.
-func (*BuiltinSchedulerPlugin) Version() string { return "1.12.1" }
+func (*BuiltinSchedulerPlugin) Version() string { return "1.13.0" }
 
 // Path is empty for builtin plugins.
 func (*BuiltinSchedulerPlugin) Path() string { return "" }
@@ -271,6 +271,8 @@ func (*BuiltinSchedulerPlugin) Schema() string {
 					{"name": "deliver_headers", "type": "array", "description": "Headers sent to the HTTP targets, \"Name: value\" (e.g. \"Authorization: Bearer ${CHATCLI_DELIVER_TOKEN}\"); \"none\" removes them"},
 					{"name": "deliver_on", "type": "string", "description": "When to deliver: \"always\" (default), \"success\", \"failure\", or \"change\" (only when the result differs from the previous one)"},
 					{"name": "recall", "type": "integer", "description": "Show each agent run of a recurring job its last N results (0-10), so it can tell what is new. For a recurring agent task a person manages by name, prefer the @bot tool."},
+					{"name": "ends", "type": "string", "description": "When a recurring job stops firing: a duration from now (\"7d\"), a date (\"2026-12-31\"), a date and time (\"2026-12-31 18:00\"), a time (\"18:00\") or a cron expression (the next match). Not the same as until, the condition a job waits on"},
+					{"name": "max_runs", "type": "integer", "description": "How many runs a recurring job makes in all (0 = no limit). At its end the job is held (paused, ended_by set), not removed; an edit that moves the end puts it back to work"},
 					{"name": "model", "type": "string", "description": "Model an agent run or a prompt of the job runs on: a model name or \"PROVIDER:model\". Omit for the model the session (or the daemon) is on when the job fires"},
 					{"name": "fallback", "type": "array", "description": "Models tried, in order, when the one before is refused by its provider (max 3)"},
 					{"name": "keep_going", "type": "boolean", "description": "Recurring jobs only: a failed run does not end the job, it fires again at its next time. After 5 failed runs in a row the job is paused. Without it, the first failed run ends a recurring job."},
@@ -383,6 +385,8 @@ func (*BuiltinSchedulerPlugin) Schema() string {
 					{"name": "notify", "type": "boolean", "description": "Announce the end of each run in the user's terminal"},
 					{"name": "keep_going", "type": "boolean", "description": "Whether a recurring job survives a failed run"},
 					{"name": "recall", "type": "integer", "description": "How many previous results an agent run is shown (0-10)"},
+					{"name": "ends", "type": "string", "description": "Move the end of a recurring job (same forms as in schedule); \"none\" removes it"},
+					{"name": "max_runs", "type": "integer", "description": "Change how many runs a recurring job makes in all; 0 removes the limit. Must be above the runs already made"},
 					{"name": "model", "type": "string", "description": "Model an agent run or a prompt of the job runs on: a model name or \"PROVIDER:model\". Omit for the model the session (or the daemon) is on when the job fires"},
 					{"name": "fallback", "type": "array", "description": "Models tried, in order, when the one before is refused by its provider (max 3)"},
 				},

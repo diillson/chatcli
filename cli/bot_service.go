@@ -60,12 +60,24 @@ type BotView struct {
 	// too many failed runs in a row. Empty when a person paused it.
 	PausedBecause string    `json:"paused_because,omitempty"`
 	NextRun       time.Time `json:"next_run,omitzero"`
+	// Ends is the moment after which the bot no longer runs and MaxRuns
+	// how many runs it makes in all; RunsLeft counts down to that. A bot
+	// that reached its end has the status "ended" and EndedBy ("ends" or
+	// "max_runs"): it keeps its history and runs again once its end is
+	// moved or removed.
+	Ends     time.Time `json:"ends,omitzero"`
+	MaxRuns  int       `json:"max_runs,omitempty"`
+	RunsLeft *int      `json:"runs_left,omitempty"`
+	EndedBy  string    `json:"ended_by,omitempty"`
 	// Runs counts the runs that finished; one in progress is not one yet.
 	Runs    int     `json:"runs"`
 	LastRun *BotRun `json:"last_run,omitempty"`
 	// History is filled by the logs operation only.
 	History []BotRun `json:"history,omitempty"`
 }
+
+// BotStatusEnded is the status of a bot held at its end.
+const BotStatusEnded = "ended"
 
 // BotRun is one run of a bot.
 type BotRun struct {
@@ -149,6 +161,13 @@ func botViewOf(j *scheduler.Job, withHistory bool) BotView {
 		if j.FailureStreak >= scheduler.FailureStreakLimit {
 			v.PausedBecause = j.PauseReason
 		}
+		if j.EndedBy != "" {
+			v.Status, v.EndedBy, v.PausedBecause = BotStatusEnded, j.EndedBy, j.PauseReason
+		}
+	}
+	v.Ends, v.MaxRuns = j.EndAt, j.MaxRuns
+	if left := j.RunsLeft(); left >= 0 {
+		v.RunsLeft = &left
 	}
 	if d := j.Delivery; d != nil {
 		v.Deliver = scheduler.RedactTargets(d.Targets)

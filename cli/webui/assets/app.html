@@ -719,7 +719,7 @@ const DEFAULTS = {
   'bots.c.errors':'Errors','bots.c.last':'Last run','bots.c.max':'Slowest','bots.c.next':'Next run','bots.c.schedule':'Schedule','bots.c.tool':'Tool',
   'bots.count':'{n} bots','bots.days':'Last {n} d','bots.daysAll':'All time','bots.delete':'Delete','bots.deleteConfirm':'Delete the bot {name}? Its history and trail go with it.','bots.done.delete':'{name} deleted',
   'bots.done.pause':'{name} paused','bots.done.resume':'{name} resumed','bots.done.run':'{name} is running now','bots.edit':'Edit','bots.empty':'No bots yet. Create one with “+ New bot”, with /bot in the terminal, or just ask for one.','bots.f.deliver':'Deliver to (one target per line: a chat, file:, an HTTP address, sqlite:, redis:, dynamodb:, mongodb:, plugin:)',
-  'bots.f.pick':'Choose from the available models','bots.f.useModel':'Use as the model','bots.f.addFallback':'Add as a fallback','bots.f.modelsLive':'listed by the provider','bots.f.modelsCatalog':'from the catalog','bots.f.modelHint':'Leave the model empty to use the default one; any name can still be typed.','bots.f.deliverOn':'Deliver','bots.f.description':'Description','bots.f.fallback':'Fallback models','bots.f.headers':'HTTP headers (one per line; leave empty to keep, “none” removes)','bots.f.headersKept':'set now: {names}','bots.f.iknow':'May act without asking',
+  'bots.f.pick':'Choose from the available models','bots.f.useModel':'Use as the model','bots.f.addFallback':'Add as a fallback','bots.f.modelsLive':'listed by the provider','bots.f.modelsCatalog':'from the catalog','bots.f.modelHint':'Leave the model empty to use the default one; any name can still be typed.','bots.f.ends':'Ends','bots.f.maxRuns':'Runs in all','bots.f.endsHint':'Optional. Ends: how long from now (7d), a date, a date and time, a time of day, or a cron expression (its next match). Runs in all: stop after that many. Whichever comes first; the bot is then kept as ended, with its history, and runs again when you move its end.','bots.endAt':'ends {when}','bots.endRuns':'{left} of {max} runs left','bots.ended':'ended','bots.endedHint':'ended: edit the end to run it again','bots.f.deliverOn':'Deliver','bots.f.description':'Description','bots.f.fallback':'Fallback models','bots.f.headers':'HTTP headers (one per line; leave empty to keep, “none” removes)','bots.f.headersKept':'set now: {names}','bots.f.iknow':'May act without asking',
   'bots.f.iknowLong':'Runs may call what the security policy would ask about (nobody is there to answer)','bots.f.instructions':'Instructions','bots.f.model':'Model','bots.f.name':'Name','bots.f.recall':'Runs remembered','bots.f.skills':'Skills',
   'bots.f.timeout':'Time limit','bots.f.tools':'Tools','bots.f.when':'Schedule (every 1h, a cron expression, or a time)','bots.failed':'Failed','bots.fleet':'All bots','bots.h.bots':'Bots',
   'bots.h.config':'Configuration','bots.h.days':'Runs per day','bots.h.models':'Models the runs ended on','bots.h.reasons':'Why runs failed','bots.h.tools':'Tools','bots.k.answer':'answer',
@@ -1926,8 +1926,23 @@ function fmtMs(ms) {
 }
 function fmtWhen(x) { const d = new Date(x); return !x || isNaN(d) || d.getFullYear() < 2000 ? '—' : d.toLocaleString(uiLang(), { month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' }); }
 function fmtClock(x) { const d = new Date(x); return isNaN(d) ? '' : d.toLocaleTimeString(uiLang(), { hour12: false }); }
+// A bot at its end is held like a paused one, and says it ended.
+const botHeld = b => b.status === 'paused' || b.status === 'ended';
+// "2026-12-31 18:00" in local time: what the end field shows and takes back.
+function botEndInput(x) {
+  const d = new Date(x); if (!x || isNaN(d) || d.getFullYear() < 2000) return '';
+  const p2 = n => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes());
+}
+// When a bot ends, for a person; '' for one with no end.
+function botEndText(b) {
+  const parts = [];
+  if (botEndInput(b.ends)) parts.push(t('bots.endAt', { when: fmtWhen(b.ends) }));
+  if (b.max_runs) parts.push(t('bots.endRuns', { left: b.runs_left || 0, max: b.max_runs }));
+  return parts.join(' · ');
+}
 function botDot(b) {
-  if (b.status === 'paused') return 'paused'; if (b.status === 'running') return 'run';
+  if (botHeld(b)) return 'paused'; if (b.status === 'running') return 'run';
   const o = b.last_run && b.last_run.outcome; return !o ? '' : o === 'success' ? 'ok' : 'err';
 }
 const ocHTML = o => '<span class="oc ' + (o === 'success' ? 'ok' : o ? 'err' : '') + '">' + esc(o || t('bots.running')) + '</span>';
@@ -1964,7 +1979,7 @@ function countsSec(title, map) {
 function renderFleet() {
   const all = bots.list, st = bots.total || (all[0] && bots.stats[all[0].id]) || {};
   if (!all.length) { $('#botBody').innerHTML = '<div class="bempty">' + esc(t('bots.empty')) + '</div>'; return; }
-  const paused = all.filter(b => b.status === 'paused').length;
+  const paused = all.filter(botHeld).length;
   $('#botBody').innerHTML = statTiles(st, tile(t('bots.t.bots'), all.length, t('bots.t.botsSub', { active: all.length - paused, paused }), '')) + dayChart(st)
     + '<div class="bsec"><h4>' + esc(t('bots.h.bots')) + '</h4><table class="btable"><tr><th>' + esc(t('bots.c.bot')) + '</th><th>' + esc(t('bots.c.schedule')) + '</th><th class="n">' + esc(t('bots.t.runs')) + '</th><th class="n">' + esc(t('bots.t.success')) + '</th><th class="n">p95</th><th>' + esc(t('bots.c.last')) + '</th><th>' + esc(t('bots.c.next')) + '</th></tr>'
     + all.map(b => { const s = bots.stats[b.id] || {}; return '<tr class="pick" data-bot="' + esc(b.name) + '"><td><span class="dot ' + botDot(b) + '" style="display:inline-block;margin-right:7px"></span>' + esc(b.name) + '</td><td>' + esc(b.schedule || '') + '</td><td class="n">' + (s.runs || 0) + '</td><td class="n">' + (s.runs ? pct(s.success_rate) : '—') + '</td><td class="n">' + fmtMs(s.p95_ms) + '</td><td>' + (b.last_run ? ocHTML(b.last_run.outcome) + ' ' + esc(fmtWhen(b.last_run.at)) : '—') + '</td><td>' + esc(b.status === 'paused' ? t('bots.paused') : fmtWhen(b.next_run)) + '</td></tr>'; }).join('')
@@ -1975,7 +1990,7 @@ function renderBotOverview(b) {
   $('#botBody').innerHTML = statTiles(st) + dayChart(st)
     + '<div class="bsec"><h4>' + esc(t('bots.h.config')) + '</h4><dl class="kv">' + row('bots.f.instructions', b.instructions) + row('bots.f.description', b.description) + row('bots.f.tools', join(b.tools)) + row('bots.f.skills', join(b.skills))
     + row('bots.f.model', b.model) + row('bots.f.fallback', join(b.fallback)) + row('bots.v.deliver', (b.deliver || []).join('\n')) + row('bots.f.deliverOn', b.deliver && b.deliver.length ? b.deliver_on : '') + row('bots.v.headers', join(b.deliver_headers))
-    + row('bots.f.timeout', b.timeout) + row('bots.f.recall', String(b.recall || '')) + row('bots.f.iknow', t(b.i_know ? 'bots.yes' : 'bots.no')) + row('bots.pausedBecause', b.paused_because)
+    + row('bots.f.timeout', b.timeout) + row('bots.f.ends', botEndText(b) + (b.status === 'ended' ? ' · ' + t('bots.endedHint') : '')) + row('bots.f.recall', String(b.recall || '')) + row('bots.f.iknow', t(b.i_know ? 'bots.yes' : 'bots.no')) + row('bots.pausedBecause', b.status === 'ended' ? '' : b.paused_because)
     + (b.last_run ? row('bots.c.last', fmtWhen(b.last_run.at) + ' · ' + b.last_run.outcome + (b.last_run.model ? ' · ' + b.last_run.model : '')) + row('bots.lastResult', b.last_run.result || b.last_run.error) + row('bots.c.delivery', b.last_run.delivery) : '')
     + '</dl></div>' + toolsTable(st) + countsSec(t('bots.h.models'), st.models) + countsSec(t('bots.h.reasons'), st.reasons);
 }
@@ -2031,17 +2046,18 @@ function renderBotBar(b) {
   const bar = $('#botBar'); if (bar.contains(document.activeElement) && document.activeElement.tagName === 'SELECT') return;
   const days = '<select id="botDays" title="' + esc(t('bots.window')) + '">' + [1, 7, 30, 90, 0].map(d => '<option value="' + d + '"' + (d === bots.days ? ' selected' : '') + '>' + esc(d ? t('bots.days', { n: d }) : t('bots.daysAll')) + '</option>').join('') + '</select>';
   if (!b) { bar.innerHTML = '<h2>' + esc(t('bots.fleet')) + '</h2><span class="meta">' + esc(t('bots.count', { n: bots.list.length })) + '</span><span class="grow"></span>' + days; return; }
-  const paused = b.status === 'paused';
-  bar.innerHTML = '<span class="dot ' + botDot(b) + '"></span><h2>' + esc(b.name) + '</h2><span class="oc ' + (paused ? 'paused' : 'ok') + '">' + esc(b.status) + '</span>'
+  // An ended bot is put back to work by moving its end, so Edit is its one way on.
+  const paused = botHeld(b), ended = b.status === 'ended';
+  bar.innerHTML = '<span class="dot ' + botDot(b) + '"></span><h2>' + esc(b.name) + '</h2><span class="oc ' + (paused ? 'paused' : 'ok') + '">' + esc(ended ? t('bots.ended') : b.status) + '</span>'
     + '<span class="meta">' + esc(b.schedule || '') + (b.next_run && !paused ? ' · ' + esc(t('bots.next', { when: fmtWhen(b.next_run) })) : '') + '</span><span class="grow"></span>' + days
-    + '<button data-act="run">' + esc(t('bots.run')) + '</button><button data-act="' + (paused ? 'resume' : 'pause') + '">' + esc(t(paused ? 'bots.resume' : 'bots.pause')) + '</button>'
+    + (ended ? '' : '<button data-act="run">' + esc(t('bots.run')) + '</button><button data-act="' + (paused ? 'resume' : 'pause') + '">' + esc(t(paused ? 'bots.resume' : 'bots.pause')) + '</button>')
     + '<button data-act="edit">' + esc(t('bots.edit')) + '</button><button class="danger" data-act="delete">' + esc(t('bots.delete')) + '</button>';
 }
 function renderBots() {
   $('#botsList').innerHTML = bots.list.map(b => {
     const days = ((bots.stats[b.id] || {}).days || []).slice(-14), max = Math.max(1, ...days.map(d => d.runs));
     const spark = days.map(d => '<i class="' + (!d.runs ? 'z' : d.failed * 2 >= d.runs ? 'f' : '') + '" style="height:' + Math.max(12, Math.round(d.runs / max * 100)) + '%"></i>').join('');
-    const sub = b.status === 'paused' ? t('bots.paused') : b.next_run ? t('bots.next', { when: fmtWhen(b.next_run) }) : '';
+    const sub = b.status === 'ended' ? t('bots.ended') : b.status === 'paused' ? t('bots.paused') : [b.next_run ? t('bots.next', { when: fmtWhen(b.next_run) }) : '', botEndText(b)].filter(Boolean).join(' · ');
     return '<div class="bot' + (b.name === bots.sel ? ' on' : '') + '" data-bot="' + esc(b.name) + '"><span class="dot ' + botDot(b) + '"></span><b>' + esc(b.name) + '</b><span class="spark">' + spark + '</span><span class="sub">' + esc([b.schedule, sub].filter(Boolean).join(' · ')) + '</span></div>';
   }).join('');
   const b = botSel();
@@ -2127,6 +2143,8 @@ function botForm(b, isNew) {
     + teamField(t('bots.f.headers') + kept, '<textarea name="deliver_headers" placeholder="Authorization: Bearer ${CHATCLI_DELIVER_TOKEN}"></textarea>')
     + '<div class="rowf">' + teamField(t('bots.f.deliverOn'), '<select name="deliver_on">' + ['always', 'success', 'failure', 'change'].map(x => '<option' + ((b.deliver_on || 'always') === x ? ' selected' : '') + '>' + x + '</option>').join('') + '</select>')
     + teamField(t('bots.f.recall'), '<input type="text" name="recall" inputmode="numeric" pattern="[0-9]*" value="' + (isNew ? '' : esc(b.recall || 0)) + '">') + teamField(t('bots.f.timeout'), txt('timeout', b.timeout, '10m')) + '</div>'
+    + '<div class="rowf">' + teamField(t('bots.f.ends'), txt('ends', botEndInput(b.ends), '7d · 2026-12-31 18:00 · 18:00 · 0 18 * * 5')) + teamField(t('bots.f.maxRuns'), '<input type="text" name="max_runs" inputmode="numeric" pattern="[0-9]*" value="' + esc(b.max_runs || '') + '">') + '</div>'
+    + '<div class="pick"><span class="pickt">' + esc(t('bots.f.endsHint')) + '</span></div>'
     + '<div class="checks"><label><input type="checkbox" name="i_know"' + (b.i_know ? ' checked' : '') + '>' + esc(t('bots.f.iknowLong')) + '</label></div>'
     + '<div class="acts"><span class="grow"></span><button type="button" data-close>' + esc(t('composer.cancel')) + '</button><button type="submit" class="primary" value="save">' + esc(t('bots.save')) + '</button></div>';
 }
@@ -2142,6 +2160,9 @@ function botRead(f, b, isNew) {
   const headers = splitList(f.elements.deliver_headers.value, false); if (headers.length) out.deliver_headers = headers;
   if (isNew ? g('deliver_on') !== 'always' : g('deliver_on') !== (was('deliver_on') || 'always')) out.deliver_on = g('deliver_on');
   if (g('recall') !== '' && (isNew || Number(g('recall')) !== (b.recall || 0))) out.recall = Number(g('recall'));
+  // The end: an untouched field is not sent, an emptied one removes that half of it.
+  put('ends', g('ends'), botEndInput(b.ends), 'none');
+  if (Number(g('max_runs') || 0) !== (b.max_runs || 0)) out.max_runs = Number(g('max_runs') || 0);
   if (f.elements.i_know.checked !== !!b.i_know) out.i_know = f.elements.i_know.checked;
   return out;
 }

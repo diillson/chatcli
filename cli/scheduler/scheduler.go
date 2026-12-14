@@ -580,11 +580,20 @@ func (s *Scheduler) Resume(id JobID, requester Owner) error {
 		return ErrNotAuthorized
 	}
 	j.lock()
+	if j.EndedBy != "" {
+		next := j.Schedule.Next(time.Now(), j.CreatedAt)
+		if by := j.endDue(next); by != "" {
+			reason := endReasonText(j, by)
+			j.unlock()
+			return fmt.Errorf("%w: %s; change or remove its end to run it again", ErrJobEnded, strings.TrimPrefix(reason, "ended: "))
+		}
+	}
 	if err := j.transition(StatusPending, "resumed", s.logger); err != nil {
 		j.unlock()
 		return err
 	}
 	j.PauseReason = ""
+	j.EndedBy = ""
 	// A job held for failing too often starts over with a clean count.
 	j.FailureStreak = 0
 	// Recompute next fire time.

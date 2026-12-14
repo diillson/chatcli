@@ -92,7 +92,7 @@ func TestBotToolReachesTheSameOperationInEveryShape(t *testing.T) {
 
 func TestBotToolDescribesItself(t *testing.T) {
 	p := NewBuiltinBotPlugin()
-	if p.Name() != "@bot" || p.Version() != "1.5.3" || p.Path() != "" || p.Description() == "" {
+	if p.Name() != "@bot" || p.Version() != "1.6.0" || p.Path() != "" || p.Description() == "" {
 		t.Fatalf("unexpected identity: %s %s", p.Name(), p.Version())
 	}
 	var schema struct {
@@ -170,5 +170,19 @@ func TestBotToolReadsVerbThenObjectAndJoinedArgv(t *testing.T) {
 	}
 	if _, _, err = parseBotInvocation([]string{`create {"name":`}); err == nil || !strings.Contains(err.Error(), "not a JSON object") {
 		t.Fatalf("broken JSON after the verb must be named as such, got %v", err)
+	}
+}
+
+// The end of a bot is read under the names a model reaches for.
+func TestBotToolReadsTheEndUnderItsAliases(t *testing.T) {
+	for _, raw := range []string{
+		`{"cmd":"create","args":{"name":"x","every":"1h","task":"go","until":"7d","times":5}}`,
+		`{"cmd":"create","args":{"name":"x","every":"1h","task":"go","end_at":"7d","max-runs":5}}`,
+		`create --name x --every 1h --task go --until 7d --max-runs 5`,
+	} {
+		verb, inner, err := parseBotInvocation([]string{raw})
+		if err != nil || verb != "create" || !strings.Contains(inner, `"ends":"7d"`) || !strings.Contains(inner, `"max_runs":5`) {
+			t.Errorf("%s → %s %s, %v", raw, verb, inner, err)
+		}
 	}
 }

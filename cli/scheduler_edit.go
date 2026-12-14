@@ -106,14 +106,19 @@ func parseJobPatchFlags(cmd string, args []string) (scheduler.JobPatch, error) {
 			p.Timeout = str(val)
 		case "--model", "--provider", "--fallback":
 			provider = patchModelFlag(&p, provider, name, val)
-		case "--max-retries", "--recall", "--memory":
+		case "--until", "--ends":
+			p.Ends = str(val)
+		case "--max-retries", "--recall", "--memory", "--max-runs":
 			n, err := strconv.Atoi(val)
 			if err != nil || n < 0 {
 				return p, fmt.Errorf("%s", i18n.T("scheduler.jobs.edit_whole_number", cmd, name, val))
 			}
-			if name == "--max-retries" {
+			switch name {
+			case "--max-retries":
 				p.MaxRetries = &n
-			} else {
+			case "--max-runs":
+				p.MaxRuns = &n
+			default:
 				p.Recall = &n
 			}
 		}
@@ -158,6 +163,7 @@ var jobEditValueFlags = map[string]bool{
 	"--tools": true, "--skill": true, "--deliver": true, "--deliver-on": true, "--deliver-header": true,
 	"--timeout": true, "--max-retries": true, "--recall": true, "--memory": true,
 	"--model": true, "--provider": true, "--fallback": true,
+	"--until": true, "--ends": true, "--max-runs": true,
 }
 
 // jobsEdit implements /jobs edit <id> [flags].

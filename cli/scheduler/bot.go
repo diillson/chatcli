@@ -59,6 +59,10 @@ type BotSpec struct {
 	// Fallback lists the models tried when that one is refused.
 	Model    string      `json:"model,omitempty"`
 	Fallback FlexStrings `json:"fallback,omitempty"`
+	// Ends and MaxRuns give the bot an end: a moment (see ParseEnd) and a
+	// number of runs. Without them it runs until paused or deleted.
+	Ends    string `json:"ends,omitempty"`
+	MaxRuns int    `json:"max_runs,omitempty"`
 }
 
 // JobInput turns the spec into the input of the job that is the bot.
@@ -92,6 +96,8 @@ func (b BotSpec) JobInput() (ToolInput, error) {
 		IKnow:          b.IKnow,
 		Model:          b.Model,
 		Fallback:       b.Fallback,
+		Ends:           b.Ends,
+		MaxRuns:        b.MaxRuns,
 		// A bot outlives a bad run: one outage must not end it. It is
 		// paused, and says so, when it fails FailureStreakLimit times in
 		// a row.
