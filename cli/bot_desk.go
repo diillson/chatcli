@@ -8,6 +8,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"github.com/diillson/chatcli/cli/plugins"
 	"strings"
 
 	"github.com/diillson/chatcli/i18n"
@@ -33,6 +34,12 @@ func (cli *ChatCLI) BotDeskRPC(ctx context.Context, verb, argsJSON string) (stri
 	verb = strings.ToLower(strings.TrimSpace(verb))
 	if !botDeskVerbs[verb] {
 		return "", errors.New(i18n.T("bot.desk.unknown_verb", verb))
+	}
+	// Read the arguments as the tool does, so the page's API takes every
+	// field name the tool takes.
+	verb, argsJSON, err := plugins.NormalizeBotCall(verb, argsJSON)
+	if err != nil {
+		return "", err
 	}
 	return (&schedulerPluginAdapter{cli: cli}).BotCommand(ctx, verb, argsJSON)
 }

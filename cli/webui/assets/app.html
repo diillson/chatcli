@@ -470,6 +470,10 @@
   #teamSheet textarea.tall { min-height:200px; }
   #teamSheet .rowf { display:flex; gap:8px; align-items:flex-end; }
   #teamSheet .rowf > label { flex:1; }
+  #teamSheet .pick { display:flex; flex-direction:column; gap:6px; padding:10px; border:1px solid var(--border); border-radius:10px; }
+  #teamSheet .pick .pickt { font-size:12px; color:var(--muted); }
+  #teamSheet .pick .rowf { flex-wrap:wrap; }
+  #teamSheet .pick select, #teamSheet .pick button { flex:1 1 45%; min-width:140px; }
   #teamSheet .checks { display:flex; flex-wrap:wrap; gap:4px 12px; }
   #teamSheet .checks label { flex-direction:row; align-items:center; gap:5px; color:var(--text); font-size:12px; cursor:pointer; }
   #teamSheet .acts { display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap; margin-top:4px; }
@@ -715,7 +719,7 @@ const DEFAULTS = {
   'bots.c.errors':'Errors','bots.c.last':'Last run','bots.c.max':'Slowest','bots.c.next':'Next run','bots.c.schedule':'Schedule','bots.c.tool':'Tool',
   'bots.count':'{n} bots','bots.days':'Last {n} d','bots.daysAll':'All time','bots.delete':'Delete','bots.deleteConfirm':'Delete the bot {name}? Its history and trail go with it.','bots.done.delete':'{name} deleted',
   'bots.done.pause':'{name} paused','bots.done.resume':'{name} resumed','bots.done.run':'{name} is running now','bots.edit':'Edit','bots.empty':'No bots yet. Create one with “+ New bot”, with /bot in the terminal, or just ask for one.','bots.f.deliver':'Deliver to (one target per line: a chat, file:, an HTTP address, sqlite:, redis:, dynamodb:, mongodb:, plugin:)',
-  'bots.f.deliverOn':'Deliver','bots.f.description':'Description','bots.f.fallback':'Fallback models','bots.f.headers':'HTTP headers (one per line; leave empty to keep, “none” removes)','bots.f.headersKept':'set now: {names}','bots.f.iknow':'May act without asking',
+  'bots.f.pick':'Choose from the available models','bots.f.useModel':'Use as the model','bots.f.addFallback':'Add as a fallback','bots.f.modelsLive':'listed by the provider','bots.f.modelsCatalog':'from the catalog','bots.f.modelHint':'Leave the model empty to use the default one; any name can still be typed.','bots.f.deliverOn':'Deliver','bots.f.description':'Description','bots.f.fallback':'Fallback models','bots.f.headers':'HTTP headers (one per line; leave empty to keep, “none” removes)','bots.f.headersKept':'set now: {names}','bots.f.iknow':'May act without asking',
   'bots.f.iknowLong':'Runs may call what the security policy would ask about (nobody is there to answer)','bots.f.instructions':'Instructions','bots.f.model':'Model','bots.f.name':'Name','bots.f.recall':'Runs remembered','bots.f.skills':'Skills',
   'bots.f.timeout':'Time limit','bots.f.tools':'Tools','bots.f.when':'Schedule (every 1h, a cron expression, or a time)','bots.failed':'Failed','bots.fleet':'All bots','bots.h.bots':'Bots',
   'bots.h.config':'Configuration','bots.h.days':'Runs per day','bots.h.models':'Models the runs ended on','bots.h.reasons':'Why runs failed','bots.h.tools':'Tools','bots.k.answer':'answer',
@@ -2077,6 +2081,37 @@ async function botAct(act) {
     await refreshBots(true); setBotTab(act === 'run' ? 'live' : bots.tab);
   } catch (err) { toast(err.message, 'err'); }
 }
+// The models a bot can run on, by provider, as the page already lists them
+// for the chat (the provider's own listing, or the catalog when it gives
+// none). Picking fills the fields below, which still take any name typed in.
+function botModelOptions(provider) {
+  const p = (state.providers || []).find(x => x.name === provider) || { models: [] };
+  return (p.models || []).map(m => '<option value="' + esc(m) + '">' + esc(m) + '</option>').join('');
+}
+function botModelSource(provider) {
+  const p = (state.providers || []).find(x => x.name === provider);
+  return p ? t(p.models_source === 'catalog' ? 'bots.f.modelsCatalog' : 'bots.f.modelsLive') : '';
+}
+function botModelPicker(b) {
+  const list = (state.providers || []).filter(p => p.models && p.models.length); if (!list.length) return '';
+  const cur = String(b.model || '').split(':')[0], first = (list.find(p => p.name === cur) || list.find(p => p.active) || list[0]).name;
+  return '<div class="pick"><span class="pickt">' + esc(t('bots.f.pick')) + ' · <span data-pick-src>' + esc(botModelSource(first)) + '</span></span><div class="rowf">'
+    + '<select data-pick-provider aria-label="' + esc(t('bots.f.pick')) + '">' + list.map(p => '<option value="' + esc(p.name) + '"' + (p.name === first ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('') + '</select>'
+    + '<select data-pick-model aria-label="' + esc(t('bots.f.model')) + '">' + botModelOptions(first) + '</select>'
+    + '<button type="button" data-pick="model">' + esc(t('bots.f.useModel')) + '</button><button type="button" data-pick="fallback">' + esc(t('bots.f.addFallback')) + '</button></div>'
+    + '<span class="pickt">' + esc(t('bots.f.modelHint')) + '</span></div>';
+}
+function wireBotModelPicker(f) {
+  const ps = f.querySelector('[data-pick-provider]'); if (!ps) return;
+  const ms = f.querySelector('[data-pick-model]'), src = f.querySelector('[data-pick-src]');
+  ps.addEventListener('change', () => { ms.innerHTML = botModelOptions(ps.value); src.textContent = botModelSource(ps.value); });
+  f.querySelectorAll('[data-pick]').forEach(btn => btn.addEventListener('click', () => {
+    if (!ms.value) return; const handle = ps.value + ':' + ms.value;
+    if (btn.dataset.pick === 'model') { f.elements.model.value = handle; return; }
+    const have = splitList(f.elements.fallback.value, true); if (!have.includes(handle) && handle !== f.elements.model.value.trim()) have.push(handle);
+    f.elements.fallback.value = have.join(', ');
+  }));
+}
 function botForm(b, isNew) {
   const v = k => esc(b[k] == null ? '' : b[k]), txt = (name, val, ph) => '<input type="text" name="' + name + '" autocomplete="off" value="' + esc(val || '') + '" placeholder="' + esc(ph || '') + '">';
   const kept = b.deliver_headers && b.deliver_headers.length ? ' · ' + t('bots.f.headersKept', { names: b.deliver_headers.join(', ') }) : '';
@@ -2087,6 +2122,7 @@ function botForm(b, isNew) {
     + teamField(t('bots.f.description'), txt('description', b.description))
     + '<div class="rowf">' + teamField(t('bots.f.tools'), txt('tools', (b.tools || []).join(', '), 'mcp:github, @websearch')) + teamField(t('bots.f.skills'), txt('skills', (b.skills || []).join(', '))) + '</div>'
     + '<div class="rowf">' + teamField(t('bots.f.model'), txt('model', b.model, 'PROVIDER:model')) + teamField(t('bots.f.fallback'), txt('fallback', (b.fallback || []).join(', '), 'PROVIDER:model, …')) + '</div>'
+    + botModelPicker(b)
     + teamField(t('bots.f.deliver'), '<textarea name="deliver" placeholder="telegram&#10;file:~/reports/out.jsonl&#10;sqlite:~/bots.db#results">' + esc((b.deliver || []).join('\n')) + '</textarea>')
     + teamField(t('bots.f.headers') + kept, '<textarea name="deliver_headers" placeholder="Authorization: Bearer ${CHATCLI_DELIVER_TOKEN}"></textarea>')
     + '<div class="rowf">' + teamField(t('bots.f.deliverOn'), '<select name="deliver_on">' + ['always', 'success', 'failure', 'change'].map(x => '<option' + ((b.deliver_on || 'always') === x ? ' selected' : '') + '>' + x + '</option>').join('') + '</select>')
@@ -2117,6 +2153,7 @@ function openBotSheet(b) {
     if (j.warning) toast(j.warning, 'err', 12000);
     bots.sel = body.name; await refreshBots(true); setBotTab('overview');
   });
+  wireBotModelPicker($('#teamSheet form'));
 }
 function scheduleBots() { clearInterval(bots.timer); bots.timer = bots.has && bots.on ? setInterval(refreshBots, BOTS_POLL) : null; }
 function setBots(on) {

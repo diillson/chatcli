@@ -50,3 +50,25 @@ func TestBotDeskIsTheBotTool(t *testing.T) {
 		t.Fatalf("delete: %v", err)
 	}
 }
+
+// The page's API takes every field name the tool takes: its own error
+// message asks for "a schedule", and "schedule" was refused.
+func TestBotDeskReadsArgumentsAsTheToolDoes(t *testing.T) {
+	c, _ := botSession(t)
+	ctx := context.Background()
+	for name, args := range map[string]string{
+		"by-schedule": `{"name":"by-schedule","schedule":"every 2h","prompt":"look around"}`,
+		"by-every":    `{"name":"by-every","every":"45m","task":"look around"}`,
+	} {
+		out, err := c.BotDeskRPC(ctx, "create", args)
+		if err != nil || !strings.Contains(out, `"name": "`+name+`"`) || !strings.Contains(out, `"schedule": "every `) {
+			t.Fatalf("%s: %s, %v", name, out, err)
+		}
+	}
+	if _, err := c.BotDeskRPC(ctx, "list", ""); err != nil {
+		t.Errorf("no arguments is an empty object: %v", err)
+	}
+	if _, err := c.BotDeskRPC(ctx, "create", `{"name":`); err == nil {
+		t.Error("arguments that are not JSON are refused")
+	}
+}

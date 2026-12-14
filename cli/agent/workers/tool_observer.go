@@ -8,6 +8,7 @@ package workers
 import (
 	"context"
 	"encoding/json"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -55,16 +56,39 @@ func toolObserverFrom(ctx context.Context) ToolObserver {
 	return fn
 }
 
-// observedToolName is the name of a call for a record: the granted
-// plugin, or the engine with its subcommand.
+// observedToolName is the name of a call for a record, always the tool
+// with its subcommand when the call has one: "@coder exec" whether the
+// engine ran it or the granted @coder plugin did, "@browser open",
+// "@websearch" for a tool without subcommands.
 func observedToolName(rtc resolvedToolCall) string {
+	name, sub := "@coder", rtc.Subcmd
 	if rtc.pluginName != "" {
-		return rtc.pluginName
+		name, sub = rtc.pluginName, observedSubcommand(rtc)
 	}
-	if rtc.Subcmd != "" {
-		return "@coder " + rtc.Subcmd
+	if sub == "" {
+		return name
 	}
-	return "@coder"
+	return name + " " + sub
+}
+
+// observedSubcommandRe is what a subcommand looks like. Anything else in
+// the envelope's "cmd" (a whole command line some models put there) is not
+// a name to show next to the tool.
+var observedSubcommandRe = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
+
+// observedSubcommand reads the subcommand of a plugin call from the
+// envelope it came in: {"cmd":"exec","args":{...}}.
+func observedSubcommand(rtc resolvedToolCall) string {
+	if sub, _ := rtc.NativeArgs["cmd"].(string); observedSubcommandRe.MatchString(sub) {
+		return sub
+	}
+	var envelope struct {
+		Cmd string `json:"cmd"`
+	}
+	if json.Unmarshal([]byte(strings.TrimSpace(rtc.RawArgs)), &envelope) != nil || !observedSubcommandRe.MatchString(envelope.Cmd) {
+		return ""
+	}
+	return envelope.Cmd
 }
 
 // observedToolArgs is the arguments of a call for a record: what was

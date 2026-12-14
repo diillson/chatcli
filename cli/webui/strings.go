@@ -56,7 +56,7 @@ var uiKeys = []string{
 	"bots.all", "bots.c.avg", "bots.c.blocked", "bots.c.bot", "bots.c.calls", "bots.c.delivery", "bots.c.errors", "bots.c.last",
 	"bots.c.max", "bots.c.next", "bots.c.schedule", "bots.c.tool", "bots.count", "bots.days", "bots.daysAll", "bots.delete",
 	"bots.deleteConfirm", "bots.done.delete", "bots.done.pause", "bots.done.resume", "bots.done.run", "bots.edit", "bots.empty", "bots.f.deliver",
-	"bots.f.deliverOn", "bots.f.description", "bots.f.fallback", "bots.f.headers", "bots.f.headersKept", "bots.f.iknow", "bots.f.iknowLong", "bots.f.instructions",
+	"bots.f.addFallback", "bots.f.deliverOn", "bots.f.description", "bots.f.fallback", "bots.f.headers", "bots.f.headersKept", "bots.f.iknow", "bots.f.iknowLong", "bots.f.instructions", "bots.f.modelHint", "bots.f.modelsCatalog", "bots.f.modelsLive", "bots.f.pick", "bots.f.useModel",
 	"bots.f.model", "bots.f.name", "bots.f.recall", "bots.f.skills", "bots.f.timeout", "bots.f.tools", "bots.f.when", "bots.failed",
 	"bots.fleet", "bots.h.bots", "bots.h.config", "bots.h.days", "bots.h.models", "bots.h.reasons", "bots.h.tools", "bots.k.answer",
 	"bots.k.delivery", "bots.k.end", "bots.k.model", "bots.k.refused", "bots.k.start", "bots.k.step", "bots.k.tool", "bots.lastResult",
