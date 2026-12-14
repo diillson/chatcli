@@ -199,6 +199,7 @@ func RunWorkerReAct(
 	// Empty completions (no text, no tool calls) tolerated before the
 	// worker fails loudly — see the guard after resolveToolCalls.
 	emptyTurns := 0
+	leakedTurns := 0
 
 	for turn := 0; turn < maxTurns; turn++ {
 		if ctx.Err() != nil {
@@ -254,33 +255,35 @@ func RunWorkerReAct(
 		allToolCalls = append(allToolCalls, parseErrRecords...)
 
 		if len(resolved) == 0 {
-			if strings.TrimSpace(responseText) == "" {
-				// An empty completion is NOT a final answer — see
-				// handleEmptyWorkerTurn for the recovery policy.
-				var retry bool
-				var emptyErr error
-				history, retry, emptyErr = handleEmptyWorkerTurn(history, emptyWorkerTurn{
-					stopReason: stopReason,
-					modelName:  llmClient.GetModelName(),
-					turn:       turn,
-					maxTurns:   maxTurns,
-					attempts:   &emptyTurns,
-					logger:     logger,
-				})
-				if emptyErr != nil {
-					return emptyWorkerResult(callID, finalOutput.String(), emptyErr, startTime, allToolCalls), emptyErr
-				}
-				if retry {
-					continue
-				}
+			// Neither an empty completion nor function-call markup chatcli
+			// does not run is a final answer: taken as one, the run ends
+			// "successful" with nothing executed and, for the markup, with
+			// the markup delivered as its result.
+			var retry bool
+			var idleErr error
+			history, retry, idleErr = recoverIdleWorkerTurn(history, responseText, &leakedTurns, emptyWorkerTurn{
+				stopReason: stopReason,
+				modelName:  llmClient.GetModelName(),
+				turn:       turn,
+				maxTurns:   maxTurns,
+				attempts:   &emptyTurns,
+				logger:     logger,
+			})
+			if idleErr != nil {
+				return emptyWorkerResult(callID, finalOutput.String(), idleErr, startTime, allToolCalls), idleErr
+			}
+			if retry {
+				continue
 			}
 			// No tool calls — worker is done
 			finalOutput.WriteString(responseText)
 			finalAnswer = responseText
 			break
 		}
-		// A productive turn resets the empty-completion tolerance.
+		// A productive turn resets the empty-completion and leaked-markup
+		// tolerances.
 		emptyTurns = 0
+		leakedTurns = 0
 
 		// --- Pre-validate and classify ---
 		validated, classifyRecords := classifyToolCalls(resolved, allowed, blockedCmds, config)
@@ -590,6 +593,42 @@ func handleEmptyWorkerTurn(history []models.Message, et emptyWorkerTurn) ([]mode
 			zap.String("model", et.modelName))
 	}
 	return history, true, nil
+}
+
+// recoverIdleWorkerTurn decides what a turn with no tool call is: a final
+// answer (no retry, no error), or one of the two shapes that are not an
+// answer and get a recovery, an empty completion and leaked tool-call markup.
+func recoverIdleWorkerTurn(history []models.Message, responseText string, leakedTurns *int, et emptyWorkerTurn) ([]models.Message, bool, error) {
+	if strings.TrimSpace(responseText) == "" {
+		return handleEmptyWorkerTurn(history, et)
+	}
+	if !agent.LooksLikeLeakedToolMarkup(responseText) {
+		return history, false, nil
+	}
+	lt := et
+	lt.attempts = leakedTurns
+	history, err := handleLeakedWorkerTurn(history, responseText, lt)
+	return history, err == nil, err
+}
+
+// handleLeakedWorkerTurn applies the recovery policy for a turn whose only
+// "tool call" is function-call markup chatcli does not run: the model is told
+// that nothing ran and shown the format that does, up to
+// agent.MaxLeakedMarkupCorrections times in a row; past that, or with no
+// turn left to try again, the worker fails naming the model.
+func handleLeakedWorkerTurn(history []models.Message, responseText string, lt emptyWorkerTurn) ([]models.Message, error) {
+	*lt.attempts++
+	if *lt.attempts > agent.MaxLeakedMarkupCorrections || lt.turn >= lt.maxTurns-1 {
+		return history, fmt.Errorf("worker LLM (%s) kept writing tool calls in a format that does not run (invoke/parameter markup) after %d correction(s); nothing was executed for them",
+			lt.modelName, *lt.attempts-1)
+	}
+	if lt.logger != nil {
+		lt.logger.Warn("worker response leaked tool-call markup; asking for the tool_call format",
+			zap.Int("turn", lt.turn+1),
+			zap.Int("correction", *lt.attempts),
+			zap.String("model", lt.modelName))
+	}
+	return appendInboxMessage(history, agent.LeakedToolMarkupFeedback(responseText)), nil
 }
 
 // emptyWorkerResult builds the failure result for an empty-completion exit so
