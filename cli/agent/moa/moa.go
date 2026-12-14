@@ -72,7 +72,7 @@ type RefResult struct {
 // OK reports whether the reference produced usable output.
 func (r RefResult) OK() bool { return r.Err == nil && strings.TrimSpace(r.Output) != "" }
 
-// ParseRefs parses "openai:gpt-5, claudeai:opus, googleai" into Refs.
+// ParseRefs parses "openai:gpt-6.2-sol, claudeai:opus, googleai" into Refs.
 // A bare token (no colon) is treated as a provider with the default model.
 func ParseRefs(raw string) []Ref {
 	parts := strings.FieldsFunc(raw, func(r rune) bool { return r == ',' || r == '\n' || r == ';' })
