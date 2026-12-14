@@ -221,6 +221,9 @@ type oauthTokenProvider struct {
 	bgCancel context.CancelFunc
 	bgDone   chan struct{}
 	closed   bool
+	// bgStopped is set when the proactive loop ended on a terminal error,
+	// so recovery can start it again.
+	bgStopped bool
 }
 
 // newOAuthTokenProvider builds a refreshable provider from a credential snapshot.
@@ -251,7 +254,7 @@ func newOAuthTokenProviderWithFn(cred *AuthProfileCredential, profileID, source 
 	if cred.Refresh != "" && cred.Expires > 0 {
 		p.bgCtx, p.bgCancel = context.WithCancel(context.Background())
 		p.bgDone = make(chan struct{})
-		go p.backgroundLoop()
+		go p.backgroundLoop(p.bgDone)
 	}
 	return p
 }
@@ -278,10 +281,15 @@ func (p *oauthTokenProvider) Token(ctx context.Context) (string, error) {
 		return token, nil
 	}
 
-	if p.terminalErr != nil {
+	if p.terminalErr != nil && !p.recoverFromStore() {
 		err := p.terminalErr
 		p.mu.Unlock()
 		return "", err
+	}
+	if !p.invalidated && !p.cred.IsExpired() {
+		token := p.cred.Access
+		p.mu.Unlock()
+		return token, nil
 	}
 
 	if p.refreshing != nil {
@@ -336,16 +344,18 @@ func (p *oauthTokenProvider) runRefresh(ctx context.Context, snapshot *AuthProfi
 		// finds the token the first one stored and adopts it instead.
 		unlock := flock.Lock(DefaultStorePath() + refreshLockSuffix)
 		defer unlock()
-		if stored := storedProfileFromDisk(p.profileID, p.logger); stored != nil &&
-			stored.Access != "" && stored.Access != snapshot.Access && !stored.IsExpired() {
-			p.mu.Lock()
-			p.cred.Access = stored.Access
-			if stored.Refresh != "" {
-				p.cred.Refresh = stored.Refresh
+		if stored := storedProfileFromDisk(p.profileID, p.logger); stored != nil {
+			if stored.Access != "" && stored.Access != snapshot.Access && !stored.IsExpired() {
+				p.adoptStored(stored)
+				return nil
 			}
-			p.cred.Expires = stored.Expires
-			p.mu.Unlock()
-			return nil
+			// The stored access token is no use, but its refresh token is
+			// the live one when it differs from ours: another process
+			// renewed (or the user logged in again) since this one read the
+			// profile, and the server has already retired the token we hold.
+			if stored.Refresh != "" && stored.Refresh != snapshot.Refresh {
+				snapshot.Refresh = stored.Refresh
+			}
 		}
 	}
 	refreshed, err := p.refreshFn(ctx, snapshot, p.logger)
@@ -363,6 +373,57 @@ func (p *oauthTokenProvider) runRefresh(ctx context.Context, snapshot *AuthProfi
 
 	p.persistToStore(refreshed)
 	return nil
+}
+
+// adoptStored takes over the credential another process left in the store.
+func (p *oauthTokenProvider) adoptStored(stored *AuthProfileCredential) {
+	p.mu.Lock()
+	p.cred.Access = stored.Access
+	if stored.Refresh != "" {
+		p.cred.Refresh = stored.Refresh
+	}
+	p.cred.Expires = stored.Expires
+	p.mu.Unlock()
+}
+
+// recoverFromStore lifts the terminal latch when the store holds a refresh
+// token other than the one the server rejected: the user logged in again
+// from another process, so a long-lived holder (daemon, server, an open
+// session) resumes on its own instead of failing until it is restarted.
+// It reports whether the latch was lifted. Called with p.mu held.
+func (p *oauthTokenProvider) recoverFromStore() bool {
+	if p.profileID == "" {
+		return false
+	}
+	dead := p.cred.Refresh
+	p.mu.Unlock()
+	stored := storedProfileFromDisk(p.profileID, p.logger)
+	p.mu.Lock()
+	if p.terminalErr == nil {
+		return true
+	}
+	if stored == nil || stored.Refresh == "" || stored.Refresh == dead {
+		return false
+	}
+	p.cred.Access = stored.Access
+	p.cred.Refresh = stored.Refresh
+	p.cred.Expires = stored.Expires
+	p.terminalErr = nil
+	p.lastErr = nil
+	p.invalidated = false
+	p.restartBackgroundLocked()
+	return true
+}
+
+// restartBackgroundLocked starts the proactive loop again after it ended on
+// a terminal error. Called with p.mu held.
+func (p *oauthTokenProvider) restartBackgroundLocked() {
+	if p.closed || !p.bgStopped {
+		return
+	}
+	p.bgStopped = false
+	p.bgDone = make(chan struct{})
+	go p.backgroundLoop(p.bgDone)
 }
 
 // refreshLockSuffix names the lock that serializes OAuth renewals of the
@@ -419,8 +480,8 @@ func (p *oauthTokenProvider) persistToStore(refreshed *AuthProfileCredential) {
 	}
 }
 
-func (p *oauthTokenProvider) backgroundLoop() {
-	defer close(p.bgDone)
+func (p *oauthTokenProvider) backgroundLoop(done chan struct{}) {
+	defer close(done)
 	for {
 		p.mu.Lock()
 		expires := p.cred.Expires
@@ -447,6 +508,11 @@ func (p *oauthTokenProvider) backgroundLoop() {
 		if _, err := p.Token(p.bgCtx); err != nil {
 			p.mu.Lock()
 			terminal := p.terminalErr != nil
+			if terminal {
+				// Set with the decision, under the lock, so a recovery
+				// that lifts the latch knows this loop is gone.
+				p.bgStopped = true
+			}
 			p.mu.Unlock()
 			if terminal {
 				// The refresh token is dead — retrying only hammers the
