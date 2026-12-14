@@ -255,3 +255,35 @@ func TestToolsFollowWithACursorAndReadAnyJob(t *testing.T) {
 		t.Error("the trail of a job that does not exist is an error")
 	}
 }
+
+// A deleted bot leaves the fleet's numbers: its runs used to stay in the
+// list and in the total of bots it was no longer one of.
+func TestBotStatsLeaveOutADeletedBot(t *testing.T) {
+	c, a := botSession(t)
+	ctx := context.Background()
+	kept := botCall(t, a, "create", `{"name":"kept","when":"every 1h","instructions":"watch"}`).Bot
+	gone := botCall(t, a, "create", `{"name":"gone","when":"every 1h","instructions":"watch"}`).Bot
+	also := botCall(t, a, "create", `{"name":"also","when":"every 1h","instructions":"watch"}`).Bot
+	writeBotRun(t, c, kept.ID, "kept", scheduler.OutcomeSuccess, "")
+	writeBotRun(t, c, also.ID, "also", scheduler.OutcomeSuccess, "")
+	writeBotRun(t, c, gone.ID, "gone", scheduler.OutcomeFailed, scheduler.ReasonProvider)
+	writeBotRun(t, c, gone.ID, "gone", scheduler.OutcomeFailed, scheduler.ReasonProvider)
+
+	before, err := a.botStats(ctx, "", 0)
+	if err != nil || len(before) != 4 || before[3].Stats.Runs != 4 {
+		t.Fatalf("three bots and their total before the delete: %+v, %v", before, err)
+	}
+	botCall(t, a, "delete", `{"name":"gone"}`)
+	after, err := a.botStats(ctx, "", 0)
+	if err != nil || len(after) != 3 {
+		t.Fatalf("two bots and their total after the delete: %+v, %v", after, err)
+	}
+	for _, row := range after {
+		if row.Name == "gone" {
+			t.Errorf("a deleted bot is not a row of the fleet: %+v", row)
+		}
+	}
+	if total := after[2]; total.Name != botStatsTotal || total.Stats.Runs != 2 || total.Stats.Failed != 0 {
+		t.Errorf("the total counts the bots that exist: %+v", total.Stats)
+	}
+}

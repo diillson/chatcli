@@ -92,7 +92,7 @@ func TestBotToolReachesTheSameOperationInEveryShape(t *testing.T) {
 
 func TestBotToolDescribesItself(t *testing.T) {
 	p := NewBuiltinBotPlugin()
-	if p.Name() != "@bot" || p.Version() != "1.5.2" || p.Path() != "" || p.Description() == "" {
+	if p.Name() != "@bot" || p.Version() != "1.5.3" || p.Path() != "" || p.Description() == "" {
 		t.Fatalf("unexpected identity: %s %s", p.Name(), p.Version())
 	}
 	var schema struct {

@@ -92,8 +92,9 @@ func (a *schedulerPluginAdapter) botTrail(ctx context.Context, ref string, runs 
 	return &view, scheduler.LastRuns(scheduler.GroupTrail(entries), runs), nil
 }
 
-// botStats returns the numbers of one bot, or of every bot (ended ones
-// included) followed by their total when ref is empty.
+// botStats returns the numbers of one bot, or of every bot that exists
+// followed by their total when ref is empty. A deleted bot is out of both:
+// its runs showed up in the totals of a fleet it was no longer part of.
 func (a *schedulerPluginAdapter) botStats(ctx context.Context, ref string, days int) ([]BotStats, error) {
 	var bots []BotView
 	if ref != "" {
@@ -103,7 +104,7 @@ func (a *schedulerPluginAdapter) botStats(ctx context.Context, ref string, days 
 		}
 		bots = []BotView{botViewOf(job, false)}
 	} else {
-		all, err := a.botList(ctx, true)
+		all, err := a.botList(ctx, false)
 		if err != nil {
 			return nil, err
 		}
