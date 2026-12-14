@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.241.0](https://github.com/diillson/chatcli/compare/v1.240.1...v1.241.0) (2026-12-14)
+
+
+### Features
+
+* **bots:** give a bot an end by date, time, cron expression or number of runs ([#2095](https://github.com/diillson/chatcli/issues/2095)) ([668f4ec](https://github.com/diillson/chatcli/commit/668f4ec6335f657764dfeafae6aef0491950a46c))
+
 ## [1.240.1](https://github.com/diillson/chatcli/compare/v1.240.0...v1.240.1) (2026-12-14)
 
 
