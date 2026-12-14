@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.240.1](https://github.com/diillson/chatcli/compare/v1.240.0...v1.240.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* **bots:** leave a deleted bot out of the fleet's numbers ([#2093](https://github.com/diillson/chatcli/issues/2093)) ([b75ac54](https://github.com/diillson/chatcli/commit/b75ac54f398a7894cc2374b8009c0ab9547f1847))
+
 ## [1.240.0](https://github.com/diillson/chatcli/compare/v1.239.0...v1.240.0) (2026-12-14)
 
 
