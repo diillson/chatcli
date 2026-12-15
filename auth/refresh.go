@@ -52,17 +52,12 @@ func RefreshOAuth(ctx context.Context, cred *AuthProfileCredential, logger *zap.
 			"client_id":     clientID,
 			"refresh_token": refresh,
 		}
+		// One endpoint only. The console.anthropic.com token endpoint this
+		// used to fall back to was retired (it answers 404 to everything),
+		// and retrying there replaced the real answer of the live endpoint,
+		// notably a terminal invalid_grant, with that 404: the dead refresh
+		// token then looked like a passing failure and was retried forever.
 		tr, err = exchangeAnthropicToken(ctx, tokenURL, payload)
-		// Fallback: refresh tokens issued by the legacy console.anthropic.com
-		// endpoint may not be accepted by platform.claude.com yet. Try legacy
-		// endpoint if the primary one returns auth/invalid-request errors.
-		if err != nil && tokenURL != AnthropicTokenURLLegacy {
-			logger.Warn("anthropic refresh failed on primary endpoint, retrying on legacy",
-				zap.String("primary", tokenURL),
-				zap.Error(err),
-			)
-			tr, err = exchangeAnthropicToken(ctx, AnthropicTokenURLLegacy, payload)
-		}
 	} else {
 		tr, err = exchangeOAuthToken(ctx, logger, tokenURL, map[string]any{
 			"grant_type":    "refresh_token",

@@ -224,7 +224,7 @@ func TestNov2026_RetiredModelsLeftTheRegistry(t *testing.T) {
 	}
 	// The models next to them stay.
 	for provider, id := range map[string]string{
-		ProviderOpenAI:     "o3",
+		ProviderOpenAI:     "gpt-4o",
 		ProviderOpenRouter: "anthropic/claude-sonnet-5",
 		ProviderBedrock:    "global.anthropic.claude-sonnet-4-5-20250929-v1:0",
 	} {

@@ -105,6 +105,28 @@ var registry = []ModelMeta{
 	// prompt as a leading developer message instead, which keeps it first
 	// and cacheable (llm/openairesponses). Listed ahead of the 6.1 pair
 	// and of Astra, whose loose "gpt-6" alias is a prefix of these ids.
+	// gpt-6.3-astra (Dec 11 2026, developers.openai.com/api/docs/models/
+	// gpt-6.3-astra): the 6.3 refresh of the top tier alone — no 6.3 Sol,
+	// Terra or Luna, no dated snapshot. Same shape and price as 6.2 Astra:
+	// 1,050,000 context (922K addressable as input), 128,000 max output,
+	// $8/$40 with cached input at 5% and the 2x/1.5x tier above 272K
+	// input. It adds audio input on the Responses API, which this client
+	// does not send. Efforts low|medium|high|xhigh|max. Pro mode and the
+	// Ultrafast tier of 6.2 are gone; neither was ever sent from here.
+	// The effort probe of Nov 19 no longer tells models apart: on Dec 14
+	// /v1/responses answered an invalid effort with the same seven-value
+	// list for every id, o3 and gpt-4o included, so the documented set
+	// stands. Ahead of the 6.2 pair and of Astra's loose "gpt-6" alias.
+	{
+		ID:              "gpt-6.3-astra",
+		Aliases:         []string{"gpt-6.3-astra", "gpt-6-3-astra", "gpt-6.3"},
+		DisplayName:     "GPT-6.3 Astra",
+		Provider:        ProviderOpenAI,
+		ContextWindow:   1050000,
+		MaxOutputTokens: 128000,
+		PreferredAPI:    APIResponses,
+		Capabilities:    []string{"vision", "tools", "json_mode"},
+	},
 	{
 		ID:              "gpt-6.2-astra",
 		Aliases:         []string{"gpt-6.2-astra", "gpt-6-2-astra"},
@@ -365,9 +387,12 @@ var registry = []ModelMeta{
 		Capabilities:    []string{"vision", "json_mode", "tools"},
 	},
 	{
-		// gpt-5 (Aug 7 2025), incl. mini/nano/pro: 400K context, 128K max
-		// output. Previous catalog (128K/16K) was inherited from GPT-4o
-		// and undercounted by ~3× on context, ~8× on output.
+		// The GPT-5 generation profile: 400K context, 128K max output.
+		// gpt-5, gpt-5-mini, gpt-5-nano and gpt-5-pro were shut down on
+		// Dec 11 2026 (developers.openai.com/api/docs/deprecations; /v1/
+		// models stopped listing them). The entry stays for gpt-5.1, which
+		// serves until Apr 1 2027, and for the 5.x ids without an entry of
+		// their own (gpt-5.2-pro, gpt-5.3-codex), which ride it by prefix.
 		ID:              "gpt-5",
 		Aliases:         []string{"gpt-5", "gpt-5.1", "gpt-5-mini", "gpt-5-nano", "gpt-5-pro"},
 		DisplayName:     "GPT-5",
@@ -378,24 +403,13 @@ var registry = []ModelMeta{
 		Capabilities:    []string{"json_mode", "tools", "vision"},
 	},
 	// ── OpenAI o-series reasoning models ──────────────────────────
-	// o3-mini, o4-mini and gpt-4.1-nano were shut down by OpenAI on Oct
-	// 23 2026 (developers.openai.com/api/docs/deprecations) and removed
-	// here on Nov 10 2026; llm/pricing keeps their rates so old session
-	// logs still price. The dated o3/gpt-5 snapshots follow on Dec 11
-	// 2026 (the bare o3 and gpt-5 aliases are not on the list), and the
-	// remaining GPT-4o / GPT-4.1 snapshots on Jan 14 2027 — those stay
-	// until the date passes: removing a model that still serves would
-	// only mis-size live calls.
-	{
-		ID:              "o3",
-		Aliases:         []string{"o3"},
-		DisplayName:     "o3",
-		Provider:        ProviderOpenAI,
-		ContextWindow:   200000,
-		MaxOutputTokens: 100000,
-		PreferredAPI:    APIResponses,
-		Capabilities:    []string{"vision", "reasoning", "tools", "json_mode"},
-	},
+	// The o-series is gone from the catalog: o3-mini, o4-mini and
+	// gpt-4.1-nano were shut down by OpenAI on Oct 23 2026, o3 and o3-pro
+	// on Dec 11 2026 (developers.openai.com/api/docs/deprecations; /v1/
+	// models stopped listing o3). llm/pricing keeps their rates so old
+	// session logs still price. The remaining GPT-4o / GPT-4.1 snapshots
+	// follow on Jan 14 2027 — those stay until the date passes: removing
+	// a model that still serves would only mis-size live calls.
 	// ── OpenAI GPT-4.1 family ─────────────────────────────────────
 	{
 		ID:              "gpt-4.1",
@@ -448,21 +462,6 @@ var registry = []ModelMeta{
 	// naming them fail server-side, so a catalog entry only misleads
 	// sizing. Bedrock keeps its own lifecycle — the ones AWS still serves
 	// stay in the ProviderBedrock block.
-	{
-		// Sonnet 4.5: 200K context, 64K max output. 1M context available
-		// via beta header; default registry tracks the GA limit.
-		// Deprecated Sep 30 2026, retires on the Claude API Nov 30 2026
-		// (model-deprecations; replacement claude-sonnet-5-5).
-		ID:              "claude-sonnet-4-5",
-		Aliases:         []string{"claude-4-5-sonnet", "sonnet-4-5", "claude-4-5-sonnet-", "claude-sonnet-4-5-"},
-		DisplayName:     "Claude sonnet 4.5",
-		Provider:        ProviderClaudeAI,
-		ContextWindow:   200000,
-		MaxOutputTokens: 64000,
-		PreferredAPI:    APIAnthropicMessages,
-		APIVersion:      config.ClaudeAIAPIVersionDefault,
-		Capabilities:    []string{"vision", "json_mode", "tools", "extended_thinking"},
-	},
 	{
 		// Sonnet 4.6: 1M context, 128K max output on the synchronous
 		// Messages API (platform.claude.com/docs/en/models/sonnet-4-6/
@@ -1149,6 +1148,19 @@ var registry = []ModelMeta{
 	// On Dec 14 2026 GitHub retires Gemini 4 Argon (→ Carbon), Gemini 3.8
 	// Flash (→ Hydrogen), Fable 5, Haiku 4.5, Grok 4.6 and Kimi K3.
 	{
+		// GPT-6.3 Astra (GA in Copilot Dec 11 2026, github.blog/changelog/
+		// 2026-12-11-gpt-6-3-astra-in-github-copilot): Pro+, Max, Business
+		// and Enterprise, billed at the provider's list price.
+		ID:              "gpt-6.3-astra",
+		Aliases:         []string{"copilot-gpt-6.3-astra", "copilot-gpt-6-3-astra", "gpt-6-3-astra"},
+		DisplayName:     "GPT-6.3 Astra (Copilot)",
+		Provider:        ProviderCopilot,
+		ContextWindow:   1050000,
+		MaxOutputTokens: 128000,
+		PreferredAPI:    APIChatCompletions,
+		Capabilities:    []string{"vision", "tools", "json_mode"},
+	},
+	{
 		ID:              "gpt-6.2-astra",
 		Aliases:         []string{"copilot-gpt-6.2-astra", "copilot-gpt-6-2-astra", "gpt-6-2-astra"},
 		DisplayName:     "GPT-6.2 Astra (Copilot)",
@@ -1425,6 +1437,23 @@ var registry = []ModelMeta{
 	// so generic alias prefixes ("glm-5") don't shadow the more specific
 	// "glm-5.1" / "glm-5-turbo" tags.
 	{
+		// GLM-5.4 (listed by the API since Nov 23 2026, docs.z.ai/guides/
+		// llm/glm-5.4): 1M context, 128K max output; text, image, video
+		// and file in. It always thinks: thinking.type=disabled is a 400
+		// (code 1210, seen live Dec 14 2026 — the client drops a disabled
+		// ZAI_THINKING for it) and reasoning_effort takes low|high|max,
+		// default max. Tool calling and JSON output. $1.40/$4.40 per MTok,
+		// cached input $0.26 — GLM-5.3's price. No variants yet.
+		ID:              "glm-5.4",
+		Aliases:         []string{"glm-5.4", "glm-5-4"},
+		DisplayName:     "GLM-5.4 (1M context)",
+		Provider:        ProviderZAI,
+		ContextWindow:   1000000,
+		MaxOutputTokens: 128000,
+		PreferredAPI:    APIChatCompletions,
+		Capabilities:    []string{"tools", "json_mode", "vision"},
+	},
+	{
 		// GLM-5.3-FlashX-Legal (listed Nov 2026, docs.z.ai/guides/vlm/
 		// glm-5.3-flash "Model Code" + pricing page): the legal-domain
 		// variant of FlashX, same 1M / 128K profile and the same price
@@ -1601,6 +1630,55 @@ var registry = []ModelMeta{
 	// above, which already carries the right window.
 
 	// MiniMax Models
+	{
+		// MiniMax-M4-Highspeed (listed Dec 8 2026, platform.minimax.io
+		// guides/text-models-matrix + pricing-paygo): M4 at 2-3x the output
+		// speed and twice the price — $1.60/$6.20 per MTok, cache reads
+		// $0.10; pay-as-you-go only. Ahead of M4, a prefix of this id.
+		ID:              "MiniMax-M4-Highspeed",
+		Aliases:         []string{"minimax-m4-highspeed", "m4-highspeed"},
+		DisplayName:     "MiniMax M4 Highspeed",
+		Provider:        ProviderMiniMax,
+		ContextWindow:   1000000,
+		MaxOutputTokens: 128000,
+		PreferredAPI:    APIChatCompletions,
+		Capabilities:    []string{"tools", "vision"},
+	},
+	{
+		// MiniMax-M4 (Dec 3 2026, platform.minimax.io release notes): the
+		// current flagship. 1,000,000 context; output 128,000 by default
+		// (ceiling 256,000). Text, image and video in. It always thinks
+		// (adaptive, default effort max; disabling is a 400) and takes no
+		// temperature, top_p or service_tier — this client sends none of
+		// them. Flat $0.80/$3.10 per MTok, cache reads $0.05, no
+		// long-context tier. The account had no balance on Dec 14 2026, so
+		// the direct endpoint was not exercised; the model answered through
+		// OpenRouter.
+		ID:              "MiniMax-M4",
+		Aliases:         []string{"minimax-m4", "m4"},
+		DisplayName:     "MiniMax M4",
+		Provider:        ProviderMiniMax,
+		ContextWindow:   1000000,
+		MaxOutputTokens: 128000,
+		PreferredAPI:    APIChatCompletions,
+		Capabilities:    []string{"tools", "vision"},
+	},
+	{
+		// DeepSeek-Flash (listed by MiniMax's /v1/models since Nov 30
+		// 2026): DeepSeek V4.1 Flash served by MiniMax. 1M context; output
+		// up to 64,000 with thinking on (its default), 8,000 with it off.
+		// Text and image in. $0.30/$1.20 per MTok at peak hours (half
+		// off-peak; the peak price is the one accounted), cache reads
+		// $0.006.
+		ID:              "DeepSeek-Flash",
+		Aliases:         []string{"deepseek-flash"},
+		DisplayName:     "DeepSeek Flash (MiniMax)",
+		Provider:        ProviderMiniMax,
+		ContextWindow:   1000000,
+		MaxOutputTokens: 64000,
+		PreferredAPI:    APIChatCompletions,
+		Capabilities:    []string{"tools", "vision"},
+	},
 	{
 		// MiniMax-M3.1-Flash (Oct 19 2026, platform.minimax.io release
 		// notes + guides/text-generation): the fast open-weight tier and
@@ -1951,6 +2029,47 @@ var registry = []ModelMeta{
 	// itself); the ":batch" and "-pro" siblings stay out. Listing max
 	// outputs of 0.9x the context are an artifact — the vendor cap is used.
 	{
+		// openai/gpt-6.3-astra (listed Dec 11 2026, openrouter.ai/api/v1/
+		// models): 1.05M ctx, 128K out, $8/$40 with cache read $0.40 and
+		// write $10. Answered a live call on Dec 14 2026.
+		ID:              "openai/gpt-6.3-astra",
+		Aliases:         []string{"openrouter-gpt-6.3-astra", "openrouter-gpt-6-3-astra", "openai/gpt-6-3-astra"},
+		DisplayName:     "GPT-6.3 Astra (OpenRouter)",
+		Provider:        ProviderOpenRouter,
+		ContextWindow:   1050000,
+		MaxOutputTokens: 128000,
+		PreferredAPI:    APIChatCompletions,
+		Capabilities:    []string{"vision", "tools", "json_mode"},
+	},
+	{
+		// z-ai/glm-5.4 (listed Dec 2 2026): 1,048,576 ctx, $1.40/$4.40
+		// with cache read $0.26; text, image and video in; reasoning is
+		// always on. Z.AI's 128K output cap is used, not the listing's
+		// 0.9x-of-context artifact. Answered a live call on Dec 14 2026.
+		ID:              "z-ai/glm-5.4",
+		Aliases:         []string{"openrouter-glm-5.4", "openrouter-glm-5-4", "z-ai/glm-5-4"},
+		DisplayName:     "GLM-5.4 (OpenRouter)",
+		Provider:        ProviderOpenRouter,
+		ContextWindow:   1048576,
+		MaxOutputTokens: 128000,
+		PreferredAPI:    APIChatCompletions,
+		Capabilities:    []string{"vision", "tools", "json_mode"},
+	},
+	{
+		// minimax/minimax-m4 (listed Dec 3 2026): 1,000,000 ctx, $0.80/
+		// $3.10 with cache read $0.05; text, image and video in; reasoning
+		// is always on. MiniMax's 128K default output is used. Answered a
+		// live call on Dec 14 2026.
+		ID:              "minimax/minimax-m4",
+		Aliases:         []string{"openrouter-minimax-m4"},
+		DisplayName:     "MiniMax M4 (OpenRouter)",
+		Provider:        ProviderOpenRouter,
+		ContextWindow:   1000000,
+		MaxOutputTokens: 128000,
+		PreferredAPI:    APIChatCompletions,
+		Capabilities:    []string{"vision", "tools"},
+	},
+	{
 		// openai/gpt-6.2-astra and openai/gpt-6.2-sol (listed Nov 17 2026,
 		// openrouter.ai/api/v1/models): 1.05M ctx, 128K out; Astra $8/$40
 		// with cache read $0.40 and write $10, Sol $2/$10 with $0.10 / $2.50.
@@ -2224,26 +2343,6 @@ var registry = []ModelMeta{
 		PreferredAPI:    APIChatCompletions,
 		Capabilities:    []string{"vision", "tools", "json_mode"},
 	},
-	{
-		ID:              "google/gemini-2.5-pro",
-		Aliases:         []string{"openrouter-gemini-2.5-pro"},
-		DisplayName:     "Gemini 2.5 Pro (OpenRouter)",
-		Provider:        ProviderOpenRouter,
-		ContextWindow:   1000000,
-		MaxOutputTokens: 65536,
-		PreferredAPI:    APIChatCompletions,
-		Capabilities:    []string{"vision", "tools", "json_mode"},
-	},
-	{
-		ID:              "google/gemini-2.5-flash",
-		Aliases:         []string{"openrouter-gemini-2.5-flash"},
-		DisplayName:     "Gemini 2.5 Flash (OpenRouter)",
-		Provider:        ProviderOpenRouter,
-		ContextWindow:   1000000,
-		MaxOutputTokens: 65536,
-		PreferredAPI:    APIChatCompletions,
-		Capabilities:    []string{"vision", "tools", "json_mode"},
-	},
 	// Removed on Nov 10 2026: anthropic/claude-sonnet-4, anthropic/
 	// claude-opus-4 and deepseek/deepseek-r1 — OpenRouter answers 404
 	// "no longer available on OpenRouter: no provider serves this model
@@ -2257,16 +2356,6 @@ var registry = []ModelMeta{
 		MaxOutputTokens: 65536,
 		PreferredAPI:    APIChatCompletions,
 		Capabilities:    []string{"vision", "tools"},
-	},
-	{
-		ID:              "mistralai/mistral-large",
-		Aliases:         []string{"openrouter-mistral-large"},
-		DisplayName:     "Mistral Large (OpenRouter)",
-		Provider:        ProviderOpenRouter,
-		ContextWindow:   128000,
-		MaxOutputTokens: 32768,
-		PreferredAPI:    APIChatCompletions,
-		Capabilities:    []string{"tools", "json_mode"},
 	},
 
 	// ── AWS Bedrock — Anthropic Claude ───────────────────────────────

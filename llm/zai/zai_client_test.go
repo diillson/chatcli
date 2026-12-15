@@ -466,13 +466,32 @@ func TestZAIClient_ThinkingModeInjection(t *testing.T) {
 
 	t.Run("disabled", func(t *testing.T) {
 		t.Setenv("ZAI_THINKING", "off")
-		c := newClient()
+		c := NewZAIClient(context.Background(), testProvider("k"), "glm-5.2", logger, 1, 0)
+		c.apiURL = server.URL
 
 		_, err := c.SendPrompt(context.Background(), "Hi", history, 100)
 		require.NoError(t, err)
 		thinking, ok := payload["thinking"].(map[string]interface{})
 		require.True(t, ok)
 		assert.Equal(t, "disabled", thinking["type"])
+	})
+
+	// GLM-5.3 and GLM-5.4 refuse thinking.type=disabled with a 400, so the
+	// preference is dropped for them instead of failing every call.
+	t.Run("disabled is dropped for models that always think", func(t *testing.T) {
+		t.Setenv("ZAI_THINKING", "off")
+		for _, model := range []string{"glm-5.4", "glm-5.3", "glm-5.3-flash", "GLM-5-4"} {
+			c := NewZAIClient(context.Background(), testProvider("k"), model, logger, 1, 0)
+			c.apiURL = server.URL
+			_, err := c.SendPrompt(context.Background(), "Hi", history, 100)
+			require.NoError(t, err)
+			_, has := payload["thinking"]
+			assert.False(t, has, "%s: thinking must not be sent", model)
+			_, err = c.SendPromptWithTools(context.Background(), "Hi", history, nil, 100)
+			require.NoError(t, err)
+			_, has = payload["thinking"]
+			assert.False(t, has, "%s: thinking must not be sent with tools", model)
+		}
 	})
 
 	t.Run("unset keeps backend default", func(t *testing.T) {

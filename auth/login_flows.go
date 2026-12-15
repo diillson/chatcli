@@ -40,6 +40,13 @@ const (
 	AnthropicRedirectURILegacy = "https://console.anthropic.com/oauth/code/callback" //#nosec G101 -- public OAuth redirect URI
 	AnthropicLegacyScopes      = "org:create_api_key user:profile user:inference"
 
+	// The paste flow's code page and token endpoint. console.anthropic.com
+	// moved to platform.claude.com: its pages redirect there and its token
+	// endpoint was retired (404), so the paste flow exchanges the code where
+	// the loopback flow does. The console constants above stay for callers
+	// that still reference them.
+	anthropicPasteRedirectURI = "https://platform.claude.com/oauth/code/callback" //#nosec G101 -- public OAuth redirect URI
+
 	// OpenAI Codex OAuth
 	defaultOpenAICodexClientID = "app_EMoamEEZ73f0CkXaXp7hrann"
 	OpenAIAuthURL              = "https://auth.openai.com/oauth/authorize"
@@ -227,7 +234,8 @@ func loginAnthropicLocalhost(ctx context.Context, logger *zap.Logger) (string, e
 	return profileID, nil
 }
 
-// loginAnthropicLegacyPaste runs the legacy paste flow (console.anthropic.com redirect).
+// loginAnthropicLegacyPaste runs the paste flow: the browser shows the code
+// on platform.claude.com and the user pastes it here.
 func loginAnthropicLegacyPaste(ctx context.Context, logger *zap.Logger) (string, error) {
 	pkce, err := GeneratePKCE()
 	if err != nil {
@@ -238,7 +246,7 @@ func loginAnthropicLegacyPaste(ctx context.Context, logger *zap.Logger) (string,
 	q.Set("code", "true")
 	q.Set("client_id", AnthropicOAuthClientID)
 	q.Set("response_type", "code")
-	q.Set("redirect_uri", AnthropicRedirectURILegacy)
+	q.Set("redirect_uri", anthropicPasteRedirectURI)
 	q.Set("scope", AnthropicLegacyScopes)
 	q.Set("code_challenge", pkce.Challenge)
 	q.Set("code_challenge_method", "S256")
@@ -280,12 +288,12 @@ func loginAnthropicLegacyPaste(ctx context.Context, logger *zap.Logger) (string,
 		return "", fmt.Errorf("%s", i18n.T("auth.login.anthropic_code_required"))
 	}
 
-	tr, err := exchangeAnthropicToken(ctx, AnthropicTokenURLLegacy, map[string]any{
+	tr, err := exchangeAnthropicToken(ctx, AnthropicTokenURL, map[string]any{
 		"grant_type":    "authorization_code",
 		"client_id":     AnthropicOAuthClientID,
 		"code":          code,
 		"state":         state,
-		"redirect_uri":  AnthropicRedirectURILegacy,
+		"redirect_uri":  anthropicPasteRedirectURI,
 		"code_verifier": pkce.Verifier,
 	})
 	if err != nil {
