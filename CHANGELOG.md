@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.243.0](https://github.com/diillson/chatcli/compare/v1.242.0...v1.243.0) (2026-12-15)
+
+
+### Features
+
+* **mcp:** log in with a pre-registered OAuth client ([#2106](https://github.com/diillson/chatcli/issues/2106)) ([201e453](https://github.com/diillson/chatcli/commit/201e45329ad75d68e0a3892edf7cbba010f476f6))
+* **mcp:** read the server configs of other MCP clients ([#2107](https://github.com/diillson/chatcli/issues/2107)) ([ea6b931](https://github.com/diillson/chatcli/commit/ea6b9318026abf309e8272476b0f5e9f9bbf5c50))
+
+
+### Bug Fixes
+
+* **scheduler:** take the job lock where an edit can meet a fire ([#2109](https://github.com/diillson/chatcli/issues/2109)) ([dc79d0b](https://github.com/diillson/chatcli/commit/dc79d0b6e3fd574f3f62d134d658dd148931056d))
+
 ## [1.242.0](https://github.com/diillson/chatcli/compare/v1.241.0...v1.242.0) (2026-12-15)
 
 
