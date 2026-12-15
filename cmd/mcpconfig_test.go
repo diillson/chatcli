@@ -12,8 +12,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/diillson/chatcli/cli/mcp"
 	"github.com/diillson/chatcli/i18n"
 )
+
+// mcpConfigFile is the strict shape of a file written by `mcp add`.
+type mcpConfigFile struct {
+	Servers []mcp.ServerConfig `json:"mcpServers"`
+}
 
 // withTempMCPHome points the config path at a temp HOME so tests never touch
 // the real ~/.chatcli/mcp_servers.json.
@@ -164,5 +170,87 @@ func TestMCPConfig_PreservesUnknownKeysAndDisabled(t *testing.T) {
 		if s.Name == "new" && s.Enabled {
 			t.Fatal("--disabled must persist enabled=false")
 		}
+	}
+}
+
+func TestMCPConfig_AddWithOAuthClient(t *testing.T) {
+	path := withTempMCPHome(t)
+	if err := RunMCPConfig([]string{"add", "--transport", "http", "corp", "https://mcp.example.com/mcp",
+		"--client-id", "client-1", "--client-secret", "${SECRET}", "--oauth-scope", "a", "--oauth-scope", "b",
+		"--oauth-resource", "", "--callback-port", "9000"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := RunMCPConfig([]string{"add", "--transport", "http", "plain", "https://mcp.example.com/mcp"}); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(path)
+	var file mcpConfigFile
+	if err := json.Unmarshal(data, &file); err != nil {
+		t.Fatal(err)
+	}
+	o := file.Servers[0].OAuth
+	if o == nil || o.ClientID != "client-1" || o.ClientSecret != "${SECRET}" || len(o.Scopes) != 2 ||
+		o.CallbackPort != 9000 || o.Resource == nil || *o.Resource != "" {
+		t.Errorf("oauth = %+v", o)
+	}
+	if file.Servers[1].OAuth != nil {
+		t.Errorf("oauth without flags = %+v", file.Servers[1].OAuth)
+	}
+}
+
+func TestMCPConfig_AddJSON(t *testing.T) {
+	path := withTempMCPHome(t)
+	seed := "{\n  // mine\n  \"mcpServers\": {\n    \"a\": {\"command\": \"x\"}\n    // \"off\": {}\n  }\n}\n"
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(seed), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"add-json", "b", `{"type":"http","url":"https://mcp.example.com/mcp","oauth":{"clientId":"client-1"}} // note`},
+		{"add-json", `{"mcpServers":{"c":{"command":"y"},"d":{"command":"z"}}}`},
+		{"remove", "c"},
+		{"list"},
+		{"get", "b"},
+	} {
+		if err := RunMCPConfig(args); err != nil {
+			t.Fatalf("%v: %v", args, err)
+		}
+	}
+	data, _ := os.ReadFile(path)
+	parsed, err := mcp.ParseConfig(data)
+	if err != nil || len(parsed.Servers) != 3 {
+		t.Fatalf("servers = %+v, %v\n%s", parsed, err, data)
+	}
+	if !strings.Contains(string(data), "// mine") || !strings.Contains(string(data), `// "off"`) {
+		t.Errorf("comments lost:\n%s", data)
+	}
+	for _, args := range [][]string{
+		{"add-json"}, {"add-json", "x", "{"}, {"add-json", "x", "{}"}, {"add-json", "{}"},
+		{"add-json", "x", `{"command":"x","args":"oops"}`}, {"add-json", "a", "b", "c"}, {"remove", "nope"},
+	} {
+		if err := RunMCPConfig(args); err == nil {
+			t.Errorf("%v was accepted", args)
+		}
+	}
+}
+
+func TestMCPConfig_BrokenFileIsNotOverwritten(t *testing.T) {
+	path := withTempMCPHome(t)
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	const broken = `{"mcpServers": {"a" }`
+	if err := os.WriteFile(path, []byte(broken), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"add", "b", "--", "x"}, {"remove", "a"}, {"list"}, {"get", "a"}} {
+		if err := RunMCPConfig(args); err == nil {
+			t.Errorf("%v succeeded on a broken file", args)
+		}
+	}
+	if data, _ := os.ReadFile(path); string(data) != broken {
+		t.Errorf("file changed: %s", data)
 	}
 }

@@ -143,6 +143,7 @@ func (cli *ChatCLI) mcpShowStatus(filter string) {
 	fmt.Println(uiBox("🔌", i18n.T("mcp.cmd.box_title"), ColorCyan))
 	p := uiPrefix(ColorCyan)
 
+	cli.renderMCPConfigIssues(p)
 	if len(statuses) == 0 {
 		fmt.Println(p + colorize(i18n.T("mcp.cmd.no_servers"), ColorGray))
 		fmt.Println(uiBoxEnd(ColorCyan))
@@ -437,6 +438,7 @@ func (cli *ChatCLI) mcpReload() {
 		return
 	}
 	cli.mcpForgetUserStops(diff)
+	cli.renderMCPConfigIssues("  ")
 	total := len(diff.Started) + len(diff.Stopped) + len(diff.Updated)
 	if total == 0 {
 		fmt.Println(colorize("  "+i18n.T("mcp.cmd.reload_no_changes"), ColorGray))
@@ -587,6 +589,21 @@ func (cli *ChatCLI) renderMCPServerMetadata(prefix string, cfg mcp.ServerConfig)
 		fmt.Println(prefix + fmt.Sprintf("    %s%s%s",
 			ColorGray, i18n.T("mcp.cmd.hidden_tools_count", hidden), ColorReset))
 	}
+}
+
+// renderMCPConfigIssues prints what the last read of the MCP config could not
+// use: one line per skipped entry, or the syntax error of the whole file.
+func (cli *ChatCLI) renderMCPConfigIssues(prefix string) {
+	for _, issue := range cli.mcpManager.ConfigIssues() {
+		fmt.Println(prefix + colorize(kit.Plain("⚠")+" "+mcpConfigIssueText(issue), ColorYellow))
+	}
+}
+
+func mcpConfigIssueText(issue mcp.ConfigIssue) string {
+	if issue.Server == "" {
+		return i18n.T("mcp.config.issue_file", issue.Err)
+	}
+	return i18n.T("mcp.config.issue_server", issue.Server, issue.Err)
 }
 
 // mcpCategoryTagsLine builds the "[category]  #tag1 #tag2" string,
