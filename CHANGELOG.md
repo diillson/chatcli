@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.242.0](https://github.com/diillson/chatcli/compare/v1.241.0...v1.242.0) (2026-12-15)
+
+
+### Features
+
+* **catalog:** add GPT-6.3 Astra, GLM-5.4 and MiniMax M4 and drop retired models ([#2101](https://github.com/diillson/chatcli/issues/2101)) ([164b962](https://github.com/diillson/chatcli/commit/164b96266b319307e0bf6764d097aad1602b1c63))
+
+
+### Bug Fixes
+
+* **auth:** stop retrying a dead Anthropic refresh token on a retired endpoint ([#2100](https://github.com/diillson/chatcli/issues/2100)) ([ed11857](https://github.com/diillson/chatcli/commit/ed1185750c585b0d6e54fe749eee8f55376e3228))
+* **moa:** suggest models that are still served when none is configured ([#2103](https://github.com/diillson/chatcli/issues/2103)) ([87bbe32](https://github.com/diillson/chatcli/commit/87bbe32064ee2f55c76b14c2ad1fcb317fe0161e))
+
 ## [1.241.0](https://github.com/diillson/chatcli/compare/v1.240.1...v1.241.0) (2026-12-14)
 
 
