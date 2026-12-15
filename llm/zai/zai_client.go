@@ -155,8 +155,28 @@ func (c *ZAIClient) applyThinking(payload map[string]interface{}) {
 	case "enabled":
 		payload["thinking"] = map[string]interface{}{"type": "enabled", "clear_thinking": false}
 	case "disabled":
+		if alwaysThinks(c.model) {
+			// The API refuses the request outright (400, code 1210), so
+			// the preference is dropped for these models instead of
+			// failing every call.
+			return
+		}
 		payload["thinking"] = map[string]interface{}{"type": "disabled"}
 	}
+}
+
+// alwaysThinks reports whether a GLM model cannot have its reasoning turned
+// off: the GLM-5.3 family and GLM-5.4 answer thinking.type=disabled with
+// "This model always engages in thinking and cannot be disabled" (seen live
+// on glm-5.3, glm-5.3-flash and glm-5.4, Dec 14 2026). Earlier models take
+// it.
+func alwaysThinks(model string) bool {
+	m := strings.ToLower(strings.TrimSpace(model))
+	if meta, ok := catalog.Resolve(catalog.ProviderZAI, m); ok {
+		m = strings.ToLower(meta.ID)
+	}
+	return strings.HasPrefix(m, "glm-5.3") || strings.HasPrefix(m, "glm-5.4") ||
+		strings.HasPrefix(m, "glm-5-3") || strings.HasPrefix(m, "glm-5-4")
 }
 
 // GetModelName retorna o nome amigável do modelo ZAI via catálogo.
