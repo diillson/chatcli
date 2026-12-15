@@ -11,6 +11,7 @@
 package mcp
 
 import (
+	"encoding/json"
 	"time"
 
 	"github.com/diillson/chatcli/utils"
@@ -28,10 +29,15 @@ const (
 // logToolRequest records the params of a tools/call as they are sent, with
 // secrets masked.
 func (m *Manager) logToolRequest(server string, params toolCallParams) {
+	raw, err := json.Marshal(params)
+	if err != nil {
+		// The transport fails on the same value and its error is logged.
+		return
+	}
 	m.logger.Info("MCP tools/call sent",
 		zap.String("server", server),
 		zap.String("tool", params.Name),
-		zap.String("params", utils.RedactJSONForLog(params, maxLoggedCallBytes)))
+		zap.String("params", utils.RedactJSONForLog(raw, maxLoggedCallBytes)))
 }
 
 // logToolFailure records why a tools/call failed, in the server's words.

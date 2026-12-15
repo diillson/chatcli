@@ -422,17 +422,11 @@ func redactJSONValue(v interface{}) interface{} {
 	}
 }
 
-// RedactJSONForLog returns v as JSON fit for a log line: the values of
-// fields that carry secrets and text that looks like a credential are
-// masked, and the result is cut at maxBytes. Field names and every other
-// value are kept as they are, and v is not changed.
-func RedactJSONForLog(v interface{}, maxBytes int) string {
-	raw, err := json.Marshal(v)
-	if err != nil {
-		return "[not JSON]"
-	}
-	// Decoded again so that masking works on a copy, and with numbers kept
-	// as written.
+// RedactJSONForLog returns raw fit for a log line: the values of fields
+// that carry secrets and text that looks like a credential are masked, and
+// the result is cut at maxBytes. Field names and every other value are kept
+// as they are, numbers included.
+func RedactJSONForLog(raw json.RawMessage, maxBytes int) string {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
 	var plain interface{}
