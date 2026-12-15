@@ -29,6 +29,10 @@ type Manager struct {
 	mu       sync.RWMutex
 	logger   *zap.Logger
 
+	// configIssues holds what the last read of the config file could not
+	// use. Guarded by mu.
+	configIssues []ConfigIssue
+
 	// Dynamic tool discovery state (see dynamic_tools.go): per-server
 	// debounce flags plus the reconciled deltas awaiting the agent loop.
 	refreshMu       sync.Mutex
@@ -198,15 +202,16 @@ func (m *Manager) LoadConfig(configPath string) error {
 		return fmt.Errorf("reading MCP config: %w", err)
 	}
 
-	var configs struct {
-		Servers []ServerConfig `json:"mcpServers"`
-	}
-	if err := json.Unmarshal(data, &configs); err != nil {
+	parsed, err := ParseConfig(data)
+	if err != nil {
+		m.setConfigIssues([]ConfigIssue{{Err: err}})
 		return fmt.Errorf("parsing MCP config: %w", err)
 	}
+	m.reportConfigIssues(parsed.Issues)
 
-	for _, cfg := range configs.Servers {
+	for _, cfg := range parsed.Servers {
 		if cfg.Enabled {
+			cfg = cfg.withPlaceholders()
 			m.mu.Lock()
 			m.servers[cfg.Name] = &ServerConnection{
 				Config: cfg,
@@ -219,6 +224,29 @@ func (m *Manager) LoadConfig(configPath string) error {
 
 	m.logger.Info("MCP servers loaded", zap.Int("count", len(m.servers)))
 	return nil
+}
+
+// ConfigIssues returns the problems found the last time the config file was
+// read: entries that were skipped, or the syntax error that kept the whole
+// file from being read (an issue without a server name).
+func (m *Manager) ConfigIssues() []ConfigIssue {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return append([]ConfigIssue(nil), m.configIssues...)
+}
+
+func (m *Manager) setConfigIssues(issues []ConfigIssue) {
+	m.mu.Lock()
+	m.configIssues = issues
+	m.mu.Unlock()
+}
+
+// reportConfigIssues records and logs the entries the parser skipped.
+func (m *Manager) reportConfigIssues(issues []ConfigIssue) {
+	m.setConfigIssues(issues)
+	for _, issue := range issues {
+		m.logger.Warn("MCP config entry skipped", zap.String("server", issue.Server), zap.Error(issue.Err))
+	}
 }
 
 // DefaultConfigPath returns the default MCP config file path.
@@ -303,6 +331,7 @@ func (m *Manager) Reload(ctx context.Context, configPath string) (ReloadDiff, er
 			}
 			m.mu.RUnlock()
 			m.StopAll(ctx)
+			m.setConfigIssues(nil)
 			m.mu.Lock()
 			m.servers = make(map[string]*ServerConnection)
 			m.tools = make(map[string]*MCPTool)
@@ -312,18 +341,25 @@ func (m *Manager) Reload(ctx context.Context, configPath string) (ReloadDiff, er
 		return ReloadDiff{}, fmt.Errorf("reading MCP config: %w", err)
 	}
 
-	var parsed struct {
-		Servers []ServerConfig `json:"mcpServers"`
-	}
-	if err := json.Unmarshal(data, &parsed); err != nil {
+	parsed, err := ParseConfig(data)
+	if err != nil {
+		m.setConfigIssues([]ConfigIssue{{Err: err}})
 		return ReloadDiff{}, fmt.Errorf("parsing MCP config: %w", err)
 	}
+	m.reportConfigIssues(parsed.Issues)
 
 	desired := make(map[string]ServerConfig)
 	for _, cfg := range parsed.Servers {
 		if cfg.Enabled {
-			desired[cfg.Name] = cfg
+			desired[cfg.Name] = cfg.withPlaceholders()
 		}
+	}
+
+	// A typo in one entry must not take down the server running from its
+	// last good version.
+	broken := make(map[string]struct{}, len(parsed.Issues))
+	for _, issue := range parsed.Issues {
+		broken[issue.Server] = struct{}{}
 	}
 
 	var diff ReloadDiff
@@ -333,7 +369,9 @@ func (m *Manager) Reload(ctx context.Context, configPath string) (ReloadDiff, er
 
 	m.mu.Lock()
 	for name := range m.servers {
-		if _, keep := desired[name]; !keep {
+		_, wanted := desired[name]
+		_, unreadable := broken[name]
+		if !wanted && !unreadable {
 			toStop = append(toStop, name)
 			diff.Stopped = append(diff.Stopped, name)
 		}
@@ -559,7 +597,7 @@ func (m *Manager) LoginOAuth(ctx context.Context, serverName string) error {
 	connected := conn.Status.Connected
 	m.mu.RUnlock()
 
-	if err := LoginServer(ctx, serverName, conn.Config.URL, ch, m.logger); err != nil {
+	if err := loginConfiguredServer(ctx, conn.Config, ch, m.logger); err != nil {
 		return err
 	}
 
@@ -613,7 +651,7 @@ func (m *Manager) HasOAuthCredential(serverName string) bool {
 	if !ok {
 		return false
 	}
-	return hasStoredMCPOAuth(serverName, conn.Config.URL, m.logger)
+	return hasStoredMCPOAuth(serverName, conn.Config.URL, conn.Config.OAuth, m.logger)
 }
 
 // AuthRequiredServers returns, in alphabetical order, the names of servers
@@ -1146,7 +1184,7 @@ func (m *Manager) startHTTPServer(ctx context.Context, conn *ServerConnection) e
 	// MCP OAuth credentials from a previous /mcp login. Absent credentials
 	// leave the provider nil and the transport falls back to the static
 	// AuthConfig (bearer/basic/header) exactly as before.
-	if provider, perr := mcpTokenProvider(conn.Config.Name, conn.Config.URL, m.logger); perr == nil && provider != nil {
+	if provider, perr := mcpTokenProvider(conn.Config.Name, conn.Config.URL, conn.Config.OAuth, m.logger); perr == nil && provider != nil {
 		transport.tokenProvider = provider
 	}
 

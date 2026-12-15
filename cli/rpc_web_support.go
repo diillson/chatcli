@@ -8,6 +8,8 @@ package cli
 
 import (
 	"fmt"
+	"path/filepath"
+	"slices"
 	"sort"
 	"time"
 
@@ -64,6 +66,19 @@ func (cli *ChatCLI) MCPStatusRPC() []MCPServerStatusRPC {
 			row.LastError = s.LastError.Error()
 		}
 		out = append(out, row)
+	}
+	for _, issue := range cli.mcpManager.ConfigIssues() {
+		name := issue.Server
+		if name == "" {
+			name = filepath.Base(cli.mcpConfigPath)
+		}
+		// A running server keeps its row: only the new version of its
+		// entry is unreadable.
+		if at := slices.IndexFunc(out, func(r MCPServerStatusRPC) bool { return r.Name == name }); at >= 0 {
+			out[at].LastError = mcpConfigIssueText(issue)
+			continue
+		}
+		out = append(out, MCPServerStatusRPC{Name: name, LastError: mcpConfigIssueText(issue)})
 	}
 	// The manager keeps servers in a map; a stable order keeps the page's
 	// list from reshuffling on every refresh.

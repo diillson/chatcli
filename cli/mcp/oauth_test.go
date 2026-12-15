@@ -182,7 +182,7 @@ func TestMCPRefreshFunc(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	fn := newMCPRefreshFunc(srv.URL, "client-1", "https://srv/mcp", "mcp")
+	fn := newMCPRefreshFunc(srv.URL, tokenClient{id: "client-1"}, "https://srv/mcp", "mcp")
 	cred := &auth.AuthProfileCredential{
 		CredType: auth.CredentialOAuth,
 		Provider: auth.ProviderMCP,

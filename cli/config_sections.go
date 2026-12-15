@@ -1254,6 +1254,7 @@ func (cli *ChatCLI) showConfigIntegrations(ctx context.Context) {
 			}
 			kv(p, "· "+s.Name, status)
 		}
+		cli.renderMCPConfigIssues(p)
 		kv(p, i18n.T("cfg.kv.total_tools"), fmt.Sprintf("%d", cli.mcpManager.ToolCount()))
 		if shadowed := cli.mcpManager.GetShadowedBuiltins(); len(shadowed) > 0 {
 			kv(p, i18n.T("cfg.kv.shadowed_builtins"), strings.Join(shadowed, ", "))

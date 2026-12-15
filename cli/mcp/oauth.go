@@ -15,8 +15,9 @@
  *      authorization server(s) protect the resource.
  *   3. We fetch the Authorization Server Metadata (RFC 8414) to learn the
  *      authorization / token / registration endpoints.
- *   4. If we have no client_id for this server yet we register one via
- *      Dynamic Client Registration (RFC 7591) with a loopback redirect.
+ *   4. Unless the user configured a pre-registered client (oauth_client.go),
+ *      we register one via Dynamic Client Registration (RFC 7591) with a
+ *      loopback redirect.
  *   5. We run the authorization-code + PKCE flow through a localhost
  *      callback, echoing the `resource` indicator (RFC 8707) so the token
  *      is bound to this MCP server.
@@ -181,6 +182,7 @@ type authServerMetadata struct {
 	ScopesSupported               []string `json:"scopes_supported"`
 	CodeChallengeMethodsSupported []string `json:"code_challenge_methods_supported"`
 	GrantTypesSupported           []string `json:"grant_types_supported"`
+	TokenAuthMethodsSupported     []string `json:"token_endpoint_auth_methods_supported"`
 }
 
 // oauthServerMeta is the per-server OAuth state we persist so subsequent
@@ -197,6 +199,14 @@ type oauthServerMeta struct {
 	ClientID              string `json:"client_id"`
 	Scope                 string `json:"scope,omitempty"`
 	RedirectURI           string `json:"redirect_uri"`
+
+	// ResourceParam is the RFC 8707 resource the tokens were requested for
+	// when the user configured one, empty meaning none was sent. Nil means
+	// the default: Resource itself.
+	ResourceParam *string `json:"resource_param,omitempty"`
+	// TokenAuthBasic records that a confidential client authenticates with
+	// HTTP Basic at the token endpoint. The secret itself is never stored.
+	TokenAuthBasic bool `json:"token_auth_basic,omitempty"`
 }
 
 // mcpOAuthProfileID is the auth-store profile id for a server's tokens.
@@ -271,13 +281,16 @@ func saveOAuthMeta(meta *oauthServerMeta) error {
 // hasStoredMCPOAuth reports whether we already hold OAuth metadata AND a
 // credential for the server at serverURL (i.e. a prior login succeeded). A
 // credential bound to another resource does not count: it is never sent.
-func hasStoredMCPOAuth(server, serverURL string, logger *zap.Logger) bool {
+func hasStoredMCPOAuth(server, serverURL string, oauth *OAuthConfig, logger *zap.Logger) bool {
 	meta, err := loadOAuthMeta(server)
 	if err != nil || meta == nil || meta.ClientID == "" {
 		return false
 	}
 	resource, err := canonicalResource(serverURL)
 	if err != nil || !sameResource(meta.Resource, resource) {
+		return false
+	}
+	if client, err := oauth.resolve(resource); err != nil || !client.owns(meta) {
 		return false
 	}
 	cred := auth.GetProfile(mcpOAuthProfileID(server), logger)
@@ -289,6 +302,12 @@ func hasStoredMCPOAuth(server, serverURL string, logger *zap.Logger) bool {
 type oauthDiscoverer struct {
 	hc     *http.Client
 	logger *zap.Logger
+
+	// audiencePinned is set when the user configured the resource to ask
+	// for. The server then has no say in the audience of the token, and its
+	// metadata may name the resource by another identifier (an Entra ID
+	// application URI, for instance).
+	audiencePinned bool
 }
 
 func newOAuthDiscoverer(logger *zap.Logger) *oauthDiscoverer {
@@ -323,7 +342,7 @@ func (d *oauthDiscoverer) discover(ctx context.Context, resource string, ch oaut
 				zap.String("prm_url", prmURL), zap.Error(ferr))
 			continue
 		}
-		if !describesResource(p.Resource, resource) {
+		if !d.audiencePinned && !describesResource(p.Resource, resource) {
 			return nil, fmt.Errorf("%s", i18n.T("mcp.oauth.prm_resource_mismatch", p.Resource, resource))
 		}
 		prm = p
@@ -608,63 +627,62 @@ func (d *oauthDiscoverer) registerClient(ctx context.Context, registrationEndpoi
 // timeout elapses, so it must only be called from an interactive surface
 // (the /mcp login command or the @mcp-login tool).
 func LoginServer(ctx context.Context, serverName, serverURL string, ch oauthChallenge, logger *zap.Logger) error {
-	disc := newOAuthDiscoverer(logger)
+	return loginConfiguredServer(ctx, ServerConfig{Name: serverName, URL: serverURL}, ch, logger)
+}
 
-	// The token is always requested for the server the user configured.
-	resource, err := canonicalResource(serverURL)
+// loginConfiguredServer is LoginServer honoring the OAuth client settings of
+// the server's config entry, when it has any.
+func loginConfiguredServer(ctx context.Context, cfg ServerConfig, ch oauthChallenge, logger *zap.Logger) error {
+	serverName := cfg.Name
+
+	// The token is always requested for the server the user configured,
+	// unless the user configured another resource as well.
+	resource, err := canonicalResource(cfg.URL)
 	if err != nil {
 		return err
 	}
+	client, err := cfg.OAuth.resolve(resource)
+	if err != nil {
+		return err
+	}
+	disc := newOAuthDiscoverer(logger)
+	disc.audiencePinned = client.resourceSet
 
-	// Reuse cached metadata when present so we skip discovery/registration on
-	// re-login; fall back to full discovery otherwise. Metadata recorded for
-	// another resource (the server URL changed, or an older release took the
-	// resource from the server's own claim) is discarded, client included.
+	// Metadata recorded for another resource (the server URL changed, or an
+	// older release took the resource from the server's own claim) is
+	// discarded, client included.
 	meta, _ := loadOAuthMeta(serverName)
 	if meta != nil && !sameResource(meta.Resource, resource) {
 		meta = nil
 	}
-
-	var asMeta *authServerMetadata
-	if meta == nil || meta.AuthorizationEndpoint == "" || meta.TokenEndpoint == "" {
-		am, err := disc.discover(ctx, resource, ch)
-		if err != nil {
-			return err
-		}
-		asMeta = am
-	} else {
-		asMeta = &authServerMetadata{
-			Issuer:                meta.Issuer,
-			AuthorizationEndpoint: meta.AuthorizationEndpoint,
-			TokenEndpoint:         meta.TokenEndpoint,
-			RegistrationEndpoint:  meta.RegistrationEndpoint,
-		}
-		if err := validateAuthServer(asMeta); err != nil {
-			return err
-		}
+	asMeta, err := disc.authServerFor(ctx, client, meta, resource, ch)
+	if err != nil {
+		return err
 	}
 
-	scope := chooseScope(ch, asMeta)
+	scope := client.scopeFor(ch, asMeta)
 
 	// Bind the loopback listener first so the redirect_uri is fixed before we
 	// (possibly) register a client against it.
-	listener, redirectURI, err := bindLoopback()
+	listener, redirectURI, err := client.bindCallback()
 	if err != nil {
 		return fmt.Errorf("%s: %w", i18n.T("mcp.oauth.listener_failed"), err)
 	}
 	defer listener.Close() //nolint:errcheck // best-effort; server.Shutdown owns the listener
 
-	clientID, err := loginClientID(ctx, disc, asMeta, meta, redirectURI, scope)
-	if err != nil {
-		return err
+	token := tokenClient{id: client.id, secret: client.secret, basic: client.usesBasicAuth(asMeta)}
+	if token.id == "" {
+		if token.id, err = loginClientID(ctx, disc, asMeta, meta, redirectURI, scope); err != nil {
+			return err
+		}
 	}
 
 	code, verifier, err := runLoopbackAuth(ctx, listener, loopbackAuthParams{
 		authorizationEndpoint: asMeta.AuthorizationEndpoint,
-		clientID:              clientID,
+		clientID:              token.id,
 		redirectURI:           redirectURI,
 		scope:                 scope,
-		resource:              resource,
+		resource:              client.resource,
 		serverName:            serverName,
 	}, logger)
 	if err != nil {
@@ -673,11 +691,13 @@ func LoginServer(ctx context.Context, serverName, serverURL string, ch oauthChal
 
 	tr, err := auth.ExchangeTokenForm(ctx, logger, asMeta.TokenEndpoint, auth.TokenExchangeRequest{
 		GrantType:    "authorization_code",
-		ClientID:     clientID,
+		ClientID:     token.id,
+		ClientSecret: token.secret,
+		BasicAuth:    token.basic,
 		Code:         code,
 		RedirectURI:  redirectURI,
 		CodeVerifier: verifier,
-		Resource:     resource,
+		Resource:     client.resource,
 	})
 	if err != nil {
 		return fmt.Errorf("%s: %w", i18n.T("mcp.oauth.token_exchange_failed"), err)
@@ -692,7 +712,7 @@ func LoginServer(ctx context.Context, serverName, serverURL string, ch oauthChal
 		Access:   tr.AccessToken,
 		Refresh:  tr.RefreshToken,
 		Expires:  auth.TokenExpiryMilli(tr.ExpiresIn),
-		ClientID: clientID,
+		ClientID: token.id,
 	}
 	if err := auth.UpsertProfile(mcpOAuthProfileID(serverName), cred, logger); err != nil {
 		return err
@@ -705,9 +725,13 @@ func LoginServer(ctx context.Context, serverName, serverURL string, ch oauthChal
 		AuthorizationEndpoint: asMeta.AuthorizationEndpoint,
 		TokenEndpoint:         asMeta.TokenEndpoint,
 		RegistrationEndpoint:  asMeta.RegistrationEndpoint,
-		ClientID:              clientID,
+		ClientID:              token.id,
 		Scope:                 scope,
 		RedirectURI:           redirectURI,
+		TokenAuthBasic:        token.basic,
+	}
+	if client.resourceSet {
+		newMeta.ResourceParam = &client.resource
 	}
 	if err := saveOAuthMeta(newMeta); err != nil {
 		logger.Warn("MCP OAuth: failed to persist server metadata", zap.String("server", serverName), zap.Error(err))
@@ -720,7 +744,7 @@ func LoginServer(ctx context.Context, serverName, serverURL string, ch oauthChal
 // mcpTokenProvider builds a refreshable TokenProvider for a server from its
 // stored credential + metadata. Returns (nil, nil) when no credential exists
 // yet, so callers can treat "not logged in" distinctly from a hard error.
-func mcpTokenProvider(serverName, serverURL string, logger *zap.Logger) (auth.TokenProvider, error) {
+func mcpTokenProvider(serverName, serverURL string, oauth *OAuthConfig, logger *zap.Logger) (auth.TokenProvider, error) {
 	meta, err := loadOAuthMeta(serverName)
 	if err != nil || meta == nil {
 		return nil, nil
@@ -747,7 +771,19 @@ func mcpTokenProvider(serverName, serverURL string, logger *zap.Logger) (auth.To
 			zap.String("server", serverName), zap.Error(err))
 		return nil, nil
 	}
-	refresh := newMCPRefreshFunc(meta.TokenEndpoint, meta.ClientID, resource, meta.Scope)
+	client, err := oauth.resolve(resource)
+	if err != nil {
+		logger.Warn("MCP OAuth: client settings are unusable; stored credential not used",
+			zap.String("server", serverName), zap.Error(err))
+		return nil, nil
+	}
+	if !client.owns(meta) {
+		logger.Warn("MCP OAuth: client settings changed since the last login; log in again",
+			zap.String("server", serverName))
+		return nil, nil
+	}
+	token := tokenClient{id: meta.ClientID, secret: client.secret, basic: meta.TokenAuthBasic && client.secret != ""}
+	refresh := newMCPRefreshFunc(meta.TokenEndpoint, token, client.resource, meta.Scope)
 	return auth.NewOAuthTokenProviderWithRefresh(cred, mcpOAuthProfileID(serverName), "auth-store", refresh, logger), nil
 }
 
@@ -755,7 +791,7 @@ func mcpTokenProvider(serverName, serverURL string, logger *zap.Logger) (auth.To
 // token endpoint + client_id. Mirrors auth.RefreshOAuth but for the
 // runtime-discovered MCP case (which the provider-switch in RefreshOAuth
 // cannot handle).
-func newMCPRefreshFunc(tokenEndpoint, clientID, resource, scope string) func(ctx context.Context, cred *auth.AuthProfileCredential, logger *zap.Logger) (*auth.AuthProfileCredential, error) {
+func newMCPRefreshFunc(tokenEndpoint string, client tokenClient, resource, scope string) func(ctx context.Context, cred *auth.AuthProfileCredential, logger *zap.Logger) (*auth.AuthProfileCredential, error) {
 	return func(ctx context.Context, cred *auth.AuthProfileCredential, logger *zap.Logger) (*auth.AuthProfileCredential, error) {
 		if cred == nil {
 			return nil, fmt.Errorf("%s", i18n.T("mcp.oauth.refresh_nil_cred"))
@@ -766,7 +802,9 @@ func newMCPRefreshFunc(tokenEndpoint, clientID, resource, scope string) func(ctx
 		}
 		tr, err := auth.ExchangeTokenForm(ctx, logger, tokenEndpoint, auth.TokenExchangeRequest{
 			GrantType:    "refresh_token",
-			ClientID:     clientID,
+			ClientID:     client.id,
+			ClientSecret: client.secret,
+			BasicAuth:    client.basic,
 			RefreshToken: refresh,
 			Resource:     resource,
 			Scope:        scope,

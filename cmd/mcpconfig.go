@@ -14,16 +14,18 @@
  *   chatcli mcp add <name> [--env K=V]... [--cwd DIR] -- <command> [args...]
  *   chatcli mcp add --transport sse  <name> <url> [--header 'K: V']...
  *   chatcli mcp add --transport http <name> <url> [--header 'K: V']...
+ *   chatcli mcp add-json <name> '<json>'
  *   chatcli mcp list
  *   chatcli mcp get <name>
  *   chatcli mcp remove <name>
  *
- * The file is round-tripped through mcp.ServerConfig, whose JSON codec
- * preserves unknown keys — hand-maintained extensions survive an add/remove.
+ * Edits go through mcp.UpsertServer and mcp.RemoveServer, which change only
+ * the entry concerned: comments and unknown keys survive an add or remove.
  */
 package cmd
 
 import (
+	"bytes"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -33,12 +35,8 @@ import (
 
 	"github.com/diillson/chatcli/cli/mcp"
 	"github.com/diillson/chatcli/i18n"
+	"github.com/diillson/chatcli/utils"
 )
-
-// mcpConfigFile is the on-disk wrapper shape shared with mcp.Manager.LoadConfig.
-type mcpConfigFile struct {
-	Servers []mcp.ServerConfig `json:"mcpServers"`
-}
 
 // RunMCPConfig dispatches the `chatcli mcp <verb>` subcommands.
 func RunMCPConfig(args []string) error {
@@ -50,6 +48,8 @@ func RunMCPConfig(args []string) error {
 	switch verb {
 	case "add":
 		return mcpAdd(rest)
+	case "add-json":
+		return mcpAddJSON(rest)
 	case "list", "ls":
 		return mcpList()
 	case "get":
@@ -69,6 +69,7 @@ func printMCPUsage() {
 	fmt.Println(`Usage:
   chatcli mcp add <name> [flags] -- <command> [args...]   add a stdio server
   chatcli mcp add --transport sse|http <name> <url>       add a remote server
+  chatcli mcp add-json <name> '<json>'                    add a server from the JSON of another MCP client
   chatcli mcp list                                        list configured servers
   chatcli mcp get <name>                                  show one server's config
   chatcli mcp remove <name>                               remove a server
@@ -83,12 +84,19 @@ Flags for add:
   --bearer TOKEN               typed bearer auth for sse/http; use ${VAR} to keep the secret in the shell
   --basic USER:PASS            typed basic auth for sse/http (supports ${VAR})
   --auth-header 'Name: value'  typed custom-header auth for sse/http (supports ${VAR})
+  --client-id ID               pre-registered OAuth client (sse/http)
+  --client-secret SECRET       OAuth client secret; use '${VAR}' to keep it in the shell
+  --oauth-scope SCOPE          OAuth scope to request (repeatable)
+  --oauth-resource URI         OAuth resource parameter; '' sends none
+  --callback-port PORT         port of the http://localhost:PORT/callback redirect (default 8765)
 
 Examples:
   chatcli mcp add filesystem -- npx -y @modelcontextprotocol/server-filesystem ~/Documents
   chatcli mcp add github --env GITHUB_TOKEN=ghp_xxx -- npx -y @modelcontextprotocol/server-github
   chatcli mcp add --transport sse linear https://mcp.linear.app/sse
   chatcli mcp add --transport http secure https://mcp.example.com/mcp --bearer '${MCP_TOKEN}'
+  chatcli mcp add --transport http corp https://mcp.example.com/mcp --client-id abc --oauth-scope api://abc/read --oauth-resource ''
+  chatcli mcp add-json corp '{"type":"http","url":"https://mcp.example.com/mcp","oauth":{"clientId":"abc"}}'
   chatcli mcp add chatcli-nested -- chatcli mcp-server`)
 }
 
@@ -121,6 +129,8 @@ func mcpAdd(args []string) error {
 	bearer := fs.String("bearer", "", "bearer token for sse/http (supports ${VAR} expansion at request time)")
 	basic := fs.String("basic", "", "user:pass basic auth for sse/http (supports ${VAR})")
 	authHeader := fs.String("auth-header", "", "'Header-Name: value' typed auth for sse/http (supports ${VAR})")
+	var oauth oauthFlags
+	oauth.register(fs)
 	var envs, headers repeatable
 	fs.Var(&envs, "env", "KEY=VALUE (repeatable)")
 	fs.Var(&headers, "header", "'Key: Value' (repeatable)")
@@ -178,33 +188,111 @@ func mcpAdd(args []string) error {
 			return err
 		}
 		cfg.Auth = auth
+		cfg.OAuth = oauth.config(fs)
 	default:
 		return fmt.Errorf("%s", i18n.T("mcpcfg.add.bad_transport", *transport))
 	}
 
-	file, err := loadMCPConfigFile()
+	return storeMCPServers(cfg)
+}
+
+// oauthFlags are the `mcp add` flags of a pre-registered OAuth client.
+type oauthFlags struct {
+	clientID, clientSecret, resource *string
+	callbackPort                     *int
+	scopes                           repeatable
+}
+
+func (o *oauthFlags) register(fs *flag.FlagSet) {
+	o.clientID = fs.String("client-id", "", "pre-registered OAuth client id (sse/http)")
+	o.clientSecret = fs.String("client-secret", "", "OAuth client secret (supports ${VAR})")
+	o.resource = fs.String("oauth-resource", "", "OAuth resource parameter; empty sends none")
+	o.callbackPort = fs.Int("callback-port", 0, "port of the http://localhost:PORT/callback redirect")
+	fs.Var(&o.scopes, "oauth-scope", "OAuth scope to request (repeatable)")
+}
+
+// config returns the settings given, or nil when there are none. An explicit
+// empty --oauth-resource counts: it asks for no resource parameter.
+func (o *oauthFlags) config(fs *flag.FlagSet) *mcp.OAuthConfig {
+	cfg := &mcp.OAuthConfig{
+		ClientID: *o.clientID, ClientSecret: *o.clientSecret,
+		Scopes: o.scopes, CallbackPort: *o.callbackPort,
+	}
+	given := false
+	fs.Visit(func(f *flag.Flag) {
+		switch f.Name {
+		case "oauth-resource":
+			cfg.Resource = o.resource
+			given = true
+		case "client-id", "client-secret", "callback-port", "oauth-scope":
+			given = true
+		}
+	})
+	if !given {
+		return nil
+	}
+	return cfg
+}
+
+// mcpAddJSON adds servers from the JSON of any MCP client: one entry with
+// the name given, or a whole document, whose servers bring their own names.
+func mcpAddJSON(args []string) error {
+	if len(args) == 0 || len(args) > 2 {
+		return fmt.Errorf("%s", i18n.T("mcpcfg.addjson.usage"))
+	}
+	doc := []byte(args[len(args)-1])
+	if len(args) == 2 {
+		name, err := json.Marshal(args[0])
+		if err != nil {
+			return err
+		}
+		// The line break ends a trailing // comment in the argument.
+		doc = []byte(`{"mcpServers":{` + string(name) + `:` + args[1] + "\n}}")
+	}
+	parsed, err := mcp.ParseConfig(doc)
+	if err != nil {
+		return fmt.Errorf("%s: %w", i18n.T("mcpcfg.addjson.invalid"), err)
+	}
+	if len(parsed.Issues) > 0 {
+		issue := parsed.Issues[0]
+		return fmt.Errorf("%s", i18n.T("mcp.config.issue_server", issue.Server, issue.Err))
+	}
+	if len(parsed.Servers) == 0 {
+		return fmt.Errorf("%s", i18n.T("mcpcfg.addjson.usage"))
+	}
+	for _, s := range parsed.Servers {
+		if s.Transport == "" {
+			return fmt.Errorf("%s", i18n.T("mcpcfg.addjson.no_target", s.Name))
+		}
+	}
+	return storeMCPServers(parsed.Servers...)
+}
+
+// storeMCPServers writes the servers to the config file, each replacing the
+// entry of the same name if there is one.
+func storeMCPServers(servers ...mcp.ServerConfig) error {
+	path := mcp.DefaultConfigPath()
+	data, err := readMCPConfigFile()
 	if err != nil {
 		return err
 	}
-	replaced := false
-	for i := range file.Servers {
-		if file.Servers[i].Name == name {
-			file.Servers[i] = cfg
-			replaced = true
-			break
+	messages := make([]string, 0, len(servers))
+	for _, cfg := range servers {
+		updated, replaced, err := mcp.UpsertServer(data, cfg)
+		if err != nil {
+			return fmt.Errorf("%s: %w", i18n.T("mcpcfg.parse_failed", path), err)
+		}
+		data = updated
+		if replaced {
+			messages = append(messages, i18n.T("mcpcfg.add.updated", cfg.Name, path))
+		} else {
+			messages = append(messages, i18n.T("mcpcfg.add.added", cfg.Name, path))
 		}
 	}
-	if !replaced {
-		file.Servers = append(file.Servers, cfg)
-	}
-	if err := saveMCPConfigFile(file); err != nil {
+	if err := saveMCPConfigFile(data); err != nil {
 		return err
 	}
-	if replaced {
-		fmt.Println(i18n.T("mcpcfg.add.updated", name, mcp.DefaultConfigPath()))
-	} else {
-		fmt.Println(i18n.T("mcpcfg.add.added", name, mcp.DefaultConfigPath()))
-	}
+	fmt.Println(strings.Join(messages, "\n"))
 	return nil
 }
 
@@ -317,60 +405,64 @@ func mcpRemove(args []string) error {
 	if len(args) < 1 {
 		return fmt.Errorf("%s", i18n.T("mcpcfg.add.name_required"))
 	}
-	file, err := loadMCPConfigFile()
+	data, err := readMCPConfigFile()
 	if err != nil {
 		return err
 	}
-	kept := file.Servers[:0]
-	found := false
-	for _, s := range file.Servers {
-		if s.Name == args[0] {
-			found = true
-			continue
-		}
-		kept = append(kept, s)
-	}
-	if !found {
+	if len(data) == 0 {
 		return fmt.Errorf("%s", i18n.T("mcpcfg.not_found", args[0]))
 	}
-	file.Servers = kept
-	if err := saveMCPConfigFile(file); err != nil {
+	updated, removed, err := mcp.RemoveServer(data, args[0])
+	if err != nil {
+		return fmt.Errorf("%s: %w", i18n.T("mcpcfg.parse_failed", mcp.DefaultConfigPath()), err)
+	}
+	if !removed {
+		return fmt.Errorf("%s", i18n.T("mcpcfg.not_found", args[0]))
+	}
+	if err := saveMCPConfigFile(updated); err != nil {
 		return err
 	}
 	fmt.Println(i18n.T("mcpcfg.removed", args[0]))
 	return nil
 }
 
-func loadMCPConfigFile() (*mcpConfigFile, error) {
+// readMCPConfigFile returns the config file as written; a missing file is
+// empty.
+func readMCPConfigFile() ([]byte, error) {
 	path := mcp.DefaultConfigPath()
 	data, err := os.ReadFile(path) //#nosec G304 -- fixed, user-owned config path
-	if err != nil {
-		if os.IsNotExist(err) {
-			return &mcpConfigFile{}, nil
-		}
+	if err != nil && !os.IsNotExist(err) {
 		return nil, fmt.Errorf("%s: %w", i18n.T("mcpcfg.read_failed", path), err)
 	}
-	var file mcpConfigFile
-	if err := json.Unmarshal(data, &file); err != nil {
-		return nil, fmt.Errorf("%s: %w", i18n.T("mcpcfg.parse_failed", path), err)
-	}
-	return &file, nil
+	return data, nil
 }
 
-// saveMCPConfigFile writes atomically (tmp + rename) so a crash mid-write
-// never truncates the user's MCP configuration.
-func saveMCPConfigFile(file *mcpConfigFile) error {
+// loadMCPConfigFile parses the config file, warning about the entries that
+// cannot be read.
+func loadMCPConfigFile() (*mcp.ParsedConfig, error) {
+	data, err := readMCPConfigFile()
+	if err != nil || len(data) == 0 {
+		return &mcp.ParsedConfig{}, err
+	}
+	parsed, err := mcp.ParseConfig(data)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", i18n.T("mcpcfg.parse_failed", mcp.DefaultConfigPath()), err)
+	}
+	for _, issue := range parsed.Issues {
+		fmt.Fprintln(os.Stderr, i18n.T("mcp.config.issue_server", issue.Server, issue.Err))
+	}
+	return parsed, nil
+}
+
+// saveMCPConfigFile writes atomically, so a crash mid-write never truncates
+// the user's MCP configuration.
+func saveMCPConfigFile(data []byte) error {
 	path := mcp.DefaultConfigPath()
 	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		return err
 	}
-	data, err := json.MarshalIndent(file, "", "  ")
-	if err != nil {
-		return err
+	if !bytes.HasSuffix(data, []byte("\n")) {
+		data = append(data, '\n')
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, append(data, '\n'), 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return utils.AtomicWriteFile(path, data, 0o600)
 }
