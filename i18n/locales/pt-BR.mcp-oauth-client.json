@@ -1,0 +1,7 @@
+{
+  "mcp.oauth.setting_unresolved": "a configuração OAuth %s (%s) aponta para uma variável ou arquivo sem valor",
+  "mcp.oauth.bad_callback_port": "callbackPort OAuth inválido %d (esperado de 1 a 65535)",
+  "mcp.oauth.secret_without_id": "um clientSecret OAuth precisa de um clientId",
+  "mcp.oauth.bad_redirect_uri": "o redirectUri OAuth %q não pode ser usado: o ChatCLI recebe o callback nesta máquina, então ele precisa ser http://localhost ou http://127.0.0.1",
+  "mcp.oauth.callback_port_busy": "não foi possível escutar na porta %s para o callback OAuth; um client pré-registrado precisa exatamente dessa porta, então libere-a ou defina em oauth.callbackPort (ou CHATCLI_MCP_OAUTH_PORT) outra porta registrada para o client"
+}

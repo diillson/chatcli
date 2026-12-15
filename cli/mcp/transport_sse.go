@@ -119,7 +119,7 @@ func newSSETransport(ctx context.Context, cfg ServerConfig, logger *zap.Logger, 
 	// OAuth credentials, BEFORE the supervisor's first connect so the initial
 	// SSE GET already carries the bearer token. No stored credential leaves
 	// the provider nil and the static AuthConfig path is used unchanged.
-	if provider, perr := mcpTokenProvider(cfg.Name, cfg.URL, logger); perr == nil && provider != nil {
+	if provider, perr := mcpTokenProvider(cfg.Name, cfg.URL, cfg.OAuth, logger); perr == nil && provider != nil {
 		t.tokenProvider = provider
 	}
 
