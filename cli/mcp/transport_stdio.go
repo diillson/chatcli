@@ -365,20 +365,20 @@ func buildProcessEnv(parent []string, overrides map[string]string) []string {
 		return out
 	}
 
-	lookup := func(key string) string {
+	lookup := func(key string) (string, bool) {
 		needle := key + "="
 		for i := len(parent) - 1; i >= 0; i-- {
 			if strings.HasPrefix(parent[i], needle) {
-				return parent[i][len(needle):]
+				return parent[i][len(needle):], true
 			}
 		}
-		return ""
+		return "", false
 	}
 
 	out := make([]string, 0, len(parent)+len(overrides))
 	out = append(out, parent...)
 	for k, v := range overrides {
-		expanded := os.Expand(v, lookup)
+		expanded := expandValueWith(v, lookup)
 		out = append(out, fmt.Sprintf("%s=%s", k, expanded))
 	}
 	return out

@@ -90,10 +90,10 @@ func TestOAuthMetaPathSanitizes(t *testing.T) {
 
 func TestHasStoredAndTokenProviderAbsent(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	if hasStoredMCPOAuth("nope", "https://x/mcp", zap.NewNop()) {
+	if hasStoredMCPOAuth("nope", "https://x/mcp", nil, zap.NewNop()) {
 		t.Errorf("expected no stored oauth for fresh HOME")
 	}
-	provider, err := mcpTokenProvider("nope", "https://x/mcp", zap.NewNop())
+	provider, err := mcpTokenProvider("nope", "https://x/mcp", nil, zap.NewNop())
 	if err != nil {
 		t.Fatalf("mcpTokenProvider err: %v", err)
 	}
@@ -140,10 +140,10 @@ func TestStoredOAuthProvider(t *testing.T) {
 		t.Fatalf("UpsertProfile: %v", err)
 	}
 
-	if !hasStoredMCPOAuth("aws", "https://x/mcp", zap.NewNop()) {
+	if !hasStoredMCPOAuth("aws", "https://x/mcp", nil, zap.NewNop()) {
 		t.Fatalf("expected hasStoredMCPOAuth true")
 	}
-	provider, err := mcpTokenProvider("aws", "https://x/mcp", zap.NewNop())
+	provider, err := mcpTokenProvider("aws", "https://x/mcp", nil, zap.NewNop())
 	if err != nil {
 		t.Fatalf("mcpTokenProvider: %v", err)
 	}
@@ -160,7 +160,7 @@ func TestStoredOAuthProvider(t *testing.T) {
 	if err := LogoutServer("aws", zap.NewNop()); err != nil {
 		t.Fatalf("LogoutServer: %v", err)
 	}
-	if hasStoredMCPOAuth("aws", "https://x/mcp", zap.NewNop()) {
+	if hasStoredMCPOAuth("aws", "https://x/mcp", nil, zap.NewNop()) {
 		t.Fatalf("expected credential gone after logout")
 	}
 }

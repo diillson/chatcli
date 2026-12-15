@@ -86,6 +86,11 @@ type ServerConfig struct {
 	// Auth declares HTTP authentication for SSE transports. See AuthConfig.
 	Auth *AuthConfig `json:"auth,omitempty"`
 
+	// OAuth holds the settings of a pre-registered OAuth client, for
+	// authorization servers without dynamic client registration. See
+	// OAuthConfig.
+	OAuth *OAuthConfig `json:"oauth,omitempty"`
+
 	// EnabledTools is an allowlist that takes precedence over DisabledTools.
 	// When non-empty, ONLY listed tools are exposed; everything else is hidden.
 	EnabledTools []string `json:"enabledTools,omitempty"`

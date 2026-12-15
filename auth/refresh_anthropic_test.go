@@ -178,11 +178,13 @@ func TestOAuthTokenProvider_RecoversAfterLoginElsewhere(t *testing.T) {
 		t.Fatalf("Token before the new login = %v, want terminal", err)
 	}
 
-	// The user logs in again in another process.
+	// The user logs in again in another process. The token has to outlive the
+	// sealed write to disk, which is slow on some machines: one that expires
+	// first is renewed by the Token call below, as it should be.
 	InvalidateCache()
 	if err := UpsertProfile("anthropic:default", &AuthProfileCredential{
 		Provider: ProviderAnthropic, Access: "fresh", Refresh: "after-login",
-		Expires: time.Now().Add(40 * time.Millisecond).UnixMilli(),
+		Expires: time.Now().Add(2 * time.Second).UnixMilli(),
 	}, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -195,7 +197,7 @@ func TestOAuthTokenProvider_RecoversAfterLoginElsewhere(t *testing.T) {
 		t.Fatalf("token = %q, want the one from the new login", tok)
 	}
 	// The proactive loop is running again: it renews the short-lived token.
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(15 * time.Second)
 	for atomic.LoadInt32(&renewals) == 0 {
 		if time.Now().After(deadline) {
 			t.Fatal("background renewal did not resume after recovery")

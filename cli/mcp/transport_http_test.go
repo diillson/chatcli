@@ -281,7 +281,7 @@ func TestHTTPTransport_RefreshesOn401AndRetries(t *testing.T) {
 	}
 	provider := auth.NewOAuthTokenProviderWithRefresh(
 		cred, "", "test",
-		newMCPRefreshFunc(tokenSrv.URL, "client-1", "https://srv/mcp", "mcp"),
+		newMCPRefreshFunc(tokenSrv.URL, tokenClient{id: "client-1"}, "https://srv/mcp", "mcp"),
 		zap.NewNop(),
 	)
 	defer provider.Close()
@@ -486,7 +486,7 @@ func TestHTTPTransport_TerminalRefreshFailureReturnsOAuthRequired(t *testing.T) 
 	}
 	provider := auth.NewOAuthTokenProviderWithRefresh(
 		cred, "", "test",
-		newMCPRefreshFunc(tokenSrv.URL, "client-1", "https://srv/mcp", "mcp"),
+		newMCPRefreshFunc(tokenSrv.URL, tokenClient{id: "client-1"}, "https://srv/mcp", "mcp"),
 		zap.NewNop(),
 	)
 	defer provider.Close()

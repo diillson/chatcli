@@ -207,6 +207,7 @@ func (m *Manager) LoadConfig(configPath string) error {
 
 	for _, cfg := range configs.Servers {
 		if cfg.Enabled {
+			cfg = cfg.withPlaceholders()
 			m.mu.Lock()
 			m.servers[cfg.Name] = &ServerConnection{
 				Config: cfg,
@@ -322,7 +323,7 @@ func (m *Manager) Reload(ctx context.Context, configPath string) (ReloadDiff, er
 	desired := make(map[string]ServerConfig)
 	for _, cfg := range parsed.Servers {
 		if cfg.Enabled {
-			desired[cfg.Name] = cfg
+			desired[cfg.Name] = cfg.withPlaceholders()
 		}
 	}
 
@@ -559,7 +560,7 @@ func (m *Manager) LoginOAuth(ctx context.Context, serverName string) error {
 	connected := conn.Status.Connected
 	m.mu.RUnlock()
 
-	if err := LoginServer(ctx, serverName, conn.Config.URL, ch, m.logger); err != nil {
+	if err := loginConfiguredServer(ctx, conn.Config, ch, m.logger); err != nil {
 		return err
 	}
 
@@ -613,7 +614,7 @@ func (m *Manager) HasOAuthCredential(serverName string) bool {
 	if !ok {
 		return false
 	}
-	return hasStoredMCPOAuth(serverName, conn.Config.URL, m.logger)
+	return hasStoredMCPOAuth(serverName, conn.Config.URL, conn.Config.OAuth, m.logger)
 }
 
 // AuthRequiredServers returns, in alphabetical order, the names of servers
@@ -1146,7 +1147,7 @@ func (m *Manager) startHTTPServer(ctx context.Context, conn *ServerConnection) e
 	// MCP OAuth credentials from a previous /mcp login. Absent credentials
 	// leave the provider nil and the transport falls back to the static
 	// AuthConfig (bearer/basic/header) exactly as before.
-	if provider, perr := mcpTokenProvider(conn.Config.Name, conn.Config.URL, m.logger); perr == nil && provider != nil {
+	if provider, perr := mcpTokenProvider(conn.Config.Name, conn.Config.URL, conn.Config.OAuth, m.logger); perr == nil && provider != nil {
 		transport.tokenProvider = provider
 	}
 

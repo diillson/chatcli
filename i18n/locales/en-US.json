@@ -5,7 +5,7 @@
   "mcp.oauth.no_auth_servers": "the MCP server's protected-resource metadata lists no authorization servers",
   "mcp.oauth.incomplete_metadata": "authorization server metadata at %s is missing the authorization or token endpoint",
   "mcp.oauth.no_metadata_endpoint": "could not locate the authorization server metadata endpoint",
-  "mcp.oauth.no_registration_endpoint": "the authorization server does not support dynamic client registration and no client_id is configured",
+  "mcp.oauth.no_registration_endpoint": "the authorization server has no dynamic client registration; set oauth.clientId (or oauthClientId) for this server in mcp_servers.json",
   "mcp.oauth.registration_failed": "dynamic client registration failed: %s",
   "mcp.oauth.listener_failed": "could not start the local OAuth callback listener",
   "mcp.oauth.token_exchange_failed": "OAuth token exchange failed",
