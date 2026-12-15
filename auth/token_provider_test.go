@@ -321,7 +321,7 @@ func TestOAuthTokenProvider_BackgroundRefreshFires(t *testing.T) {
 	}
 	p.bgCtx, p.bgCancel = context.WithCancel(context.Background())
 	p.bgDone = make(chan struct{})
-	go p.backgroundLoop()
+	go p.backgroundLoop(p.bgDone)
 	defer p.Close()
 
 	select {
@@ -417,7 +417,7 @@ func TestOAuthTokenProvider_TerminalErrorStopsBackgroundLoop(t *testing.T) {
 	}
 	p.bgCtx, p.bgCancel = context.WithCancel(context.Background())
 	p.bgDone = make(chan struct{})
-	go p.backgroundLoop()
+	go p.backgroundLoop(p.bgDone)
 	defer p.Close()
 
 	// The loop must exit on its own after the first terminal failure —
@@ -456,7 +456,7 @@ func TestOAuthTokenProvider_TransientErrorKeepsRetrying(t *testing.T) {
 	}
 	p.bgCtx, p.bgCancel = context.WithCancel(context.Background())
 	p.bgDone = make(chan struct{})
-	go p.backgroundLoop()
+	go p.backgroundLoop(p.bgDone)
 	defer p.Close()
 
 	select {
