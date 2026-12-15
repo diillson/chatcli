@@ -141,7 +141,7 @@ Workers especialistas rodam em paralelo sob um dispatcher; o `@taskgraph` transf
 <td valign="top">
 
 ### 🔌 MCP, ACP e plugins
-Um cliente MCP (stdio, SSE, HTTP com OAuth) e um servidor MCP que reexporta tudo; um servidor ACP para editores; plugins assinados; plugins de provider que adicionam um provider de LLM inteiro; skills de vários registries; slash commands compatíveis com outras nove CLIs. [Extensões →](https://chatcli.edilsonfreitas.com/pt/extensions/plugin-system)
+Um cliente MCP (stdio, SSE, HTTP com OAuth, inclusive com client pré-registrado) que lê como estão as configs de servidor do Claude Code, Devin, Cursor, VS Code, Gemini CLI, Cline e opencode, e um servidor MCP que reexporta tudo; um servidor ACP para editores; plugins assinados; plugins de provider que adicionam um provider de LLM inteiro; skills de vários registries; slash commands compatíveis com outras nove CLIs. [Extensões →](https://chatcli.edilsonfreitas.com/pt/extensions/plugin-system)
 
 </td>
 </tr>

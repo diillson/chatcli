@@ -1744,7 +1744,7 @@
   "llm.devincli.list_failed": "Devin CLI model listing failed",
   "llm.devincli.list_decode": "Devin CLI model listing returned output that is not the expected JSON (run 'devin models list --format json' by hand; older devin builds lack it)",
   "llm.devincli.list_timeout": "Devin CLI model listing exceeded the %s timeout",
-  "mcpcfg.unknown_verb": "unknown mcp subcommand %q (use: add, list, get, remove)",
+  "mcpcfg.unknown_verb": "unknown mcp subcommand %q (use: add, add-json, list, get, remove)",
   "mcpcfg.add.name_required": "a server name is required",
   "mcpcfg.add.command_required": "a command is required after '--' for stdio servers (e.g. chatcli mcp add fs -- npx -y @modelcontextprotocol/server-filesystem ~)",
   "mcpcfg.add.url_required": "an http(s) URL is required for %s transport",

@@ -60,36 +60,10 @@ func buildKnownConfigKeys() map[string]struct{} {
 }
 
 // UnmarshalJSON decodes a ServerConfig and captures every key not
-// covered by a typed field into Extensions. The double-pass approach
-// (typed decode + raw-map decode) keeps the implementation immune to
-// schema drift on the struct above without manually enumerating
-// known keys here.
+// covered by a typed field into Extensions. Keys spelled the way another
+// MCP client spells them are read as ChatCLI's own: see config_compat.go.
 func (c *ServerConfig) UnmarshalJSON(data []byte) error {
-	// Inner alias prevents infinite recursion through this method
-	// when json.Unmarshal sees the receiver type.
-	type alias ServerConfig
-	inner := (*alias)(c)
-	if err := json.Unmarshal(data, inner); err != nil {
-		return err
-	}
-
-	var raw map[string]json.RawMessage
-	if err := json.Unmarshal(data, &raw); err != nil {
-		return err
-	}
-
-	var ext map[string]json.RawMessage
-	for k, v := range raw {
-		if _, known := knownConfigKeys[k]; known {
-			continue
-		}
-		if ext == nil {
-			ext = make(map[string]json.RawMessage)
-		}
-		ext[k] = v
-	}
-	c.Extensions = ext
-	return nil
+	return decodeServerEntry("", data, listForm, c)
 }
 
 // MarshalJSON re-emits the typed fields plus any captured Extensions.

@@ -26,6 +26,9 @@ import (
 // OAuthConfig holds the OAuth client settings of a remote MCP server. All
 // are optional; whatever is missing is discovered. Text values accept the
 // placeholders of placeholders.go, so a secret can stay out of the file.
+//
+// The spellings of other clients (flat oauthClientId keys, snake_case,
+// Cursor's "auth") are read too: see config_compat.go.
 type OAuthConfig struct {
 	// ClientID of a pre-registered client. Setting it skips Dynamic Client
 	// Registration.
