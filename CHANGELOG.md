@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.243.1](https://github.com/diillson/chatcli/compare/v1.243.0...v1.243.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* **mcp:** send tool calls to the server as the model wrote them ([#2112](https://github.com/diillson/chatcli/issues/2112)) ([1a4359e](https://github.com/diillson/chatcli/commit/1a4359ede1e11626eadc319470cf46594e7d2908))
+
 ## [1.243.0](https://github.com/diillson/chatcli/compare/v1.242.0...v1.243.0) (2026-12-15)
 
 
