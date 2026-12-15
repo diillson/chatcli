@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/diillson/chatcli/cli/agent"
 	"github.com/diillson/chatcli/cli/agent/workers"
 	"github.com/diillson/chatcli/llm/catalog"
 	"github.com/diillson/chatcli/models"
@@ -79,6 +80,25 @@ func (a *AgentMode) handleFindTools(call models.ToolCall) (string, bool) {
 		zap.Strings("tools", names),
 		zap.Int("deferred_remaining", len(a.deferrableTools)-len(a.activatedTools)))
 	return "Loaded and now callable: " + strings.Join(names, ", ") + "\n" + string(payload), true
+}
+
+// answerToolSearches answers the find_tools calls of a native batch in the
+// history and returns the calls left to run, plus the searches as loop
+// calls so a repeated search still counts as a repeated turn. The answered
+// ones leave the batch: the results of the others are matched to it by
+// position.
+func (a *AgentMode) answerToolSearches(calls []models.ToolCall) (rest []models.ToolCall, searches []agent.ToolCall) {
+	for _, ntc := range calls {
+		result, handled := a.handleFindTools(ntc)
+		if !handled {
+			rest = append(rest, ntc)
+			continue
+		}
+		a.cli.history = append(a.cli.history, models.NewToolResultMessage(ntc.ID, result, false, ""))
+		query, _ := ntc.Arguments["query"].(string)
+		searches = append(searches, agent.ToolCall{Name: ntc.Name, Args: query})
+	}
+	return rest, searches
 }
 
 // prepareDeferredTools captures the run's deferrable set and returns the

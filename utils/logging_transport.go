@@ -422,6 +422,37 @@ func redactJSONValue(v interface{}) interface{} {
 	}
 }
 
+// RedactJSONForLog returns raw fit for a log line: the values of fields
+// that carry secrets and text that looks like a credential are masked, and
+// the result is cut at maxBytes. Field names and every other value are kept
+// as they are, numbers included.
+func RedactJSONForLog(raw json.RawMessage, maxBytes int) string {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	var plain interface{}
+	if err := dec.Decode(&plain); err != nil {
+		return "[not JSON]"
+	}
+	var out bytes.Buffer
+	enc := json.NewEncoder(&out)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(sanitizeJSON(plain)); err != nil {
+		return "[not JSON]"
+	}
+	return RedactTextForLog(strings.TrimSpace(out.String()), maxBytes)
+}
+
+// RedactTextForLog masks what looks like a credential in s and cuts the
+// result at maxBytes, saying how much was left out.
+func RedactTextForLog(s string, maxBytes int) string {
+	s = SanitizeSensitiveText(s)
+	if maxBytes <= 0 || len(s) <= maxBytes {
+		return s
+	}
+	kept := strings.ToValidUTF8(s[:maxBytes], "")
+	return fmt.Sprintf("%s... [%d more bytes]", kept, len(s)-len(kept))
+}
+
 // RedactURLForLog returns rawURL fit for a log line: user information is
 // dropped and every query value is replaced, since servers configured by URL
 // (MCP endpoints, webhooks) often carry their API key there. Scheme, host,

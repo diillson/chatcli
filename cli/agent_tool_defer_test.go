@@ -113,3 +113,24 @@ func TestPrepareDeferredToolsWithoutMCP(t *testing.T) {
 		t.Errorf("nothing deferrable, got %+v", a.deferrableTools)
 	}
 }
+
+// The searches are answered and leave the batch, so the calls that are left
+// still line up with their results.
+func TestAnswerToolSearchesLeavesTheOtherCalls(t *testing.T) {
+	a := deferAgent(t)
+	a.deferrableTools = []models.ToolDefinition{deferrable("jira_issue", "Fetch a Jira issue by key")}
+	search := models.ToolCall{ID: "1", Name: workers.FindToolsName, Arguments: map[string]interface{}{"query": "jira_issue"}}
+	read := models.ToolCall{ID: "2", Name: "read_file"}
+
+	rest, searches := a.answerToolSearches([]models.ToolCall{search, read})
+	if len(rest) != 1 || rest[0].ID != "2" {
+		t.Fatalf("calls left = %+v", rest)
+	}
+	if len(searches) != 1 || searches[0].Args != "jira_issue" {
+		t.Fatalf("searches = %+v", searches)
+	}
+	last := a.cli.history[len(a.cli.history)-1]
+	if last.Role != "tool" || last.ToolCallID != "1" || !strings.Contains(last.Content, "jira_issue") {
+		t.Fatalf("answer = %+v", last)
+	}
+}

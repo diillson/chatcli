@@ -3139,23 +3139,19 @@ func (a *AgentMode) processAIResponseAndAct(ctx context.Context, maxTurns int) e
 		}
 
 		// Parsear Tool Calls — native ou XML fallback
-		var toolCalls []agent.ToolCall
+		var toolCalls, toolSearches []agent.ToolCall
 		if len(nativeToolCalls) > 0 {
+			// Tool searches are answered here: they load schemas this run
+			// deferred and never leave the process.
+			nativeToolCalls, toolSearches = a.answerToolSearches(nativeToolCalls)
 			// Convert native tool calls to agent.ToolCall format.
+			// MCP tools go to their server under their own name.
 			// Plugin tools (web_search, web_fetch) map to their respective plugins.
 			// Coder tools (read_file, write_file, etc.) map to @coder.
 			for _, ntc := range nativeToolCalls {
-				// The tool-search call is answered here: it loads schemas
-				// this run deferred and never leaves the process.
-				if result, handled := a.handleFindTools(ntc); handled {
-					a.cli.history = append(a.cli.history, models.Message{
-						Role:       "tool",
-						ToolCallID: ntc.ID,
-						Content:    result,
-					})
-					continue
-				}
-				if pluginName, pluginArgs, isPlugin := workers.ResolveNativePluginTool(ntc.Name, ntc.Arguments); isPlugin {
+				if tc, isMCP := a.nativeMCPCall(ntc); isMCP {
+					toolCalls = append(toolCalls, tc)
+				} else if pluginName, pluginArgs, isPlugin := workers.ResolveNativePluginTool(ntc.Name, ntc.Arguments); isPlugin {
 					// Plugin tool: map to the plugin's CLI args format
 					argsStr := strings.Join(pluginArgs, " ")
 					toolCalls = append(toolCalls, agent.ToolCall{
@@ -3200,7 +3196,7 @@ func (a *AgentMode) processAIResponseAndAct(ctx context.Context, maxTurns int) e
 		// tool_calls), so the existing "no tools = final answer / wait
 		// for user" paths further down are reached normally.
 		if stagnation != nil {
-			fp := toolCallFingerprint(toolCalls)
+			fp := toolCallFingerprint(append(toolSearches, toolCalls...))
 			if stalled, repeats := stagnation.Observe(fp); stalled {
 				a.logger.Warn("ReAct stagnation detected — breaking out of loop",
 					zap.Int("repeated_turns", repeats),
@@ -3228,6 +3224,12 @@ func (a *AgentMode) processAIResponseAndAct(ctx context.Context, maxTurns int) e
 				}))
 				return nil
 			}
+		}
+
+		// A turn that only searched for tools is not a final answer: the
+		// model now has their definitions and needs a turn to call them.
+		if len(toolSearches) > 0 && len(toolCalls) == 0 && workers.CountAgentCallTags(aiResponse) == 0 {
+			continue
 		}
 
 		// Separar pensamento (texto antes do primeiro tool_call)
@@ -3899,20 +3901,7 @@ func (a *AgentMode) processAIResponseAndAct(ctx context.Context, maxTurns int) e
 					// MCP tool dispatch — strip prefix and route to MCP server
 					mcpToolName := strings.TrimPrefix(toolName, "mcp_")
 					if a.cli.mcpManager.IsMCPTool(mcpToolName) {
-						// Parse args into map for MCP
-						mcpArgs := make(map[string]interface{})
-						for i := 0; i < len(toolArgs)-1; i += 2 {
-							mcpArgs[toolArgs[i]] = toolArgs[i+1]
-						}
-						// Also try JSON parsing if single arg
-						if len(toolArgs) == 1 {
-							_ = json.Unmarshal([]byte(toolArgs[0]), &mcpArgs)
-						}
-						// If toolArgs came from JSON parsing (parseToolArgsWithJSON), they're key=value pairs
-						// Try re-parsing from normalized args string
-						if len(mcpArgs) == 0 {
-							_ = json.Unmarshal([]byte(normalizedArgsStr), &mcpArgs)
-						}
+						mcpArgs := mcpCallArguments(normalizedArgsStr, toolArgs)
 
 						// Deferred schema: when the model invokes with empty args we
 						// either fall through and execute (the tool legitimately takes

@@ -1326,8 +1326,11 @@ func (m *Manager) callToolTransport(conn *ServerConnection, toolName string, arg
 		Arguments: args,
 	}
 
+	m.logToolRequest(conn.Config.Name, params)
+	started := time.Now()
 	result, err := conn.transport.Call("tools/call", params)
 	if err != nil {
+		m.logToolFailure(conn.Config.Name, toolName, time.Since(started), err.Error())
 		// A mid-session OAuth failure (dead refresh token, revoked grant)
 		// flags the server so /mcp status and the agent's auth note surface
 		// the login hint instead of advertising tools that can only fail.
@@ -1356,6 +1359,15 @@ func (m *Manager) callToolTransport(conn *ServerConnection, toolName string, arg
 			content += c.Data
 			mimeType = c.MimeType
 		}
+	}
+	if callResult.IsError {
+		m.logToolFailure(conn.Config.Name, toolName, time.Since(started), content)
+	} else {
+		m.logger.Info("MCP tools/call answered",
+			zap.String("server", conn.Config.Name),
+			zap.String("tool", toolName),
+			zap.Duration("duration", time.Since(started)),
+			zap.Int("content_bytes", len(content)))
 	}
 
 	return &MCPToolResult{
