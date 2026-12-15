@@ -134,9 +134,23 @@ func TestJobIsHeldAtItsEndTime(t *testing.T) {
 	if j, err := s.Update(id, JobPatch{Ends: &later}, endTester); err != nil || j.Status != StatusPending || j.EndAt.Before(time.Now().Add(50*time.Minute)) {
 		t.Fatalf("a later end reopens the job: %+v, %v", j, err)
 	}
+	// The job is firing again by now, and an edit that lands on a run is
+	// refused with "try again"; so try again.
 	none := "none"
-	if j, err := s.Update(id, JobPatch{Ends: &none}, endTester); err != nil || !j.EndAt.IsZero() {
-		t.Fatalf("none removes the end: %+v, %v", j, err)
+	var reopened *Job
+	until(t, "none removes the end", func() bool {
+		edited, err := s.Update(id, JobPatch{Ends: &none}, endTester)
+		if errors.Is(err, ErrJobBusy) {
+			return false
+		}
+		if err != nil {
+			t.Fatalf("none removes the end: %v", err)
+		}
+		reopened = edited
+		return true
+	})
+	if !reopened.EndAt.IsZero() {
+		t.Fatalf("none removes the end: %+v", reopened)
 	}
 	_ = s.Cancel(id, "done", endTester)
 }
