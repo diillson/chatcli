@@ -18,6 +18,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/diillson/chatcli/auth"
@@ -55,7 +56,19 @@ func buildAuthorizeURL(p loopbackAuthParams, challenge, state string) string {
 		// RFC 8707 resource indicator — binds the token to this MCP server.
 		q.Set("resource", p.resource)
 	}
-	return p.authorizationEndpoint + "?" + q.Encode()
+	sep := "?"
+	if strings.Contains(p.authorizationEndpoint, "?") {
+		sep = "&" // an endpoint may carry a query of its own (RFC 6749 section 3.1)
+	}
+	return p.authorizationEndpoint + sep + q.Encode()
+}
+
+// callbackPath is the path of the redirect URI, where the callback arrives.
+func callbackPath(redirectURI string) string {
+	if u, err := url.Parse(redirectURI); err == nil && u.Path != "" {
+		return u.Path
+	}
+	return "/"
 }
 
 // openAuthURL opens the authorization request in the user's browser.
@@ -77,6 +90,7 @@ func runLoopbackAuth(ctx context.Context, listener net.Listener, p loopbackAuthP
 
 	authURL := buildAuthorizeURL(p, pkce.Challenge, state)
 
+	wantPath := callbackPath(p.redirectURI)
 	codeCh := make(chan string, 1)
 	errCh := make(chan error, 1)
 
@@ -90,7 +104,7 @@ func runLoopbackAuth(ctx context.Context, listener net.Listener, p loopbackAuthP
 		w.Header().Set("Content-Security-Policy", callbackCSP)
 		w.Header().Set("Cache-Control", "no-store")
 
-		if r.URL.Path != "/callback" {
+		if r.URL.Path != wantPath {
 			http.NotFound(w, r)
 			return
 		}

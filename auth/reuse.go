@@ -48,6 +48,13 @@ type TokenExchangeRequest struct {
 	RefreshToken string
 	Resource     string
 	Scope        string
+
+	// ClientSecret authenticates a confidential client. It travels in the
+	// body (client_secret_post) unless BasicAuth is set, and then client id
+	// and secret travel in the Authorization header (client_secret_basic),
+	// which only ExchangeTokenForm supports.
+	ClientSecret string
+	BasicAuth    bool
 }
 
 // pairs returns the non-empty (key, value) parameters in a stable order.
@@ -61,9 +68,13 @@ func (r TokenExchangeRequest) pairs() [][2]string {
 		{"refresh_token", r.RefreshToken},
 		{"resource", r.Resource},
 		{"scope", r.Scope},
+		{"client_secret", r.ClientSecret},
 	}
 	out := make([][2]string, 0, len(all))
 	for _, kv := range all {
+		if r.BasicAuth && (kv[0] == "client_id" || kv[0] == "client_secret") {
+			continue
+		}
 		if kv[1] != "" {
 			out = append(out, kv)
 		}
@@ -108,6 +119,10 @@ func ExchangeTokenForm(ctx context.Context, logger *zap.Logger, tokenURL string,
 	}
 	httpReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	httpReq.Header.Set("Accept", "application/json")
+	if req.BasicAuth {
+		// RFC 6749 section 2.3.1: both are form-encoded before base64.
+		httpReq.SetBasicAuth(url.QueryEscape(req.ClientID), url.QueryEscape(req.ClientSecret))
+	}
 	return doTokenExchange(hc, httpReq)
 }
 

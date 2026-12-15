@@ -14,7 +14,6 @@ package mcp
 import (
 	"encoding/json"
 	"net/http"
-	"os"
 	"reflect"
 	"strings"
 	"time"
@@ -61,36 +60,10 @@ func buildKnownConfigKeys() map[string]struct{} {
 }
 
 // UnmarshalJSON decodes a ServerConfig and captures every key not
-// covered by a typed field into Extensions. The double-pass approach
-// (typed decode + raw-map decode) keeps the implementation immune to
-// schema drift on the struct above without manually enumerating
-// known keys here.
+// covered by a typed field into Extensions. Keys spelled the way another
+// MCP client spells them are read as ChatCLI's own: see config_compat.go.
 func (c *ServerConfig) UnmarshalJSON(data []byte) error {
-	// Inner alias prevents infinite recursion through this method
-	// when json.Unmarshal sees the receiver type.
-	type alias ServerConfig
-	inner := (*alias)(c)
-	if err := json.Unmarshal(data, inner); err != nil {
-		return err
-	}
-
-	var raw map[string]json.RawMessage
-	if err := json.Unmarshal(data, &raw); err != nil {
-		return err
-	}
-
-	var ext map[string]json.RawMessage
-	for k, v := range raw {
-		if _, known := knownConfigKeys[k]; known {
-			continue
-		}
-		if ext == nil {
-			ext = make(map[string]json.RawMessage)
-		}
-		ext[k] = v
-	}
-	c.Extensions = ext
-	return nil
+	return decodeServerEntry("", data, listForm, c)
 }
 
 // MarshalJSON re-emits the typed fields plus any captured Extensions.
@@ -227,7 +200,7 @@ func (c ServerConfig) ResolveHeaders() map[string]string {
 	}
 	out := make(map[string]string, len(c.Headers))
 	for k, v := range c.Headers {
-		out[k] = os.ExpandEnv(v)
+		out[k] = expandValue(v)
 	}
 	return out
 }
@@ -249,37 +222,30 @@ func (a *AuthConfig) ApplyAuth(req *http.Request) {
 	}
 	switch strings.ToLower(strings.TrimSpace(a.Type)) {
 	case "bearer":
-		if tok := os.ExpandEnv(a.Token); tok != "" {
+		if tok := expandValue(a.Token); tok != "" {
 			req.Header.Set("Authorization", "Bearer "+tok)
 		}
 	case "basic":
-		user := os.ExpandEnv(a.Username)
-		pass := os.ExpandEnv(a.Password)
+		user := expandValue(a.Username)
+		pass := expandValue(a.Password)
 		if user != "" || pass != "" {
 			req.SetBasicAuth(user, pass)
 		}
 	case "header":
-		name := strings.TrimSpace(os.ExpandEnv(a.Header))
+		name := strings.TrimSpace(expandValue(a.Header))
 		if name == "" {
 			name = "X-API-Key"
 		}
-		if tok := os.ExpandEnv(a.Token); tok != "" {
+		if tok := expandValue(a.Token); tok != "" {
 			req.Header.Set(name, tok)
 		}
 	}
 }
 
-// expandPath runs os.ExpandEnv plus a leading "~/" → "$HOME/"
-// substitution. Used for fields where shell conventions apply
-// (currently Cwd). Falls back gracefully when HOME is unresolvable.
+// expandPath resolves placeholders and a leading "~/" in fields where shell
+// conventions apply (currently Cwd).
 func expandPath(path string) string {
-	expanded := os.ExpandEnv(path)
-	if expanded == "~" || strings.HasPrefix(expanded, "~/") {
-		if home, err := os.UserHomeDir(); err == nil {
-			expanded = home + expanded[1:]
-		}
-	}
-	return expanded
+	return expandHome(expandValue(path))
 }
 
 // addTrimmed inserts every non-empty, whitespace-trimmed entry of

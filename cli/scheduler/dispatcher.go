@@ -77,14 +77,13 @@ func (s *Scheduler) handleJob(ctx context.Context, id JobID, workerID int) {
 	if s.endBeforeFire(j) {
 		return
 	}
-	if j.Schedule.IsRecurring() {
-		j.lock()
-		if j.Attempts == 0 {
-			j.CycleCount++
-			_ = s.wal.Write(j)
-		}
-		j.unlock()
+	// The job is still Pending, so an edit may be replacing its schedule.
+	j.lock()
+	if j.Schedule.IsRecurring() && j.Attempts == 0 {
+		j.CycleCount++
+		_ = s.wal.Write(j)
 	}
+	j.unlock()
 
 	// Emit "fired" and run the wait + action pipeline.
 	s.emit(NewEvent(EventJobFired).WithJob(j).WithMessage("job fire window reached"))
@@ -648,11 +647,12 @@ func (s *Scheduler) scheduleRetryOrFail(j *Job, err error) {
 	j.lock()
 	// Back to Pending so the main loop re-fires after the delay.
 	_ = j.transition(StatusPending, fmt.Sprintf("retry after %s", delay), s.logger)
-	j.NextFireAt = time.Now().Add(delay)
+	retryAt := time.Now().Add(delay)
+	j.NextFireAt = retryAt
 	_ = s.wal.Write(j)
 	j.unlock()
 
-	s.queue.Enqueue(j.ID, j.NextFireAt)
+	s.queue.Enqueue(j.ID, retryAt)
 	s.metrics.RetryCount.WithLabelValues(retryBucket(attempts)).Inc()
 	s.emit(NewEvent(EventJobRetryQueued).WithJob(j).
 		WithData("attempt", attempts).

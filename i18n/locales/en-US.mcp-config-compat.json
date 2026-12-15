@@ -1,0 +1,14 @@
+{
+  "mcp.config.issue_file": "mcp_servers.json could not be read: %v",
+  "mcp.config.issue_server": "MCP server %q skipped, its config entry could not be read: %v",
+  "mcp.config.entry_not_object": "the entry must be a JSON object",
+  "mcp.config.entry_unnamed": "the entry has no \"name\"",
+  "mcp.config.not_text": "%s is not a text value",
+  "mcp.config.bad_root": "the MCP config must be a JSON object or list",
+  "mcp.config.bad_container": "must be a list of servers or an object keyed by server name",
+  "mcp.config.syntax_at": "invalid JSON at line %d, column %d",
+  "mcpcfg.addjson.usage": "usage: chatcli mcp add-json <name> '<json of the server>', or chatcli mcp add-json '{\"mcpServers\": {...}}'",
+  "mcpcfg.addjson.invalid": "the JSON could not be read",
+  "mcpcfg.addjson.no_target": "server %q has neither a command nor a url",
+  "mcp.config.wrong_type": "%q does not take a value of type %s"
+}

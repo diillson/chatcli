@@ -128,7 +128,7 @@ func TestLoginRejectsMetadataNamingAnotherResource(t *testing.T) {
 	if len(f.authorize) != 0 || len(f.tokenGrant) != 0 {
 		t.Errorf("authorization proceeded: authorize=%v token=%v", f.authorize, f.tokenGrant)
 	}
-	if hasStoredMCPOAuth("evil", serverURL, zap.NewNop()) {
+	if hasStoredMCPOAuth("evil", serverURL, nil, zap.NewNop()) {
 		t.Error("a credential was stored")
 	}
 }
@@ -179,7 +179,7 @@ func TestLoginBindsEveryGrantToTheServerURL(t *testing.T) {
 	if err := auth.UpsertProfile(mcpOAuthProfileID("srv"), cred, zap.NewNop()); err != nil {
 		t.Fatalf("expire credential: %v", err)
 	}
-	provider, err := mcpTokenProvider("srv", serverURL, zap.NewNop())
+	provider, err := mcpTokenProvider("srv", serverURL, nil, zap.NewNop())
 	if err != nil || provider == nil {
 		t.Fatalf("provider = %v, %v", provider, err)
 	}
@@ -221,10 +221,10 @@ func TestCredentialForAnotherResourceIsNeverSent(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if p, err := mcpTokenProvider("srv", serverURL, zap.NewNop()); p != nil || err != nil {
+	if p, err := mcpTokenProvider("srv", serverURL, nil, zap.NewNop()); p != nil || err != nil {
 		t.Fatalf("provider for a foreign-audience credential = %v, %v", p, err)
 	}
-	if hasStoredMCPOAuth("srv", serverURL, zap.NewNop()) {
+	if hasStoredMCPOAuth("srv", serverURL, nil, zap.NewNop()) {
 		t.Error("foreign-audience credential reported as a login")
 	}
 

@@ -146,10 +146,14 @@ func (a *mcpLoginAdapter) Status() (string, error) {
 		return "", fmt.Errorf("%s", i18n.T("mcp.oauth.not_enabled"))
 	}
 	statuses := a.cli.mcpManager.GetServerStatus()
-	if len(statuses) == 0 {
-		return i18n.T("mcp.oauth.status_no_servers"), nil
-	}
 	var b strings.Builder
+	for _, issue := range a.cli.mcpManager.ConfigIssues() {
+		fmt.Fprintf(&b, "- %s\n", mcpConfigIssueText(issue))
+	}
+	if len(statuses) == 0 {
+		b.WriteString(i18n.T("mcp.oauth.status_no_servers"))
+		return b.String(), nil
+	}
 	b.WriteString(i18n.T("mcp.oauth.status_header"))
 	b.WriteString("\n")
 	for _, s := range statuses {
