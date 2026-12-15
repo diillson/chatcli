@@ -122,6 +122,11 @@ func allModels() []ModelInfo {
 		{Name: "gpt-5.4-mini", Provider: "openai", API: "responses", Generate: true, Edit: true, Status: "active", Note: "Small chat model with the image_generation tool."},
 		// Google Gemini image models (generateContent): generate and edit.
 		// Imagen was shut down on 2026-08-17.
+		// gemini-nano-banana-3 (Dec 8 2026, paid tier only): same token
+		// prices and reference limits as 2.1, adds 8K output, transparency
+		// and hard-mask edits. 2.1 stays the default until 3 is exercised
+		// against a live account.
+		{Name: "gemini-nano-banana-3", Provider: "google", API: "gemini", Generate: true, Edit: true, Status: "active", Note: "Nano Banana 3 (2026-12); 1K-8K, transparency; paid tier only."},
 		{Name: "gemini-nano-banana-2.1", Provider: "google", API: "gemini", Generate: true, Edit: true, Status: "active", Default: true, Note: "Nano Banana 2.1 (2026-10); Google's recommended image model; 1K-4K."},
 		{Name: "gemini-3.1-flash-image", Provider: "google", API: "gemini", Generate: true, Edit: true, Status: "active", Note: "Nano Banana 2; adds 512px output."},
 		{Name: "gemini-3-pro-image", Provider: "google", API: "gemini", Generate: true, Edit: true, Status: "active", Note: "Nano Banana Pro; studio quality."},

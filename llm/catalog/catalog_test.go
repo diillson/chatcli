@@ -16,8 +16,8 @@ func TestResolve(t *testing.T) {
 		shouldFind bool
 	}{
 		{"Exact Match OpenAI", ProviderOpenAI, "gpt-4o-mini", "gpt-4o-mini", true},
-		{"Alias Match ClaudeAI", ProviderClaudeAI, "claude-4-5-sonnet", "claude-sonnet-4-5", true},
-		{"Prefix Match ClaudeAI", ProviderClaudeAI, "claude-sonnet-4-5-20250929", "claude-sonnet-4-5", true},
+		{"Alias Match ClaudeAI", ProviderClaudeAI, "claude-4-6-sonnet", "claude-sonnet-4-6", true},
+		{"Prefix Match ClaudeAI", ProviderClaudeAI, "claude-sonnet-4-6-20260217", "claude-sonnet-4-6", true},
 		{"Case Insensitive", ProviderOpenAI, "GPT-4O", "gpt-4o", true},
 		{"Gemini Flash Lite", ProviderGoogleAI, "gemini-3.5-flash-lite", "gemini-3.5-flash-lite", true},
 		{"GPT-5 Alias", ProviderOpenAI, "gpt-5-mini", "gpt-5", true},
