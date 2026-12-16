@@ -18,6 +18,7 @@
   * { box-sizing:border-box; }
   html,body { height:100%; margin:0; background:var(--bg); color:var(--text); font:12.5px/1.5 var(--mono); }
   body { background:radial-gradient(ellipse at 60% 30%, var(--bg2), var(--bg) 72%); }
+  :root[data-skin] body { background:var(--bg); }
   ::selection { background:#ff8a3d44; }
   #app { display:grid; grid-template-rows:auto 1fr; grid-template-columns:300px minmax(0,1fr); height:100%; }
   header { grid-column:1 / 3; display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding:10px 16px; background:var(--glass); border-bottom:1px solid var(--border); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); }
@@ -118,6 +119,10 @@
 <script>
 "use strict";
 const BOOT = __PULSE_BOOT__;
+// The web UI can host this page: it then lives under a path of that server,
+// and inside its frame it wears that page's look.
+const BASE = BOOT.base || "";
+const HOST = BASE && window.parent !== window ? window.parent.document.documentElement : null;
 const $ = id => document.getElementById(id);
 const S = (k, fb) => (BOOT.strings && BOOT.strings[k]) || fb;
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
@@ -134,8 +139,21 @@ function applyTheme(web, chrome) {
     else root.style.removeProperty(prop);
   }
   root.style.colorScheme = th ? th.variant : "";
+  if (th) root.dataset.skin = th.name; else delete root.dataset.skin;
 }
-applyTheme(BOOT.web_theme, BOOT.theme);
+let hostThemes = (BOOT.web_theme || {}).themes;
+function followHost() {
+  const css = getComputedStyle(HOST);
+  applyTheme({active: HOST.dataset.skin || "", themes: hostThemes},
+    HOST.dataset.theme === "light" ? Object.fromEntries(Object.keys(ROLE).map(p => [p, css.getPropertyValue(p).trim()])) : null);
+}
+function followTheme(web, chrome) {
+  if (!HOST) return applyTheme(web, chrome);
+  if (web) hostThemes = web.themes;
+  followHost();
+}
+followTheme(BOOT.web_theme, BOOT.theme);
+if (HOST) new MutationObserver(followHost).observe(HOST, {attributes: true});
 
 // The token arrives in the URL once and then lives in sessionStorage, under
 // the dashboard's key: both pages are one server, so the link between them
@@ -170,7 +188,9 @@ $("nowEmpty").textContent = S("now_empty", "No agent run has reported its state 
 $("empty").textContent = S("empty", "Nothing decided yet.");
 $("search").placeholder = S("search", "Filter…");
 $("bFollow").textContent = S("follow", "Follow"); $("bFollow").title = S("follow_hint", "Keep the newest decision in view");
-$("aDash").textContent = S("dash", "Dashboard");
+$("aDash").textContent = S("dash", "Dashboard"); $("aDash").href = BASE + "/"; 
+// The bar around the frame names the view and leads to the dashboard.
+if (HOST) for (const id of ["aDash", "title", "subtitle"]) $(id).style.display = "none";
 document.title = "ChatCLI · " + S("title", "agent decisions");
 
 // ─── model ────────────────────────────────────────────────────────────────
@@ -337,14 +357,14 @@ $("main").addEventListener("scroll", () => {
 
 // ─── polling ──────────────────────────────────────────────────────────────
 async function api(path) {
-  const res = await fetch(path, {headers: {"X-Pulse-Token": TOKEN}, cache: "no-store"});
+  const res = await fetch(BASE + path, {headers: {"X-Pulse-Token": TOKEN}, cache: "no-store"});
   if (!res.ok) throw new Error(String(res.status));
   return res.json();
 }
 async function tick() {
   try {
     const list = await api("/api/instances");
-    applyTheme(list.theme, list.chrome);
+    followTheme(list.theme, list.chrome);
     const live = new Set();
     for (const row of list.instances) {
       live.add(row.instance);

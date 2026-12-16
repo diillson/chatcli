@@ -41,6 +41,7 @@ import (
 	"time"
 
 	"github.com/diillson/chatcli/cli/taskgraph"
+	"github.com/diillson/chatcli/i18n"
 	"github.com/diillson/chatcli/ui/theme"
 )
 
@@ -57,13 +58,32 @@ const bootPlaceholder = "__TASKGRAPH_BOOT__"
 // name travels as a header on every API answer (see guard), so an open page
 // follows a terminal theme change.
 type boot struct {
-	WebTheme theme.WebPayload `json:"web_theme"`
+	WebTheme theme.WebPayload  `json:"web_theme"`
+	Lang     string            `json:"lang"`
+	Strings  map[string]string `json:"strings"`
+	// Base prefixes the page's API paths when another server hosts it.
+	Base string `json:"base,omitempty"`
+}
+
+// stringsPrefix is where the page's strings live in the catalogs.
+const stringsPrefix = "taskgraph.ui."
+
+// bootFor is the boot data of one page request. lang is the language a
+// hosting page asked for; empty is the process language.
+func bootFor(lang, base string) boot {
+	b := boot{WebTheme: theme.ActiveWebPayload(), Lang: lang, Base: base}
+	if lang == "" {
+		b.Lang, b.Strings = i18n.ActiveTag().String(), i18n.WithPrefix(stringsPrefix)
+		return b
+	}
+	b.Strings = i18n.WithPrefixIn(lang, stringsPrefix)
+	return b
 }
 
 // renderPage injects the boot JSON. json.Marshal escapes <, > and &, so the
 // payload cannot close the script element it lands in.
-func renderPage(raw []byte) []byte {
-	payload, err := json.Marshal(boot{WebTheme: theme.ActiveWebPayload()})
+func renderPage(raw []byte, data boot) []byte {
+	payload, err := json.Marshal(data)
 	if err != nil {
 		payload = []byte("{}")
 	}
@@ -89,6 +109,8 @@ type Server struct {
 	url     string
 	host    string
 	token   string
+	// mount is set when another local server hosts the page (see Handler).
+	mount *Mount
 
 	mu     sync.Mutex
 	closed bool
@@ -106,28 +128,39 @@ func Start(baseDir string) (*Server, error) {
 		return nil, fmt.Errorf("dashboard listen: %w", err)
 	}
 	s := &Server{baseDir: baseDir, host: ln.Addr().String(), token: hex.EncodeToString(tok[:])}
+	s.srv = &http.Server{Handler: s.routes(), ReadHeaderTimeout: readHeaderTimeout}
+	s.url = "http://" + s.host + "/?" + tokenParam + "=" + s.token
+	go func() { _ = s.srv.Serve(ln) }()
+	return s, nil
+}
+
+// routes is the dashboard's whole surface: the page and a read-only API.
+func (s *Server) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", s.handleIndex)
 	mux.HandleFunc("/api/runs", s.guard(s.handleRuns))
 	mux.HandleFunc("/api/state", s.guard(s.handleState))
 	mux.HandleFunc("/api/events", s.guard(s.handleEvents))
-	s.srv = &http.Server{Handler: mux, ReadHeaderTimeout: readHeaderTimeout}
-	s.url = "http://" + s.host + "/?" + tokenParam + "=" + s.token
-	go func() { _ = s.srv.Serve(ln) }()
-	return s, nil
+	return mux
 }
 
 // URL returns the dashboard's address, token included. Callers add more
 // query parameters with net/url, never by string concatenation.
 func (s *Server) URL() string { return s.url }
 
-func secureHeaders(w http.ResponseWriter) {
+// secureHeaders locks the answer down. No page may frame the dashboard,
+// except the pages of the server that hosts it.
+func (s *Server) secureHeaders(w http.ResponseWriter) {
+	frame, ancestors := "DENY", "'none'"
+	if s.mount != nil {
+		frame, ancestors = "SAMEORIGIN", "'self'"
+	}
 	h := w.Header()
 	h.Set("X-Content-Type-Options", "nosniff")
-	h.Set("X-Frame-Options", "DENY")
+	h.Set("X-Frame-Options", frame)
 	h.Set("Referrer-Policy", "no-referrer")
 	h.Set("Cache-Control", "no-store")
-	h.Set("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+	h.Set("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors "+ancestors)
 }
 
 // hostOK accepts only the exact authority the server is bound to.
@@ -140,7 +173,7 @@ func (s *Server) tokenOK(got string) bool {
 // guard enforces method, Host and the header token on the API.
 func (s *Server) guard(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		secureHeaders(w)
+		s.secureHeaders(w)
 		if r.Method != http.MethodGet {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
@@ -167,7 +200,7 @@ func (s *Server) Shutdown(ctx context.Context) error {
 }
 
 func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
-	secureHeaders(w)
+	s.secureHeaders(w)
 	if r.URL.Path != "/" || r.Method != http.MethodGet {
 		http.NotFound(w, r)
 		return
@@ -177,7 +210,11 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_, _ = w.Write(renderPage(dashHTML))
+	data := bootFor("", "")
+	if s.mount != nil {
+		data = bootFor(r.URL.Query().Get("lang"), s.mount.Base)
+	}
+	_, _ = w.Write(renderPage(dashHTML, data))
 }
 
 // handleRuns lists persisted runs, newest first.

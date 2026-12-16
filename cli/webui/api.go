@@ -81,6 +81,13 @@ type apiRoute struct {
 	handle   func(s *Server, w http.ResponseWriter, r *http.Request, rest []string)
 }
 
+// traced reports whether a route shows on the live dashboard. The poll of
+// the views does not: the page asks for it while it frames that dashboard,
+// which would fill with itself being watched.
+func (rt apiRoute) traced() bool {
+	return rt.method != http.MethodGet || rt.resource != viewsResource
+}
+
 // routes is the API surface. GET reads, POST acts; nothing on this surface
 // deletes a file the engine did not already delete through its own
 // commands.
@@ -162,6 +169,11 @@ var routes = []apiRoute{
 	{http.MethodPost, botsResource, 1, func(s *Server, w http.ResponseWriter, r *http.Request, rest []string) {
 		s.handleBots(w, r, rest[0])
 	}},
+	// The live views: the list with their state, and the switch of one.
+	{http.MethodGet, viewsResource, 0, func(s *Server, w http.ResponseWriter, _ *http.Request, _ []string) { s.handleViews(w) }},
+	{http.MethodPost, viewsResource, 1, func(s *Server, w http.ResponseWriter, r *http.Request, rest []string) {
+		s.handleViewSwitch(w, r, rest[0])
+	}},
 	{http.MethodPost, "image", 0, func(s *Server, w http.ResponseWriter, r *http.Request, _ []string) { s.handleImage(w, r) }},
 }
 
@@ -171,7 +183,7 @@ func (s *Server) routeAPI(w http.ResponseWriter, r *http.Request) {
 	rest := segs[1:]
 	for _, rt := range routes {
 		if rt.method == r.Method && rt.resource == segs[0] && rt.segments == len(rest) {
-			if !pulse.Enabled() {
+			if !pulse.Enabled() || !rt.traced() {
 				rt.handle(s, w, r, rest)
 				return
 			}
@@ -199,6 +211,7 @@ func (s *Server) handleBoot(w http.ResponseWriter, r *http.Request) {
 	if raw, err := b.ProvidersJSON(); err == nil {
 		providers = json.RawMessage(raw)
 	}
+	_, hasViews := s.views()
 	out := map[string]interface{}{
 		"boot":      s.bootData(),
 		"status":    b.Status(),
@@ -211,6 +224,7 @@ func (s *Server) handleBoot(w http.ResponseWriter, r *http.Request) {
 		"history":   s.historyItems(r.Context(), r.URL.Query().Get("session")),
 		"team":      s.hasTeamRoom(),
 		"bots":      s.hasBotDesk(),
+		"views":     hasViews,
 		// Whether the room may change the squad, and the tools a form offers.
 		"team_manage": s.hasTeamManager(),
 		"agent_tools": cli.TeamAgentTools,

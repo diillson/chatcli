@@ -24,6 +24,7 @@ import (
 	"strings"
 
 	"github.com/diillson/chatcli/cli/plugins"
+	"github.com/diillson/chatcli/models"
 	"github.com/diillson/chatcli/pkg/knowledge"
 )
 
@@ -73,31 +74,43 @@ func (a *graphViewPluginAdapter) KnowledgeGraph() (plugins.GraphData, error) {
 // corpora. So "graph everything we're talking about" includes what was attached
 // with /context, not only what was typed.
 func (a *graphViewPluginAdapter) ConversationGraph() (plugins.GraphData, error) {
+	session := a.cli.currentSessionName
+	attached := session
+	if attached == "" {
+		attached = "default"
+	}
+	return a.sessionGraph(session, a.cli.history, attached), nil
+}
+
+// sessionGraph draws one conversation: the history handed in, under the
+// given name, with what is attached to the given sessions.
+func (a *graphViewPluginAdapter) sessionGraph(name string, history []models.Message, attached ...string) plugins.GraphData {
 	data := &plugins.GraphData{}
 
 	// Session root hub: everything hangs off it, so the graph has a clear center.
 	rootID := "session:root"
-	rootLabel := strings.TrimSpace(a.cli.currentSessionName)
+	rootLabel := strings.TrimSpace(name)
 	if rootLabel == "" {
 		rootLabel = "session"
 	}
 	data.Nodes = append(data.Nodes, plugins.GraphNode{ID: rootID, Label: "◉ " + rootLabel, Kind: "session", Weight: 4})
 
-	a.addConversationThread(data, rootID)
-	a.addAttachedToGraph(data, rootID)
+	a.addConversationThread(data, rootID, history)
+	for _, sessionID := range attached {
+		a.addAttachedToGraph(data, rootID, sessionID)
+	}
 
 	// Only the root and nothing else → treat as empty so the caller shows the
 	// friendly empty-graph message instead of a lone dot.
 	if len(data.Nodes) <= 1 {
-		return plugins.GraphData{}, nil
+		return plugins.GraphData{}
 	}
-	return *data, nil
+	return *data
 }
 
 // addConversationThread appends the turn thread and the tools it invoked,
 // anchoring the first turn to the session root.
-func (a *graphViewPluginAdapter) addConversationThread(data *plugins.GraphData, rootID string) {
-	history := a.cli.history
+func (a *graphViewPluginAdapter) addConversationThread(data *plugins.GraphData, rootID string, history []models.Message) {
 	if len(history) > graphViewMaxConversationMsgs {
 		history = history[len(history)-graphViewMaxConversationMsgs:]
 	}
@@ -145,7 +158,7 @@ func (a *graphViewPluginAdapter) addConversationThread(data *plugins.GraphData, 
 
 // addAttachedToGraph appends the session's attached context bases (with their
 // files) and knowledge-mode corpora, all linked to the session root.
-func (a *graphViewPluginAdapter) addAttachedToGraph(data *plugins.GraphData, rootID string) {
+func (a *graphViewPluginAdapter) addAttachedToGraph(data *plugins.GraphData, rootID, sessionID string) {
 	if a.cli.contextHandler == nil {
 		return
 	}
@@ -153,11 +166,6 @@ func (a *graphViewPluginAdapter) addAttachedToGraph(data *plugins.GraphData, roo
 	if mgr == nil {
 		return
 	}
-	sessionID := a.cli.currentSessionName
-	if sessionID == "" {
-		sessionID = "default"
-	}
-
 	contexts, _ := mgr.GetAttachedContexts(sessionID)
 	for _, fc := range contexts {
 		if fc == nil {

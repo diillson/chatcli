@@ -66,6 +66,8 @@
   #popover .verdict-PASS { color: var(--done); font-weight: 700; }
   #popover .verdict-FAIL { color: var(--failed); font-weight: 700; }
   .hint { position: absolute; left: 12px; bottom: 10px; color: var(--dim); font-size: 11px; pointer-events: none; }
+  /* In a narrow window, or in the web UI's frame, the two would meet. */
+  @media (max-width: 1250px) { .hint { bottom: 34px; } }
   .legend { position: absolute; right: 12px; bottom: 10px; display: flex; gap: 12px; color: var(--dim); font: 600 9.5px var(--sans); letter-spacing: .12em; text-transform: uppercase; pointer-events: none; }
   .legend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; color: var(--c); box-shadow: 0 0 8px currentColor; }
   .legend i[data-s=pending] { --c: var(--pending); } .legend i[data-s=running] { --c: var(--running); } .legend i[data-s=reviewing] { --c: var(--reviewing); }
@@ -126,14 +128,14 @@
 </head>
 <body>
 <header>
-  <h1><b>◆ chatcli</b> task graph</h1>
+  <h1><b>◆ chatcli</b> <span data-l="title">task graph</span></h1>
   <span id="runName" style="color:var(--dim)"></span>
   <span id="runStatus" class="status-pill"></span>
   <div class="counters" id="counters"></div>
   <span class="spacer"></span>
   <div class="tabs">
-    <button id="tabGraph" class="active">Graph</button>
-    <button id="tabResults">Results</button>
+    <button id="tabGraph" class="active" data-l="tab.graph">Graph</button>
+    <button id="tabResults" data-l="tab.results">Results</button>
   </div>
   <select id="runPicker" title="run"></select>
   <select id="skinPick" title="theme" aria-label="theme"></select>
@@ -143,19 +145,19 @@
   <div id="canvasWrap">
     <canvas id="cv"></canvas>
     <div id="popover"></div>
-    <div class="hint">drag to pan · ctrl/⌘+wheel to zoom · 0 to fit · click a task for evidence</div>
+    <div class="hint" data-l="hint">drag to pan · ctrl/⌘+wheel to zoom · 0 to fit · click a task for evidence</div>
     <div class="legend">
-      <span><i data-s="pending" style="background:var(--pending)"></i>pending</span>
-      <span><i data-s="running" style="background:var(--running)"></i>running</span>
-      <span><i data-s="reviewing" style="background:var(--reviewing)"></i>reviewing</span>
-      <span><i data-s="done" style="background:var(--done)"></i>done</span>
-      <span><i data-s="failed" style="background:var(--failed)"></i>failed</span>
-      <span><i data-s="blocked" style="background:var(--blocked)"></i>blocked</span>
+      <span><i data-s="pending" style="background:var(--pending)"></i><span data-l="status.pending">pending</span></span>
+      <span><i data-s="running" style="background:var(--running)"></i><span data-l="status.running">running</span></span>
+      <span><i data-s="reviewing" style="background:var(--reviewing)"></i><span data-l="status.reviewing">reviewing</span></span>
+      <span><i data-s="done" style="background:var(--done)"></i><span data-l="status.done">done</span></span>
+      <span><i data-s="failed" style="background:var(--failed)"></i><span data-l="status.failed">failed</span></span>
+      <span><i data-s="blocked" style="background:var(--blocked)"></i><span data-l="status.blocked">blocked</span></span>
     </div>
     <div id="results"></div>
   </div>
   <aside>
-    <h2>Events</h2>
+    <h2 data-l="events">Events</h2>
     <div id="events"></div>
   </aside>
 </main>
@@ -166,6 +168,18 @@
    /api/events. Killing this page never affects the run. */
 
 const $ = id => document.getElementById(id);
+let BOOT = {};
+try { BOOT = JSON.parse($('boot').textContent); } catch (e) { /* served without boot data: English, default look */ }
+// The web UI can host this page: it then lives under a path of that server,
+// and inside its frame it wears that page's look instead of picking one.
+const BASE = BOOT.base || '';
+const HOST = BASE && window.parent !== window ? window.parent.document.documentElement : null;
+// L is the translated text of a key; the English in the page is the fallback.
+const L = (k, fallback) => (BOOT.strings && BOOT.strings[k]) || fallback;
+const statusName = s => L('status.' + s, s);
+document.documentElement.lang = BOOT.lang || 'en';
+document.querySelectorAll('[data-l]').forEach(n => { n.textContent = L(n.dataset.l, n.textContent); });
+$('runPicker').title = L('run', 'run'); $('skinPick').title = L('theme', 'theme'); $('skinPick').setAttribute('aria-label', L('theme', 'theme')); $('themeBtn').title = L('theme.toggle', 'toggle theme');
 const cv = $('cv'), ctx = cv.getContext('2d');
 const state = {
   run: new URLSearchParams(location.search).get('run') || '',
@@ -192,8 +206,7 @@ const SKIN_VARS = {
   '--bg': 'background', '--panel': 'surface', '--panel2': 'surface2', '--line': 'border', '--fg': 'text', '--dim': 'muted', '--accent': 'primary',
   '--pending': 'muted', '--running': 'primary', '--reviewing': 'primary', '--done': 'success', '--failed': 'danger', '--blocked': 'warning', '--ctl': 'control',
 };
-let webTheme = { active: '', themes: {} };
-try { webTheme = JSON.parse($('boot').textContent).web_theme || webTheme; } catch (e) { /* served without boot data: default look */ }
+let webTheme = BOOT.web_theme || { active: '', themes: {} };
 let skinChoice = 'terminal';
 try { skinChoice = localStorage.getItem(SKIN_KEY) || 'terminal'; } catch (e) { /* storage blocked: follow the terminal */ }
 const skinOn = () => !!document.documentElement.dataset.skin;
@@ -211,7 +224,7 @@ function renderSkinPick() {
   const pick = $('skinPick'), names = Object.keys(webTheme.themes || {});
   if (skinChoice !== 'terminal' && skinChoice !== 'default' && !names.includes(skinChoice)) skinChoice = 'terminal';
   pick.textContent = '';
-  for (const [value, label] of [['terminal', 'terminal' + (webTheme.active ? ' · ' + webTheme.active : '')], ['default', 'default']].concat(names.map(n => [n, n]))) {
+  for (const [value, label] of [['terminal', L('skin.terminal', 'terminal') + (webTheme.active ? ' · ' + webTheme.active : '')], ['default', L('skin.default', 'default')]].concat(names.map(n => [n, n]))) {
     const o = document.createElement('option');
     o.value = value; o.textContent = label;
     pick.appendChild(o);
@@ -224,6 +237,7 @@ function renderSkinPick() {
 function followTerminal(name) {
   if (!name || name === webTheme.active) return;
   webTheme = Object.assign({}, webTheme, { active: name });
+  if (HOST) return followHost();
   renderSkinPick(); applySkin();
 }
 $('skinPick').onchange = e => {
@@ -232,12 +246,19 @@ $('skinPick').onchange = e => {
   applySkin();
 };
 
+// followHost copies the look of the web UI page around the frame.
+function followHost() {
+  skinChoice = HOST.dataset.skin || 'default';
+  document.documentElement.dataset.theme = HOST.dataset.theme === 'light' ? 'light' : '';
+  applySkin();
+}
+
 /* ── data polling ──────────────────────────────────────────────────── */
 // The per-run token arrives in the page URL (?t=); API calls send it in a
 // header so it is never read from a query string server-side.
 const TOKEN = new URLSearchParams(location.search).get('t') || '';
 async function fetchJSON(url) {
-  const r = await fetch(url, { headers: { 'X-Dash-Token': TOKEN } });
+  const r = await fetch(BASE + url, { headers: { 'X-Dash-Token': TOKEN } });
   followTerminal(r.headers.get('X-Dash-Theme'));
   if (!r.ok) throw new Error(url + ': ' + r.status);
   return r.json();
@@ -252,7 +273,7 @@ async function refreshRuns() {
     for (const r of runs) {
       const o = document.createElement('option');
       o.value = r.run_id;
-      o.textContent = r.run_id + ' · ' + (r.name || '?') + ' (' + r.status + ')';
+      o.textContent = r.run_id + ' · ' + (r.name || '?') + ' (' + statusName(r.status) + ')';
       pick.appendChild(o);
     }
     if (!prev && runs.length) state.run = runs[0].run_id;
@@ -296,17 +317,17 @@ function statusColor(s) { return cssVar('--' + s) || cssVar('--dim'); }
 function renderHeader(g) {
   $('runName').textContent = g.run_id + ' · ' + (g.name || '');
   const pill = $('runStatus');
-  pill.textContent = g.status;
+  pill.textContent = statusName(g.status);
   pill.style.color = statusColor(g.status === 'done' ? 'done' : g.status === 'failed' ? 'failed' : 'running');
   const c = { pending: 0, running: 0, reviewing: 0, done: 0, failed: 0, blocked: 0 };
   let cost = 0;
   for (const t of g.tasks) { c[t.status] = (c[t.status] || 0) + 1; cost += t.cost_usd || 0; }
   $('counters').innerHTML =
-    '<span><b>' + g.tasks.length + '</b> tasks</span>' +
-    '<span style="color:var(--done)"><b>' + c.done + '</b> done</span>' +
-    '<span style="color:var(--running)"><b>' + (c.running + c.reviewing) + '</b> active</span>' +
-    '<span style="color:var(--failed)"><b>' + (c.failed + c.blocked) + '</b> failed/blocked</span>' +
-    (cost > 0 ? '<span><b>$' + cost.toFixed(4) + '</b> cost</span>' : '');
+    '<span><b>' + g.tasks.length + '</b> ' + esc(L('count.tasks', 'tasks')) + '</span>' +
+    '<span style="color:var(--done)"><b>' + c.done + '</b> ' + esc(L('count.done', 'done')) + '</span>' +
+    '<span style="color:var(--running)"><b>' + (c.running + c.reviewing) + '</b> ' + esc(L('count.active', 'active')) + '</span>' +
+    '<span style="color:var(--failed)"><b>' + (c.failed + c.blocked) + '</b> ' + esc(L('count.failed', 'failed/blocked')) + '</span>' +
+    (cost > 0 ? '<span><b>$' + cost.toFixed(4) + '</b> ' + esc(L('count.cost', 'cost')) + '</span>' : '');
 }
 
 /* ── events feed ───────────────────────────────────────────────────── */
@@ -550,7 +571,7 @@ function draw() {
     ctx.font = '11px ui-monospace, monospace';
     ctx.fillStyle = cssVar('--dim');
     ctx.fillText(clip(t.title || '', 24), p.x + 14, p.y + 34);
-    let meta = t.status;
+    let meta = statusName(t.status);
     if ((t.attempts || []).length) meta += ' · a' + t.attempts.length + '/' + (t.max_attempts || 3);
     if (t.cost_usd) meta += ' · $' + t.cost_usd.toFixed(3);
     ctx.fillStyle = col;
@@ -617,23 +638,23 @@ function select(id) {
   const t = state.graph.tasks.find(x => x.id === id);
   const p = worldToScreen({ x: state.layout.pos[id].x + NODE_W, y: state.layout.pos[id].y });
   let html = '<h3>[' + esc(t.id) + '] ' + esc(t.title || '') + '</h3>';
-  html += '<div class="sec">status <b style="color:' + statusColor(t.status) + '">' + t.status + '</b>';
-  if (t.agent) html += ' · agent <b>' + esc(t.agent) + '</b>';
-  if (t.cost_usd) html += ' · cost <b>$' + t.cost_usd.toFixed(4) + '</b>';
+  html += '<div class="sec">' + esc(L('status', 'status')) + ' <b style="color:' + statusColor(t.status) + '">' + esc(statusName(t.status)) + '</b>';
+  if (t.agent) html += ' · ' + esc(L('agent', 'agent')) + ' <b>' + esc(t.agent) + '</b>';
+  if (t.cost_usd) html += ' · ' + esc(L('cost', 'cost')) + ' <b>$' + t.cost_usd.toFixed(4) + '</b>';
   html += '</div>';
-  if (t.prompt) html += '<div class="sec">prompt<pre>' + esc(clip(t.prompt, 700)) + '</pre></div>';
+  if (t.prompt) html += '<div class="sec">' + esc(L('prompt', 'prompt')) + '<pre>' + esc(clip(t.prompt, 700)) + '</pre></div>';
   if ((t.validation || []).length) {
-    html += '<div class="sec">contract<pre>' + esc(t.validation.map(v => (v.run ? '$ ' + v.run + (v.expect ? '  # ' + v.expect : '') : v.expect)).join('\n')) + '</pre></div>';
+    html += '<div class="sec">' + esc(L('contract', 'contract')) + '<pre>' + esc(t.validation.map(v => (v.run ? '$ ' + v.run + (v.expect ? '  # ' + v.expect : '') : v.expect)).join('\n')) + '</pre></div>';
   }
   for (const a of (t.attempts || [])) {
-    html += '<div class="sec"><b>attempt ' + a.n + '</b>';
+    html += '<div class="sec"><b>' + esc(L('attempt', 'attempt')) + ' ' + a.n + '</b>';
     if (a.cost_usd) html += ' · $' + a.cost_usd.toFixed(4);
-    if (a.executor_run_id) html += ' · exec ' + esc(a.executor_run_id);
-    if (a.reviewer_run_id) html += ' · review ' + esc(a.reviewer_run_id);
+    if (a.executor_run_id) html += ' · ' + esc(L('exec', 'exec')) + ' ' + esc(a.executor_run_id);
+    if (a.reviewer_run_id) html += ' · ' + esc(L('review', 'review')) + ' ' + esc(a.reviewer_run_id);
     for (const gr of (a.gate || [])) {
       html += '<pre>$ ' + esc(gr.run) + ' → ' + (gr.passed ? 'PASS' : 'FAIL') + (gr.output ? '\n' + esc(clip(gr.output, 400)) : '') + '</pre>';
     }
-    if (a.verdict) html += '<div>verdict <span class="verdict-' + esc(a.verdict) + '">' + esc(a.verdict) + '</span>' + (a.evidence ? '<pre>' + esc(clip(a.evidence, 400)) + '</pre>' : '') + '</div>';
+    if (a.verdict) html += '<div>' + esc(L('verdict', 'verdict')) + ' <span class="verdict-' + esc(a.verdict) + '">' + esc(a.verdict) + '</span>' + (a.evidence ? '<pre>' + esc(clip(a.evidence, 400)) + '</pre>' : '') + '</div>';
     if (a.failure_reason) html += '<pre>' + esc(clip(a.failure_reason, 400)) + '</pre>';
     html += '</div>';
   }
@@ -689,17 +710,17 @@ function renderResults(g) {
   const cp = criticalPath(g);
   const totalCost = g.tasks.reduce((s, t) => s + (t.cost_usd || 0), 0);
   let html = '';
-  html += '<span class="metric"><div class="v">' + fmtDur(wall) + '</div><div class="k">wall-clock</div></span>';
-  html += '<span class="metric"><div class="v">' + fmtDur(agentMs) + '</div><div class="k">agent time</div></span>';
-  html += '<span class="metric"><div class="v">' + (wall > 0 ? (agentMs / Math.max(1, wall)).toFixed(2) + '×' : '—') + '</div><div class="k">parallelism</div></span>';
-  html += '<span class="metric"><div class="v">' + fmtDur(cp.ms) + '</div><div class="k">critical path</div></span>';
-  html += '<span class="metric"><div class="v">' + (totalCost > 0 ? '$' + totalCost.toFixed(4) : '—') + '</div><div class="k">total cost</div></span>';
-  html += '<div class="sec" style="color:var(--dim);margin:4px 0 18px">critical path: ' + (cp.path.length ? cp.path.map(esc).join(' → ') : '—') + '</div>';
-  html += '<table><tr><th>task</th><th>status</th><th>attempts</th><th>verdict</th><th>time</th><th>cost</th></tr>';
+  html += '<span class="metric"><div class="v">' + fmtDur(wall) + '</div><div class="k">' + esc(L('m.wall', 'wall-clock')) + '</div></span>';
+  html += '<span class="metric"><div class="v">' + fmtDur(agentMs) + '</div><div class="k">' + esc(L('m.agent', 'agent time')) + '</div></span>';
+  html += '<span class="metric"><div class="v">' + (wall > 0 ? (agentMs / Math.max(1, wall)).toFixed(2) + '×' : '—') + '</div><div class="k">' + esc(L('m.parallel', 'parallelism')) + '</div></span>';
+  html += '<span class="metric"><div class="v">' + fmtDur(cp.ms) + '</div><div class="k">' + esc(L('m.critical', 'critical path')) + '</div></span>';
+  html += '<span class="metric"><div class="v">' + (totalCost > 0 ? '$' + totalCost.toFixed(4) : '—') + '</div><div class="k">' + esc(L('m.cost', 'total cost')) + '</div></span>';
+  html += '<div class="sec" style="color:var(--dim);margin:4px 0 18px">' + esc(L('m.critical', 'critical path')) + ': ' + (cp.path.length ? cp.path.map(esc).join(' → ') : '—') + '</div>';
+  html += '<table><tr>' + [['task', 'task'], ['status', 'status'], ['attempts', 'attempts'], ['verdict', 'verdict'], ['time', 'time'], ['cost', 'cost']].map(c => '<th>' + esc(L(c[0], c[1])) + '</th>').join('') + '</tr>';
   for (const t of g.tasks) {
     const last = (t.attempts || [])[Math.max(0, (t.attempts || []).length - 1)] || {};
     html += '<tr><td><b>' + esc(t.id) + '</b> ' + esc(clip(t.title || '', 40)) + '</td>' +
-      '<td style="color:' + statusColor(t.status) + '">' + t.status + '</td>' +
+      '<td style="color:' + statusColor(t.status) + '">' + esc(statusName(t.status)) + '</td>' +
       '<td>' + (t.attempts || []).length + '/' + (t.max_attempts || 3) + '</td>' +
       '<td>' + (last.verdict ? '<span class="verdict-' + esc(last.verdict) + '">' + esc(last.verdict) + '</span>' : '—') + '</td>' +
       '<td>' + fmtDur(taskDur(t)) + '</td>' +
@@ -710,8 +731,10 @@ function renderResults(g) {
 }
 
 /* ── boot ──────────────────────────────────────────────────────────── */
-renderSkinPick();
-applySkin();
+if (HOST) {
+  $('skinPick').style.display = 'none'; $('themeBtn').style.display = 'none';
+  followHost(); new MutationObserver(followHost).observe(HOST, { attributes: true });
+} else { renderSkinPick(); applySkin(); }
 resize();
 refreshRuns().then(tick);
 </script>

@@ -127,7 +127,7 @@ Sete padrões, combináveis e observáveis: ReAct, Plan-and-Solve, Reflexion com
 ### 📈 Dash ao vivo, como um APM
 O `/dash` desenha o runtime inteiro como um mapa de serviços, em todos os processos ChatCLI da máquina: quem chamou quem, do turno ao agente, à tool, ao modelo e ao host, com custo, latência, erros, decisões de política e fallbacks. Só metadados. [Dash ao vivo →](https://chatcli.edilsonfreitas.com/pt/usage/live-dashboard)
 
-O `/mind` responde à outra pergunta: por quê. Ele conta, decisão por decisão, o que o agente em execução pesou e qual regra decidiu: a skill que foi injetada e a que ficou de fora, o que a memória e a busca trouxeram, por que ele trabalhou sozinho ou entregou trabalho a outros agentes, por que o modelo mudou. O agente segue rodando no seu terminal; a página só observa. [Decisões do agente →](https://chatcli.edilsonfreitas.com/pt/usage/agent-decisions)
+O `/mind` responde à outra pergunta: por quê. Ele conta, decisão por decisão, o que o agente em execução pesou e qual regra decidiu: a skill que foi injetada e a que ficou de fora, o que a memória e a busca trouxeram, por que ele trabalhou sozinho ou entregou trabalho a outros agentes, por que o modelo mudou. O agente segue rodando no seu terminal; a página só observa. Os dois também estão na web UI, em **Visões**. [Decisões do agente →](https://chatcli.edilsonfreitas.com/pt/usage/agent-decisions)
 
 </td>
 </tr>
@@ -197,7 +197,7 @@ O `chatcli eval` roda suítes YAML contra o binário real num sandbox, avaliadas
 |---|---|---|
 | Terminal interativo | `chatcli` | chat, `/coder`, `/agent`, `/moa`, todos os slash commands |
 | One-shot e pipes | `chatcli -p "…"` | scripts, CI, `git diff \| chatcli -p …` |
-| UI no navegador | `/web` ou `chatcli web` | a mesma sessão do terminal, mais uma sala do time que mostra os agentes trabalhando e conversando entre si, ao vivo, onde você cria os seus agentes e gerencia o board |
+| UI no navegador | `/web` ou `chatcli web` | a mesma sessão do terminal, mais uma sala do time que mostra os agentes trabalhando e conversando entre si, ao vivo, onde você cria os seus agentes e gerencia o board, e uma aba **Visões** com o dash ao vivo, as decisões do agente, os grafos de tarefas e os grafos da memória e da conversa, cada uma dizendo como ligar |
 | Editores (ACP) | `chatcli acp` | Zed e outros clientes ACP |
 | Qualquer cliente MCP | `chatcli mcp-server` | todas as tools, os loops de agente, skills como prompts |
 | Apps de chat | `/gateway start` | Telegram, Slack, Discord, WhatsApp, webhooks |

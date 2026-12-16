@@ -1243,7 +1243,15 @@ $("search").addEventListener("keydown", (e) => {
 $("fit").addEventListener("click", () => { userInteracted = false; fitToView(false); });
 $("menu-btn").addEventListener("click", () => { menu.classList.toggle("hidden"); if (!menu.classList.contains("hidden")) closeDetail(); });
 $("reheat").addEventListener("click", () => { if (layout === "force") alpha = 1; else { relayout(); startTransition(true); } });
-$("theme").addEventListener("click", () => { document.body.classList.toggle("light"); light = document.body.classList.contains("light"); });
+function setLight(on) { document.body.classList.toggle("light", on); light = on; }
+$("theme").addEventListener("click", () => setLight(!light));
+// Inside the web UI's frame the graph is as light or dark as the page around it.
+if (GRAPH.hosted && window.parent !== window) {
+  const host = window.parent.document.documentElement;
+  const follow = () => setLight(host.dataset.skin ? host.style.colorScheme === "light" : host.dataset.theme === "light");
+  $("theme").style.display = "none";
+  follow(); new MutationObserver(follow).observe(host, { attributes: true });
+}
 $("spin").addEventListener("input", (e) => { spinK = e.target.value / 100; $("v-spin").textContent = spinK.toFixed(2); });
 $("springs").addEventListener("input", (e) => { springK = e.target.value / 1000; $("v-springs").textContent = springK.toFixed(3); if (layout === "force") alpha = Math.max(alpha, 0.6); });
 $("size").addEventListener("input", (e) => {

@@ -29,6 +29,7 @@ package plugins
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -87,6 +88,9 @@ type GraphData struct {
 	Layout string `json:"layout,omitempty"`
 	// UI carries the page's translated labels.
 	UI *GraphUI `json:"ui,omitempty"`
+	// Hosted marks a page another ChatCLI page shows in a frame: it then
+	// follows that page's light or dark look.
+	Hosted bool `json:"hosted,omitempty"`
 }
 
 // GraphUI is what the page needs besides the graph itself.
@@ -119,6 +123,40 @@ func graphViewUI() *GraphUI {
 		}
 	}
 	return &GraphUI{Strings: out}
+}
+
+// RenderGraphPage renders data as the interactive page, for a local server
+// that shows it instead of a file opened from disk. lang is the language of
+// the labels ("" is the process language) and empty, when set, is what the
+// page says about a graph with no nodes.
+func RenderGraphPage(data GraphData, lang, empty string) ([]byte, error) {
+	data = sanitizeGraphData(data)
+	if len(data.Nodes) > graphViewMaxNodes {
+		return nil, errors.New(i18n.T("plugins.graphview.too_big", len(data.Nodes), graphViewMaxNodes))
+	}
+	data.Hosted = true
+	data.UI = graphViewUI()
+	if lang != "" {
+		for _, k := range graphViewUIKeys {
+			if text, ok := i18n.LookupIn(lang, "graphview.ui."+k); ok {
+				data.UI.Strings[k] = text
+			}
+		}
+	}
+	if empty != "" {
+		data.UI.Strings["empty"] = empty
+	}
+	return graphViewPage(data)
+}
+
+// graphViewPage injects the data into the template. json.Marshal escapes
+// <, > and &, so the payload cannot close the script it lands in.
+func graphViewPage(data GraphData) ([]byte, error) {
+	payload, err := json.Marshal(data)
+	if err != nil {
+		return nil, fmt.Errorf("encoding graph data: %w", err)
+	}
+	return []byte(strings.Replace(graphViewTemplate, graphViewDataPlaceholder, string(payload), 1)), nil
 }
 
 // GraphSourceProvider lets @graphview pull node/edge data from live CLI state
@@ -637,11 +675,10 @@ func sanitizeGraphData(data GraphData) GraphData {
 
 // renderGraphViewHTML injects the data into the template and writes the file.
 func renderGraphViewHTML(data GraphData, output string) (string, error) {
-	payload, err := json.Marshal(data) // HTMLEscape on by default → safe inside <script>
+	html, err := graphViewPage(data)
 	if err != nil {
-		return "", fmt.Errorf("encoding graph data: %w", err)
+		return "", err
 	}
-	html := strings.Replace(graphViewTemplate, graphViewDataPlaceholder, string(payload), 1)
 
 	path := output
 	if path == "" {
@@ -658,7 +695,7 @@ func renderGraphViewHTML(data GraphData, output string) (string, error) {
 			}
 		}
 	}
-	if err := os.WriteFile(path, []byte(html), 0o600); err != nil {
+	if err := os.WriteFile(path, html, 0o600); err != nil {
 		return "", fmt.Errorf("writing %q: %w", path, err)
 	}
 	abs, err := filepath.Abs(path)

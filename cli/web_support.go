@@ -85,6 +85,12 @@ func (cli *ChatCLI) RunWebCommandRPC(ctx context.Context, line string) (string, 
 		if webJobsTerminalOnly[sub] {
 			return i18n.T("web.command.jobs.terminal_only", sub), nil
 		}
+	case "/dash", "/mind":
+		out, err := cli.RunSlashCommandRPC(ctx, line)
+		if err == nil && cli.ownsPulseView() {
+			out += "\n\n" + i18n.T("web.command.views.here")
+		}
+		return out, err
 	case "/wait":
 		out, err := cli.RunSlashCommandRPC(ctx, line)
 		if err == nil && sub != "" && sub != "help" && cli.scheduler != nil && cli.schedulerRemote == nil {

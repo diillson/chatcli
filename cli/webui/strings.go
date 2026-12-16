@@ -65,6 +65,13 @@ var uiKeys = []string{
 	"bots.steps", "bots.t.bots", "bots.t.botsSub", "bots.t.deliveries", "bots.t.notSent", "bots.t.p50", "bots.t.p95", "bots.t.refusals",
 	"bots.t.runs", "bots.t.runsSub", "bots.t.streak", "bots.t.success", "bots.t.tokens", "bots.tab.live", "bots.tab.overview", "bots.tab.results",
 	"bots.tab.trail", "bots.trailHint", "bots.transcript", "bots.window", "bots.yes", "btn.bots",
+	"btn.views", "views.dash", "views.dash.about", "views.mind", "views.mind.about", "views.tasks",
+	"views.tasks.about", "views.memory", "views.memory.about", "views.conversation", "views.conversation.about", "views.operator",
+	"views.operator.about", "views.s.on", "views.s.off", "views.s.empty", "views.s.unavailable", "views.s.elsewhere",
+	"views.off.title", "views.off.body", "views.off.command", "views.turnOn", "views.turningOn", "views.turnOff",
+	"views.turnOff.hint", "views.others", "views.newTab", "views.refresh", "views.tasks.empty", "views.tasks.emptyBody",
+	"views.memory.empty", "views.conversation.empty", "views.unavailable.title", "views.unavailable.body", "views.operator.title", "views.operator.body",
+	"mind.full",
 }
 
 // UILanguages are the languages the page can switch between at runtime.

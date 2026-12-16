@@ -127,7 +127,7 @@ Seven patterns, composable and observable: ReAct, Plan-and-Solve, Reflexion with
 ### 📈 Live dashboard, like an APM
 `/dash` draws the whole runtime as a service map, across every ChatCLI process on the machine: who called whom, from the turn to the agent, the tool, the model and the host, with cost, latency, errors, policy decisions and fallbacks. Metadata only. [Live dashboard →](https://chatcli.edilsonfreitas.com/usage/live-dashboard)
 
-`/mind` answers the other question: why. It tells, decision by decision, what the running agent weighed and which rule settled it: the skill that was injected and the one held back, what memory and retrieval brought in, why it worked alone or handed work to other agents, why the model changed. The agent keeps running in your terminal; the page only watches. [Agent decisions →](https://chatcli.edilsonfreitas.com/usage/agent-decisions)
+`/mind` answers the other question: why. It tells, decision by decision, what the running agent weighed and which rule settled it: the skill that was injected and the one held back, what memory and retrieval brought in, why it worked alone or handed work to other agents, why the model changed. The agent keeps running in your terminal; the page only watches. Both are also in the web UI, under **Views**. [Agent decisions →](https://chatcli.edilsonfreitas.com/usage/agent-decisions)
 
 </td>
 </tr>
@@ -197,7 +197,7 @@ Durable jobs with cron, wait-until conditions and dependencies; a daemon keeps t
 |---|---|---|
 | Interactive terminal | `chatcli` | chat, `/coder`, `/agent`, `/moa`, every slash command |
 | One-shot and pipes | `chatcli -p "…"` | scripts, CI, `git diff \| chatcli -p …` |
-| Browser UI | `/web` or `chatcli web` | the same session as the terminal, plus a team room that shows the agents working and talking to each other, live, where you create your own agents and manage the board |
+| Browser UI | `/web` or `chatcli web` | the same session as the terminal, plus a team room that shows the agents working and talking to each other, live, where you create your own agents and manage the board, and a **Views** tab with the live dashboard, the agent decisions, the task graphs and the memory and conversation graphs, each saying how to turn it on |
 | Editors (ACP) | `chatcli acp` | Zed and other ACP clients |
 | Any MCP client | `chatcli mcp-server` | every tool, the agent loops, skills as prompts |
 | Chat apps | `/gateway start` | Telegram, Slack, Discord, WhatsApp, webhooks |
