@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.244.0](https://github.com/diillson/chatcli/compare/v1.243.1...v1.244.0) (2026-12-16)
+
+
+### Features
+
+* **web:** show the live dashboard, decisions and graphs in the web UI ([#2114](https://github.com/diillson/chatcli/issues/2114)) ([45ee802](https://github.com/diillson/chatcli/commit/45ee8023111bd16eb5c5f02515bac1fe43e771d1))
+
 ## [1.243.1](https://github.com/diillson/chatcli/compare/v1.243.0...v1.243.1) (2026-12-15)
 
 
