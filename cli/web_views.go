@@ -234,7 +234,7 @@ func (cli *ChatCLI) serveGraphView(w http.ResponseWriter, r *http.Request, m Web
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	lang := q.Get("lang")
+	lang := i18n.Shipped(q.Get("lang"))
 	source := &graphViewPluginAdapter{cli: cli}
 	var data plugins.GraphData
 	switch q.Get("source") {

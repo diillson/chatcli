@@ -100,6 +100,9 @@ func TestMountedPagesSpeakTheAskedLanguage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if body := mountedGet(h, "/?lang=%3C/script%3Eevil", "", mountHost).Body.String(); strings.Contains(body, "evil") {
+		t.Error("the page must not repeat what the request said")
+	}
 	for path, want := range map[string]string{"/": `"title":"own"`, "/?lang=pt-BR": `"title":"dash pt-BR"`, "/mind": `"title":"own mind"`, "/mind?lang=pt-BR": `"title":"mind pt-BR"`} {
 		if body := mountedGet(h, path, "", mountHost).Body.String(); !strings.Contains(body, want) {
 			t.Errorf("%s misses %s", path, want)

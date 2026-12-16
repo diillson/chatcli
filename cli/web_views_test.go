@@ -141,6 +141,9 @@ func TestWebViewHandlerServesThePagesBehindTheToken(t *testing.T) {
 	assert.NotContains(t, body, token)
 	assert.Contains(t, w.Header().Get("Content-Security-Policy"), "frame-ancestors 'self'")
 
+	hostile := get(http.MethodGet, "/graph/?source=conversation&session=web&lang=%3C/script%3Eevil&t="+token, host).Body.String()
+	assert.NotContains(t, hostile, "evil", "the page must not repeat what the request said")
+
 	empty := get(http.MethodGet, "/graph/?source=conversation&session=other&t="+token, host).Body.String()
 	assert.Contains(t, empty, webViewText("", "web.ui.views.conversation.empty"))
 	assert.False(t, strings.Contains(empty, "draw "), "one conversation never shows another's")

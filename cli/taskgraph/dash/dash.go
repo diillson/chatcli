@@ -210,11 +210,15 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	data := bootFor("", "")
-	if s.mount != nil {
-		data = bootFor(r.URL.Query().Get("lang"), s.mount.Base)
+	_, _ = w.Write(s.page(r))
+}
+
+// page renders the document; a hosting page also says in which language.
+func (s *Server) page(r *http.Request) []byte {
+	if s.mount == nil {
+		return renderPage(dashHTML, bootFor("", ""))
 	}
-	_, _ = w.Write(renderPage(dashHTML, data))
+	return renderPage(dashHTML, bootFor(i18n.Shipped(r.URL.Query().Get("lang")), s.mount.Base))
 }
 
 // handleRuns lists persisted runs, newest first.

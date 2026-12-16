@@ -9,6 +9,8 @@ package pulsedash
 import (
 	"fmt"
 	"net/http"
+
+	"github.com/diillson/chatcli/i18n"
 )
 
 // Mount places the two pages inside another local server, the web UI, so a
@@ -76,7 +78,7 @@ func (s *Server) base() string {
 // in. Only a mounted page is asked for in a language: the standalone one
 // speaks the language of the process that serves it.
 func (s *Server) localized(r *http.Request, own map[string]string, mind bool) (string, map[string]string) {
-	lang := r.URL.Query().Get("lang")
+	lang := i18n.Shipped(r.URL.Query().Get("lang"))
 	if s.mount == nil || s.mount.Localize == nil || lang == "" {
 		return s.opts.Lang, own
 	}

@@ -52,6 +52,9 @@ func TestMountedDashKeepsItsGuardsAndSpeaksTheAskedLanguage(t *testing.T) {
 	if !strings.Contains(w.Header().Get("Content-Security-Policy"), "frame-ancestors 'self'") {
 		t.Error("only the host's own pages may frame it")
 	}
+	if hostile := get("/?lang=%3C/script%3Eevil&t="+token, "", host).Body.String(); strings.Contains(hostile, "evil") {
+		t.Error("the page must not repeat what the request said")
+	}
 	if _, err := Handler(t.TempDir(), Mount{Host: host}); err == nil {
 		t.Error("a mount without a token must be refused")
 	}
