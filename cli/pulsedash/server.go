@@ -87,6 +87,8 @@ type Server struct {
 	// reasoning text. Only the process that owns the server sets it: the
 	// API is read-only, so a page can never turn it on.
 	content atomic.Bool
+	// mount is set when another local server hosts the pages (see Handler).
+	mount *Mount
 
 	mu        sync.Mutex
 	closed    bool
@@ -99,10 +101,6 @@ func Start(opts Options) (*Server, error) {
 	if opts.Root == "" {
 		return nil, fmt.Errorf("pulsedash: spool root is required")
 	}
-	raw, err := assets.ReadFile("assets/dash.html")
-	if err != nil {
-		return nil, fmt.Errorf("pulsedash: reading page: %w", err)
-	}
 	var tok [16]byte
 	if _, err := rand.Read(tok[:]); err != nil {
 		return nil, fmt.Errorf("pulsedash: minting token: %w", err)
@@ -112,29 +110,46 @@ func Start(opts Options) (*Server, error) {
 		return nil, fmt.Errorf("pulsedash: listening: %w", err)
 	}
 
-	mind, err := assets.ReadFile("assets/mind.html")
+	s, err := newServer(opts, ln.Addr().String(), hex.EncodeToString(tok[:]))
 	if err != nil {
-		_ = ln.Close()
-		return nil, fmt.Errorf("pulsedash: reading page: %w", err)
-	}
-	s := &Server{opts: opts, token: hex.EncodeToString(tok[:]), host: ln.Addr().String(), raw: raw, mind: mind}
-	s.url = "http://" + s.host + "/?t=" + s.token
-	if s.page, err = renderPage(raw, opts); err != nil {
 		_ = ln.Close()
 		return nil, err
 	}
+	s.url = "http://" + s.host + "/?t=" + s.token
+	s.srv = &http.Server{Handler: s.routes(), ReadHeaderTimeout: readHeaderTimeout}
 
+	s.renewLease()
+	go func() { _ = s.srv.Serve(ln) }()
+	return s, nil
+}
+
+// newServer loads the pages of a dashboard that answers as host and accepts
+// token, without listening.
+func newServer(opts Options, host, token string) (*Server, error) {
+	raw, err := assets.ReadFile("assets/dash.html")
+	if err != nil {
+		return nil, fmt.Errorf("pulsedash: reading page: %w", err)
+	}
+	mind, err := assets.ReadFile("assets/mind.html")
+	if err != nil {
+		return nil, fmt.Errorf("pulsedash: reading page: %w", err)
+	}
+	s := &Server{opts: opts, token: token, host: host, raw: raw, mind: mind}
+	if s.page, err = renderPage(raw, opts); err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
+// routes is the dashboard's whole surface: two pages and a read-only API.
+func (s *Server) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", s.handleIndex)
 	mux.HandleFunc("/api/instances", s.guard(s.handleInstances))
 	mux.HandleFunc("/api/events", s.guard(s.handleEvents))
 	mux.HandleFunc(mindPath, s.handleMind)
 	mux.HandleFunc("/api/mind/events", s.guard(s.handleMindEvents))
-	s.srv = &http.Server{Handler: mux, ReadHeaderTimeout: readHeaderTimeout}
-
-	s.renewLease()
-	go func() { _ = s.srv.Serve(ln) }()
-	return s, nil
+	return mux
 }
 
 // chrome is the default look's theme map as of now.
@@ -155,21 +170,23 @@ type boot struct {
 	// WebTheme is the terminal theme for the page's theme switch. It also
 	// travels on every instances poll, so an open page follows a change.
 	WebTheme theme.WebPayload `json:"web_theme"`
+	// Base prefixes the page's API paths when another server hosts it.
+	Base string `json:"base,omitempty"`
 }
 
 func renderPage(raw []byte, opts Options) ([]byte, error) {
-	return renderWith(raw, opts, opts.Strings)
+	return renderWith(raw, opts, opts.Strings, "")
 }
 
 // renderWith injects the boot data, with the given page's strings.
-func renderWith(raw []byte, opts Options, pageStrings map[string]string) ([]byte, error) {
+func renderWith(raw []byte, opts Options, pageStrings map[string]string, base string) ([]byte, error) {
 	lang := opts.Lang
 	if lang == "" {
 		lang = "en"
 	}
 	// json.Marshal escapes <, > and & as < etc., so the payload cannot
 	// close the script element it is injected into.
-	payload, err := json.Marshal(boot{Lang: lang, Theme: opts.chrome(), Strings: pageStrings, Self: opts.Self, WebTheme: theme.ActiveWebPayload()})
+	payload, err := json.Marshal(boot{Lang: lang, Theme: opts.chrome(), Strings: pageStrings, Self: opts.Self, WebTheme: theme.ActiveWebPayload(), Base: base})
 	if err != nil {
 		return nil, fmt.Errorf("pulsedash: encoding boot data: %w", err)
 	}
@@ -195,6 +212,9 @@ func (s *Server) Shutdown(ctx context.Context) error {
 // renewLease extends recording, at most once every few seconds however fast
 // the page polls.
 func (s *Server) renewLease() {
+	if !s.mayRenew() {
+		return
+	}
 	s.mu.Lock()
 	due := !s.closed && time.Since(s.lastRenew) > pulse.DefaultLeaseTTL/6
 	if due {
@@ -211,13 +231,19 @@ func (s *Server) renewLease() {
 	_ = pulse.RenewLease(s.opts.Root, s.opts.Holder, pulse.DefaultLeaseTTL)
 }
 
-func secureHeaders(w http.ResponseWriter) {
+// secureHeaders locks the answer down. No page may frame the dashboard,
+// except the pages of the server that hosts it.
+func (s *Server) secureHeaders(w http.ResponseWriter) {
+	frame, ancestors := "DENY", "'none'"
+	if s.mount != nil {
+		frame, ancestors = "SAMEORIGIN", "'self'"
+	}
 	h := w.Header()
 	h.Set("X-Content-Type-Options", "nosniff")
-	h.Set("X-Frame-Options", "DENY")
+	h.Set("X-Frame-Options", frame)
 	h.Set("Referrer-Policy", "no-referrer")
 	h.Set("Cache-Control", "no-store")
-	h.Set("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+	h.Set("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors "+ancestors)
 }
 
 // hostOK accepts only the exact authority the server is bound to. A page on
@@ -233,7 +259,7 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 // after a theme change must paint the new theme at once, not the one the
 // server started under; fallback is what to send if that rendering fails.
 func (s *Server) servePage(w http.ResponseWriter, r *http.Request, path string, raw []byte, pageStrings map[string]string, fallback []byte) {
-	secureHeaders(w)
+	s.secureHeaders(w)
 	if r.URL.Path != path || r.Method != http.MethodGet {
 		http.NotFound(w, r)
 		return
@@ -243,7 +269,9 @@ func (s *Server) servePage(w http.ResponseWriter, r *http.Request, path string, 
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	page, err := renderWith(raw, s.opts, pageStrings)
+	opts := s.opts
+	opts.Lang, pageStrings = s.localized(r, pageStrings, path == mindPath)
+	page, err := renderWith(raw, opts, pageStrings, s.base())
 	if err != nil {
 		page = fallback
 	}
@@ -254,7 +282,7 @@ func (s *Server) servePage(w http.ResponseWriter, r *http.Request, path string, 
 // as "a browser is watching", which is what keeps the lease alive.
 func (s *Server) guard(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		secureHeaders(w)
+		s.secureHeaders(w)
 		if r.Method != http.MethodGet {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return

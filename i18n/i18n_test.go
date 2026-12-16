@@ -160,3 +160,11 @@ func TestWithPrefixIn_PerLanguage(t *testing.T) {
 		t.Fatalf("an unparseable tag reads in the default language: %q", got)
 	}
 }
+
+func TestShippedOnlyNamesCatalogs(t *testing.T) {
+	for asked, want := range map[string]string{"pt-BR": "pt-BR", "en": "en", "fr": "", "": "", "</script>": ""} {
+		if got := Shipped(asked); got != want {
+			t.Errorf("Shipped(%q) = %q, want %q", asked, got, want)
+		}
+	}
+}

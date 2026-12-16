@@ -247,6 +247,23 @@ func WithPrefixIn(tag, prefix string) map[string]string {
 	return stringsUnder(parsed, prefix)
 }
 
+// Shipped returns the tag of the catalog that serves the asked language, or
+// "" when there is none. A page that takes its language from the request
+// writes this value back, so nothing the request said reaches the document.
+func Shipped(asked string) string {
+	Init()
+	parsed, err := language.Parse(asked)
+	if err != nil {
+		return ""
+	}
+	for tag := range rawByTag {
+		if tag == parsed {
+			return tag.String()
+		}
+	}
+	return ""
+}
+
 func stringsUnder(active language.Tag, prefix string) map[string]string {
 	out := map[string]string{}
 	for _, tag := range []language.Tag{defaultLang, active} {

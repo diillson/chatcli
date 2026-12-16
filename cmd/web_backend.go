@@ -8,6 +8,7 @@ package cmd
 
 import (
 	"context"
+	"net/http"
 
 	"github.com/diillson/chatcli/cli"
 	"github.com/diillson/chatcli/cli/agentevents"
@@ -25,6 +26,7 @@ var _ webui.Backend = (*rpcBackend)(nil)
 var _ webui.SessionBinder = (*rpcBackend)(nil)
 var _ webui.TeamRoom = (*rpcBackend)(nil)
 var _ webui.TeamManager = (*rpcBackend)(nil)
+var _ webui.Views = (*rpcBackend)(nil)
 
 // Defaults are the provider and model a turn uses when it names none.
 func (b *rpcBackend) Defaults() (string, string) {
@@ -264,6 +266,31 @@ func (b *rpcBackend) BotDesk(ctx context.Context, verb, argsJSON string) (string
 		return "", errNoLLM
 	}
 	return b.cli.BotDeskRPC(ctx, verb, argsJSON)
+}
+
+// Views lists the live views the page can frame. Without an engine there is
+// nothing behind any of them.
+func (b *rpcBackend) Views() []cli.WebViewRPC {
+	if b.cli == nil {
+		return []cli.WebViewRPC{}
+	}
+	return b.cli.WebViewsRPC()
+}
+
+// SwitchView turns a view on or off, as its command does.
+func (b *rpcBackend) SwitchView(ctx context.Context, id string, on bool) error {
+	if b.cli == nil {
+		return errCLIUnavailable
+	}
+	return b.cli.SwitchWebViewRPC(ctx, id, on)
+}
+
+// ViewHandler serves the views' pages for the web server.
+func (b *rpcBackend) ViewHandler(base, host, token string) http.Handler {
+	if b.cli == nil {
+		return nil
+	}
+	return b.cli.WebViewHandler(cli.WebViewMount{Base: base, Host: host, Token: token, History: b.liveHistory})
 }
 
 // The methods below change the squad from the team room. Without an engine

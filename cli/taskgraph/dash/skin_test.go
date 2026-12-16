@@ -140,7 +140,7 @@ func TestThemeIsNamedOnEveryAnswerEvenWithoutARun(t *testing.T) {
 
 // A page without the placeholder is served as it is.
 func TestRenderPageWithoutPlaceholder(t *testing.T) {
-	if got := string(renderPage([]byte("<p>plain</p>"))); got != "<p>plain</p>" {
+	if got := string(renderPage([]byte("<p>plain</p>"), bootFor("", ""))); got != "<p>plain</p>" {
 		t.Fatalf("got %q", got)
 	}
 }

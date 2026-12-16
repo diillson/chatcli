@@ -219,6 +219,10 @@
 <script>
 "use strict";
 const BOOT = __PULSE_BOOT__;
+// The web UI can host this page: it then lives under a path of that server,
+// and inside its frame it wears that page's look instead of picking one.
+const BASE = BOOT.base || "";
+const HOST = BASE && window.parent !== window ? window.parent.document.documentElement : null;
 const $ = id => document.getElementById(id);
 const S = (k, fb) => (BOOT.strings && BOOT.strings[k]) || fb;
 document.documentElement.lang = BOOT.lang || "en";
@@ -269,6 +273,7 @@ function renderSkinPick() {
 function setWebTheme(next, chrome) {
   if (!next || JSON.stringify(next) === JSON.stringify(webTheme)) return;
   webTheme = next;
+  if (HOST) return followHost();
   if (chrome !== undefined) BOOT.theme = chrome || {};
   renderSkinPick(); applySkin();
 }
@@ -277,7 +282,20 @@ $("skinPick").onchange = e => {
   try { localStorage.setItem(SKIN_KEY, skinChoice); } catch (_) { /* storage blocked: the choice lasts for this page */ }
   applySkin();
 };
-renderSkinPick(); applySkin();
+// followHost copies the look of the web UI page around the frame: its skin,
+// or the chrome of its light look. The dark default is this page's own.
+const CHROME = ["--bg", "--panel", "--panel2", "--border", "--text", "--strong", "--muted", "--faint", "--accent", "--brand", "--ok", "--err", "--warn"];
+function followHost() {
+  const css = getComputedStyle(HOST);
+  skinChoice = HOST.dataset.skin || "default";
+  BOOT.theme = HOST.dataset.theme === "light" ? Object.fromEntries(CHROME.map(p => [p, css.getPropertyValue(p).trim()])) : {};
+  applySkin();
+}
+if (HOST) {
+  // The bar around the frame already names the view.
+  for (const id of ["skinPick", "title", "subtitle"]) $(id).style.display = "none";
+  followHost(); new MutationObserver(followHost).observe(HOST, {attributes: true});
+} else { renderSkinPick(); applySkin(); }
 
 // The token arrives in the URL once. It then lives in sessionStorage, so a
 // reload of this tab keeps working, and leaves the address bar. It is never
@@ -1127,7 +1145,7 @@ window.addEventListener("resize", resize);
 
 // ─── polling ──────────────────────────────────────────────────────────────
 async function api(path) {
-  const res = await fetch(path, {headers: {"X-Pulse-Token": TOKEN}, cache: "no-store"});
+  const res = await fetch(BASE + path, {headers: {"X-Pulse-Token": TOKEN}, cache: "no-store"});
   if (!res.ok) throw new Error(String(res.status));
   return res.json();
 }

@@ -9,6 +9,8 @@ package cmd
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -211,5 +213,27 @@ func TestWebBackend_TeamManage(t *testing.T) {
 	}
 	if err := b.TeamAgentDelete("coder"); err == nil {
 		t.Fatal("a built-in agent is never deleted")
+	}
+}
+
+// The views come from the engine, and the conversation graph draws the live
+// session the page names, not the engine's own history.
+func TestWebBackend_Views(t *testing.T) {
+	b := &rpcBackend{sessions: map[string][]models.Message{"web": {{Role: "user", Content: "hello-from-the-page"}}}}
+	if len(b.Views()) != 0 || b.ViewHandler("/view", "h", "t") != nil || b.SwitchView(context.Background(), cli.WebViewDash, true) == nil {
+		t.Fatal("without an engine there is nothing to show or switch")
+	}
+	b.cli = &cli.ChatCLI{}
+	if len(b.Views()) == 0 {
+		t.Fatal("the engine lists its views")
+	}
+	if err := b.SwitchView(context.Background(), cli.WebViewDash, true); err == nil {
+		t.Fatal("an engine with no recorder cannot turn the dashboard on")
+	}
+	r := httptest.NewRequest(http.MethodGet, "http://h/graph/?source=conversation&session=web&t=t", nil)
+	w := httptest.NewRecorder()
+	b.ViewHandler("/view", "h", "t").ServeHTTP(w, r)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "hello-from-the-page") {
+		t.Fatalf("conversation graph = %d", w.Code)
 	}
 }

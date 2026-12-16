@@ -391,6 +391,34 @@
     #bots .col.side { border-right:0; border-bottom:1px solid var(--border); max-height:32vh; }
     .step { grid-template-columns:70px minmax(0,1fr); } .step .k, .step .m { grid-column:2; text-align:left; }
   }
+  /* ---------- live views ---------- */
+  #views { display:none; grid-row:1 / -1; min-height:0; grid-template-columns:clamp(210px, 17vw, 290px) minmax(0,1fr); grid-template-rows:minmax(0,1fr); }
+  #app.views #views { display:grid; }
+  #app.views #transcript, #app.views #composer { display:none; }
+  #viewsLive { margin-left:6px; color:var(--ok); font-size:10.5px; }
+  #views .col { display:flex; flex-direction:column; min-height:0; min-width:0; }
+  #views .col.side { border-right:1px solid var(--border); overflow:auto; }
+  #views .vw { display:block; flex:none; width:100%; text-align:left; padding:10px 12px; border:0; border-bottom:1px solid var(--border); border-radius:0; background:transparent; }
+  #views .vw:hover { background:var(--panel2); }
+  #views .vw.on { background:color-mix(in srgb, var(--brand) 10%, transparent); box-shadow:inset 2px 0 0 var(--brand); }
+  .vw .nm { display:flex; align-items:center; gap:8px; color:var(--strong); font-weight:600; }
+  .vw .nm .st { margin-left:auto; color:var(--muted); font-size:10px; font-weight:400; }
+  .vw .nm .st.on { color:var(--ok); }
+  .vw .ab { display:block; margin-top:3px; color:var(--muted); font-size:11px; line-height:1.45; white-space:normal; }
+  #viewBar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:7px 12px; border-bottom:1px solid var(--border); }
+  #viewBar b { color:var(--strong); } #viewBar .grow { flex:1; }
+  #viewStage { flex:1; min-height:0; display:flex; overflow:auto; }
+  #viewStage iframe { flex:1; width:100%; height:100%; border:0; display:block; background:var(--bg); }
+  .vcard { margin:auto; width:min(560px, 92%); padding:24px 4px; }
+  .vcard h3 { margin:0 0 8px; color:var(--strong); font-size:16px; }
+  .vcard p { margin:0 0 14px; color:var(--muted); line-height:1.6; }
+  .vcard .cmd { display:flex; align-items:center; gap:8px; margin-top:6px; }
+  .vcard .cmd code { flex:1; min-width:0; overflow-x:auto; white-space:nowrap; padding:8px 10px; border:1px solid var(--border); border-radius:6px; background:var(--code); color:var(--text); }
+  @media (max-width: 760px) {
+    #views { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); }
+    #views .col.side { flex-direction:row; border-right:0; border-bottom:1px solid var(--border); }
+    #views .vw { width:auto; border-bottom:0; } .vw .ab { display:none; }
+  }
   /* ---------- team room ---------- */
   #team { display:none; grid-row:1 / -1; min-height:0; grid-template-columns:clamp(200px, 16vw, 260px) minmax(0,1fr); grid-template-rows:minmax(0,1fr); }
   #app.team #team { display:grid; }
@@ -538,6 +566,7 @@
       <button id="btnChat" class="on" data-i18n="view.chat">Conversation</button>
       <button id="btnTeam" style="display:none"><span data-i18n="btn.team">Team</span><span id="teamCount"></span></button>
       <button id="btnBots" style="display:none"><span data-i18n="btn.bots">Bots</span><span id="botsCount"></span></button>
+      <button id="btnViews" style="display:none"><span data-i18n="btn.views">Views</span><span id="viewsLive"></span></button>
     </span>
     <div class="tools">
       <span class="chip" id="cost" title="cost">$0.0000</span>
@@ -624,6 +653,13 @@
         <div class="scroll" id="botScroll"><div class="pad" id="botBody"></div></div>
       </div>
     </section>
+    <section id="views">
+      <div class="col side" id="viewList"></div>
+      <div class="col">
+        <div id="viewBar"></div>
+        <div id="viewStage"></div>
+      </div>
+    </section>
     <section id="team">
       <div class="col side">
         <button class="ghost" id="teamNew" style="display:none" data-i18n="team.agent.new">+ New agent</button>
@@ -675,7 +711,7 @@
     <div class="pane" data-pane="skills"><div class="search" style="padding:0 0 8px"><input type="search" id="skillSearch" data-i18n-placeholder="pane.filter" placeholder="Filter…"></div><div id="skillsList"></div></div>
     <div class="pane" data-pane="mcp"><div id="mcpList"></div></div>
     <div class="pane" data-pane="memory"><div id="memoryList"></div></div>
-    <div class="pane" data-pane="mind"><p class="mindhint" data-i18n="mind.hint">Every decision the agent makes and why. Full view: /mind</p><div id="mindList"></div></div>
+    <div class="pane" data-pane="mind"><p class="mindhint" data-i18n="mind.hint">Every decision the agent makes and why. Full view: /mind</p><button class="ghost" id="mindFull" style="display:none" data-i18n="mind.full">Open the full view</button><div id="mindList"></div></div>
     <div class="pane" data-pane="commands"><div id="commandsList"></div></div>
   </aside>
 </div>
@@ -764,6 +800,16 @@ const DEFAULTS = {
   'team.ev.ask':'{from} asked {to}','team.ev.askReview':'{from} asked {to} for a review','team.ev.answer':'{from} answered {to}','team.verdict.pass':'PASS','team.verdict.fail':'FAIL','team.verdict.none':'no verdict',
   'team.clear':'Clear','team.clear.title':'Hide everything that happened until now. Nothing is deleted.','team.history':'Show history','team.agent.new':'+ New agent','team.agent.details':'Details','team.agent.name':'Name','team.agent.namePh':'lowercase-with-hyphens','team.agent.idea':'Describe the agent in one line and let the model draft it','team.agent.draft':'Draft with AI','team.agent.drafting':'Drafting…','team.agent.description':'What it is expert in, and when to use it','team.agent.tools':'Tools','team.agent.model':'Model (empty: the same as the session)','team.agent.effort':'Effort','team.agent.effortNone':'default','team.agent.prompt':'Instructions','team.agent.save':'Save','team.agent.delete':'Delete','team.agent.deleteConfirm':'Delete the agent {name}? Its file is removed.','team.agent.saved':'{name} saved: the squad can use it now.','team.agent.deleted':'{name} deleted.','team.agent.builtin':'Built-in specialist: shown as it is, not editable.','team.agent.project':'This agent belongs to the project: edit its file in the repository.','team.card.new':'+ New card','team.card.title':'Title','team.card.description':'Description (optional)','team.card.assignee':'Assignee','team.card.nobody':'nobody','team.card.column':'Column','team.card.note':'Add a note','team.card.talk':'Message about this card','team.card.create':'Create','team.card.saved':'Card updated.','team.card.created':'Card created.',
   'view.chat':'Conversation','prefs.title':'Appearance and language','prefs.theme':'Theme','prefs.lang':'Language','composer.keys':'Enter sends · Shift+Enter new line · / commands · @ tools','side.empty':'No sessions yet. What you say here is saved as one.','side.nomatch':'No session matches the search.',
+  'btn.views':'Views','views.dash':'Live dashboard','views.dash.about':'Every ChatCLI process on this machine as a map: agents, tools, models, cost and errors, as they happen.','views.mind':'Agent decisions',
+  'views.mind.about':'Why the agent did what it did: the skills, memory, model and delegation it chose, and the rule behind each choice.','views.tasks':'Task graphs','views.tasks.about':'Plans with dependencies, task by task: what runs, what waits, what was reviewed and what it cost.','views.memory':'Memory graph',
+  'views.memory.about':'What ChatCLI remembers and how it connects: facts, topics, projects, skills and documents.','views.conversation':'Conversation graph','views.conversation.about':'This conversation as a graph: the turns, the tools they used and what is attached.','views.operator':'Operator console',
+  'views.operator.about':'Incidents, approvals and runbooks of the ChatCLI operator in Kubernetes.','views.s.on':'on','views.s.off':'off','views.s.empty':'nothing yet',
+  'views.s.unavailable':'unavailable','views.s.elsewhere':'elsewhere','views.off.title':'This view needs to be turned on','views.off.body':'Nothing is recorded until you turn it on. From then on it shows what ChatCLI does, live, and it stops when you turn it off or close this page. It records names, counts and timings, never what you write or what the model answers.',
+  'views.off.command':'Or type the command, here in the conversation or in the terminal:','views.turnOn':'Turn on','views.turningOn':'Turning on…','views.turnOff':'Turn off',
+  'views.turnOff.hint':'Stops the recording of the dashboard and of the decisions','views.others':'Turned on by another ChatCLI window; turn it off there.','views.newTab':'Open in a new tab','views.refresh':'Refresh',
+  'views.tasks.empty':'No task graph has run on this machine yet','views.tasks.emptyBody':'Ask for a task graph in coder or agent mode, or run a plan file with the command below. It shows up here as soon as it starts.','views.memory.empty':'Nothing remembered yet. What you tell ChatCLI to remember, and what it learns as you work, shows up here.','views.conversation.empty':'This conversation has no messages yet. Say something and come back.',
+  'views.unavailable.title':'This view is not available in this process','views.unavailable.body':'It needs the ChatCLI engine and its folder in your home directory.','views.operator.title':'This console runs in your cluster','views.operator.body':'The ChatCLI operator serves it. Reach it with the command below and open localhost:8090 in the browser. The namespace and the service name change with how you installed the chart.',
+  'mind.full':'Open the full view',
 };
 // The server ships every switchable language; the page starts in the
 // process language unless the visitor picked another one before.
@@ -795,7 +841,7 @@ function applyStrings() {
   $('#btnMic').textContent = glyph('🎙', t('skin.mic'));
   renderSkinPick();
   // Panels built from data re-render in the new language.
-  if (typeof renderRoute === 'function' && state.providers) { renderRoute(); renderStatus(); renderTools(); renderSkills(); renderMCP(); renderMemory(); renderCommands(); renderSessions(); renderVoice(); renderTeam(); }
+  if (typeof renderRoute === 'function' && state.providers) { renderRoute(); renderStatus(); renderTools(); renderSkills(); renderMCP(); renderMemory(); renderCommands(); renderSessions(); renderVoice(); renderTeam(); renderViews(); }
 }
 
 // ---------- theme ----------
@@ -1901,9 +1947,9 @@ async function refreshTeam(force) {
 function teamToEnd() { const box = $('#teamFeed').parentElement; box.scrollTop = box.scrollHeight; }
 function scheduleTeam() { clearInterval(team.timer); if (team.has) team.timer = setInterval(refreshTeam, team.on ? TEAM_FAST : TEAM_SLOW); }
 function setTeam(on) {
-  if (on && team.has && bots.on) setBots(false);
+  if (on && team.has) { if (bots.on) setBots(false); if (views.on) setViews(false); }
   team.on = !!on && team.has;
-  $('#app').classList.toggle('team', team.on); $('#btnTeam').classList.toggle('on', team.on); $('#btnChat').classList.toggle('on', !team.on && !bots.on);
+  $('#app').classList.toggle('team', team.on); $('#btnTeam').classList.toggle('on', team.on); syncChatButton();
   scheduleTeam();
   // The address keeps the view, so a reload opens the room and Back leaves it.
   if ((location.hash === '#team') !== team.on) location.hash = team.on ? 'team' : '';
@@ -2178,14 +2224,16 @@ function openBotSheet(b) {
 }
 function scheduleBots() { clearInterval(bots.timer); bots.timer = bots.has && bots.on ? setInterval(refreshBots, BOTS_POLL) : null; }
 function setBots(on) {
-  on = !!on && bots.has; if (on && team.on) setTeam(false);
-  bots.on = on; $('#app').classList.toggle('bots', on); $('#btnBots').classList.toggle('on', on); $('#btnChat').classList.toggle('on', !on && !team.on);
+  on = !!on && bots.has; if (on) { if (team.on) setTeam(false); if (views.on) setViews(false); }
+  bots.on = on; $('#app').classList.toggle('bots', on); $('#btnBots').classList.toggle('on', on); syncChatButton();
   if (!on) stopBotTail(); scheduleBots();
   if ((location.hash === '#bots') !== on) location.hash = on ? 'bots' : '';
   if (on) refreshBots(true).then(() => setBotTab(bots.tab));
 }
+function syncChatButton() { $('#btnChat').classList.toggle('on', !team.on && !bots.on && !views.on); }
 function syncViewSeg() {
-  $('#viewSeg').style.display = team.has || bots.has ? '' : 'none';
+  $('#viewSeg').style.display = team.has || bots.has || views.has ? '' : 'none';
+  $('#btnViews').style.display = $('#mindFull').style.display = views.has ? '' : 'none';
   $('#btnTeam').style.display = team.has ? '' : 'none'; $('#btnBots').style.display = bots.has ? '' : 'none';
 }
 function enableBots(has) { bots.has = !!has; syncViewSeg(); if (!bots.has) return; if (location.hash === '#bots') setBots(true); else refreshBots(); }
@@ -2206,6 +2254,102 @@ function enableTeam(has) {
   team.has = !!has; syncViewSeg();
   if (team.has && location.hash === '#team') setTeam(true); else { scheduleTeam(); if (team.has) refreshTeam(true); }
 }
+// ---------- live views ----------
+// The dashboards and graphs that have a command and a page of their own,
+// framed here. Each page is served by this same server and guards itself;
+// this view only says which ones have something to show and turns them on.
+const VIEWS_FAST = 3000, VIEWS_SLOW = 10000;
+const views = { has: false, on: false, list: [], sel: 'dash', shown: '', timer: null, busy: false };
+const VIEW_TEXT = {
+  dash: { name: 'views.dash', about: 'views.dash.about' }, mind: { name: 'views.mind', about: 'views.mind.about' },
+  tasks: { name: 'views.tasks', about: 'views.tasks.about' }, memory: { name: 'views.memory', about: 'views.memory.about' },
+  conversation: { name: 'views.conversation', about: 'views.conversation.about' }, operator: { name: 'views.operator', about: 'views.operator.about' },
+};
+const VIEW_STATE = { on: 'views.s.on', off: 'views.s.off', empty: 'views.s.empty', unavailable: 'views.s.unavailable', elsewhere: 'views.s.elsewhere' };
+// What a view without a page says instead, by its state.
+const VIEW_CARD = {
+  off: { title: 'views.off.title', body: 'views.off.body' }, empty: { title: 'views.tasks.empty', body: 'views.tasks.emptyBody' },
+  unavailable: { title: 'views.unavailable.title', body: 'views.unavailable.body' }, elsewhere: { title: 'views.operator.title', body: 'views.operator.body' },
+};
+const VIEW_GRAPHS = ['memory', 'conversation'], VIEW_LIVE = ['dash', 'mind'];
+const viewSel = () => views.list.find(v => v.id === views.sel) || views.list[0];
+const viewHash = () => '#views/' + views.sel;
+function viewURL(v) {
+  const q = new URLSearchParams({ t: TOKEN, lang: BOOT.lang });
+  if (v.id === 'conversation') q.set('session', state.session);
+  return '/view' + v.path + (v.path.includes('?') ? '&' : '?') + q;
+}
+function viewCardHTML(v) {
+  const text = VIEW_CARD[v.state] || VIEW_CARD.unavailable;
+  let html = '<div class="vcard"><h3>' + esc(t(text.title)) + '</h3><p>' + esc(t(text.body)) + '</p>';
+  if (v.state === 'off') html += '<p><button class="primary" data-vact="on">' + esc(t('views.turnOn')) + '</button></p><div class="hint">' + esc(t('views.off.command')) + '</div>';
+  if (v.command && v.state !== 'unavailable') html += '<div class="cmd"><code>' + esc(v.command) + '</code><button data-vact="copy">' + esc(t('copy')) + '</button></div>';
+  return html + '</div>';
+}
+function renderViews() {
+  const dash = views.list.find(v => v.id === 'dash');
+  $('#viewsLive').textContent = dash && dash.state === 'on' ? '●' : '';
+  if (!views.on || !views.list.length) return;
+  const v = viewSel(); views.sel = v.id;
+  $('#viewList').innerHTML = views.list.map(x => {
+    const text = VIEW_TEXT[x.id]; if (!text) return '';
+    // Only a view with a switch is "on": the others show what there is.
+    const st = x.state === 'on' && !VIEW_LIVE.includes(x.id) ? '' : '<span class="st ' + (x.state === 'on' ? 'on' : '') + '">' + esc(t(VIEW_STATE[x.state] || VIEW_STATE.unavailable)) + '</span>';
+    return '<button class="vw' + (x.id === v.id ? ' on' : '') + '" data-v="' + esc(x.id) + '" aria-pressed="' + (x.id === v.id) + '"><span class="nm">' + esc(t(text.name)) + st + '</span><span class="ab">' + esc(t(text.about)) + '</span></button>';
+  }).join('');
+  const open = v.state === 'on' && v.path, live = VIEW_LIVE.includes(v.id);
+  $('#viewBar').innerHTML = '<b>' + esc(t(VIEW_TEXT[v.id].name)) + '</b><span class="grow"></span>' +
+    (open && live && !v.switch ? '<span class="hint">' + esc(t('views.others')) + '</span>' : '') +
+    (open && VIEW_GRAPHS.includes(v.id) ? '<button class="ghost" data-vact="refresh">' + esc(t('views.refresh')) + '</button>' : '') +
+    (open && v.switch ? '<button class="ghost" data-vact="off" title="' + esc(t('views.turnOff.hint')) + '">' + esc(t('views.turnOff')) + '</button>' : '') +
+    (open ? '<button class="ghost" data-vact="tab">' + esc(t('views.newTab')) + '</button>' : '');
+  // The frame is only rebuilt when what it shows changes, never by a poll.
+  const key = open ? viewURL(v) : v.id + ' ' + v.state + ' ' + BOOT.lang;
+  if (key === views.shown) return;
+  views.shown = key;
+  const stage = $('#viewStage'); stage.textContent = '';
+  if (!open) { stage.innerHTML = viewCardHTML(v); return; }
+  const frame = document.createElement('iframe'); frame.title = t(VIEW_TEXT[v.id].name); frame.src = key; stage.appendChild(frame);
+}
+async function refreshViews() {
+  if (views.busy || !views.has) return; views.busy = true;
+  try { views.list = (await api('views')).views || []; renderViews(); } catch { /* the next poll tries again */ } finally { views.busy = false; }
+}
+// Asking is also what keeps a recording turned on here going, so the page
+// keeps asking, slower, while another view is on screen.
+function scheduleViews() { clearInterval(views.timer); views.timer = views.has ? setInterval(refreshViews, views.on ? VIEWS_FAST : VIEWS_SLOW) : null; }
+function closeViewFrame() { views.shown = ''; $('#viewStage').textContent = ''; }
+function setViews(on, id) {
+  on = !!on && views.has; if (on) { if (team.on) setTeam(false); if (bots.on) setBots(false); }
+  if (id && VIEW_TEXT[id]) views.sel = id;
+  views.on = on; $('#app').classList.toggle('views', on); $('#btnViews').classList.toggle('on', on); syncChatButton(); scheduleViews();
+  if (on) { if (location.hash !== viewHash()) location.hash = viewHash(); renderViews(); refreshViews(); }
+  else { closeViewFrame(); if (location.hash.startsWith('#views')) location.hash = ''; }
+}
+function enableViews(has) { views.has = !!has; syncViewSeg(); if (!views.has) return; followViewHash(); if (!views.on) { scheduleViews(); refreshViews(); } }
+function followViewHash() {
+  const m = /^#views(?:\/(\w+))?$/.exec(location.hash);
+  if (m && (!views.on || (m[1] && m[1] !== views.sel))) setViews(true, m[1]); else if (!m && views.on) setViews(false);
+}
+async function switchView(b, on) {
+  b.disabled = true; if (on) b.textContent = t('views.turningOn');
+  try { views.list = (await api('views/' + viewSel().id, { json: { on } })).views || []; }
+  catch (err) { toast(err.message, 'err'); }
+  views.shown = ''; renderViews();
+}
+$('#btnViews').addEventListener('click', () => setViews(true));
+$('#btnChat').addEventListener('click', () => setViews(false));
+$('#mindFull').addEventListener('click', () => setViews(true, 'mind'));
+$('#viewList').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b) setViews(true, b.dataset.v); });
+$('#views').addEventListener('click', e => {
+  const b = e.target.closest('[data-vact]'); if (!b) return;
+  const act = b.dataset.vact, v = viewSel();
+  if (act === 'on' || act === 'off') switchView(b, act === 'on');
+  else if (act === 'tab') window.open(viewURL(v), '_blank', 'noopener');
+  else if (act === 'refresh') { views.shown = ''; renderViews(); }
+  else if (act === 'copy') navigator.clipboard.writeText(v.command).then(() => toast(t('copied')), err => toast(err.message, 'err'));
+});
+window.addEventListener('hashchange', followViewHash);
 async function teamStop(b) {
   if (!confirm(t('team.stop.confirm', { agent: b.dataset.agent }))) return;
   try { await api('team/runs/' + encodeURIComponent(b.dataset.stop) + '/cancel', { method: 'POST' }); toast(t('team.stop.done', { agent: b.dataset.agent })); refreshTeam(true); }
@@ -2356,6 +2500,7 @@ async function boot() {
     team.manage = !!j.team_manage; team.tools = j.agent_tools || []; team.llm = !!(BOOT.features && BOOT.features.llm);
     enableTeam(j.team);
     enableBots(j.bots);
+    enableViews(j.views);
     renderRoute(); renderStatus(); renderTools(); renderSkills(); renderMCP(); renderMemory(); renderCommands(); renderSessions();
     loadHistory(j.history);
     $('#beat').classList.add('on');
