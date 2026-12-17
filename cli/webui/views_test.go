@@ -138,3 +138,19 @@ func TestPageKnowsEveryViewAndState(t *testing.T) {
 		t.Error("the views must follow a language change")
 	}
 }
+
+// The list of views is resized and hidden from the page: the handle is
+// reachable by keyboard, and its texts exist in every language.
+func TestViewListCanBeResizedAndHidden(t *testing.T) {
+	page := string(Page())
+	for _, want := range []string{`id="viewSplit" role="separator" tabindex="0"`, `data-vact="list"`, "#views.nolist", "chatcli_web_views_list"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the page has no %s", want)
+		}
+	}
+	for _, key := range []string{"views.list.hide", "views.list.show", "views.list.drag"} {
+		if !strings.Contains(page, "'"+key+"':") {
+			t.Errorf("no text for %s", key)
+		}
+	}
+}
