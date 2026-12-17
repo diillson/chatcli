@@ -392,12 +392,20 @@
     .step { grid-template-columns:70px minmax(0,1fr); } .step .k, .step .m { grid-column:2; text-align:left; }
   }
   /* ---------- live views ---------- */
-  #views { display:none; grid-row:1 / -1; min-height:0; grid-template-columns:clamp(210px, 17vw, 290px) minmax(0,1fr); grid-template-rows:minmax(0,1fr); }
+  #views { display:none; grid-row:1 / -1; min-height:0; grid-template-columns:min(var(--views-w, clamp(210px, 17vw, 290px)), 60%) 7px minmax(0,1fr); grid-template-rows:minmax(0,1fr); }
   #app.views #views { display:grid; }
   #app.views #transcript, #app.views #composer { display:none; }
   #viewsLive { margin-left:6px; color:var(--ok); font-size:10.5px; }
   #views .col { display:flex; flex-direction:column; min-height:0; min-width:0; }
-  #views .col.side { border-right:1px solid var(--border); overflow:auto; }
+  #views .col.side { overflow:auto; }
+  /* The border between the list and the view is a handle: drag it, or use
+     the arrow keys on it. While it moves, the framed page must not take
+     the pointer. */
+  #viewSplit { position:relative; cursor:col-resize; touch-action:none; outline:none; }
+  #viewSplit::before { content:''; position:absolute; top:0; bottom:0; left:3px; width:1px; background:var(--border); }
+  #viewSplit:hover::before, #viewSplit:focus-visible::before, #views.sizing #viewSplit::before { left:2px; width:3px; background:var(--brand); }
+  #views.sizing { cursor:col-resize; user-select:none; } #views.sizing iframe { pointer-events:none; }
+  #views.nolist { grid-template-columns:0px 7px minmax(0,1fr); } #views.nolist .col.side { visibility:hidden; overflow:hidden; }
   #views .vw { display:block; flex:none; width:100%; text-align:left; padding:10px 12px; border:0; border-bottom:1px solid var(--border); border-radius:0; background:transparent; }
   #views .vw:hover { background:var(--panel2); }
   #views .vw.on { background:color-mix(in srgb, var(--brand) 10%, transparent); box-shadow:inset 2px 0 0 var(--brand); }
@@ -415,8 +423,9 @@
   .vcard .cmd { display:flex; align-items:center; gap:8px; margin-top:6px; }
   .vcard .cmd code { flex:1; min-width:0; overflow-x:auto; white-space:nowrap; padding:8px 10px; border:1px solid var(--border); border-radius:6px; background:var(--code); color:var(--text); }
   @media (max-width: 760px) {
-    #views { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); }
-    #views .col.side { flex-direction:row; border-right:0; border-bottom:1px solid var(--border); }
+    #views, #views.nolist { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); }
+    #viewSplit, #views.nolist .col.side { display:none; }
+    #views .col.side { flex-direction:row; border-bottom:1px solid var(--border); }
     #views .vw { width:auto; border-bottom:0; } .vw .ab { display:none; }
   }
   /* ---------- team room ---------- */
@@ -655,6 +664,7 @@
     </section>
     <section id="views">
       <div class="col side" id="viewList"></div>
+      <div id="viewSplit" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="viewList"></div>
       <div class="col">
         <div id="viewBar"></div>
         <div id="viewStage"></div>
@@ -806,7 +816,7 @@ const DEFAULTS = {
   'views.operator.about':'Incidents, approvals and runbooks of the ChatCLI operator in Kubernetes.','views.s.on':'on','views.s.off':'off','views.s.empty':'nothing yet',
   'views.s.unavailable':'unavailable','views.s.elsewhere':'elsewhere','views.off.title':'This view needs to be turned on','views.off.body':'Nothing is recorded until you turn it on. From then on it shows what ChatCLI does, live, and it stops when you turn it off or close this page. It records names, counts and timings, never what you write or what the model answers.',
   'views.off.command':'Or type the command, here in the conversation or in the terminal:','views.turnOn':'Turn on','views.turningOn':'Turning on…','views.turnOff':'Turn off',
-  'views.turnOff.hint':'Stops the recording of the dashboard and of the decisions','views.others':'Turned on by another ChatCLI window; turn it off there.','views.newTab':'Open in a new tab','views.refresh':'Refresh',
+  'views.turnOff.hint':'Stops the recording of the dashboard and of the decisions','views.others':'Turned on by another ChatCLI window; turn it off there.','views.newTab':'Open in a new tab','views.list.hide':'Hide the list of views','views.list.show':'Show the list of views','views.list.drag':'Drag to resize the list of views; double-click for the default width','views.refresh':'Refresh',
   'views.tasks.empty':'No task graph has run on this machine yet','views.tasks.emptyBody':'Ask for a task graph in coder or agent mode, or run a plan file with the command below. It shows up here as soon as it starts.','views.memory.empty':'Nothing remembered yet. What you tell ChatCLI to remember, and what it learns as you work, shows up here.','views.conversation.empty':'This conversation has no messages yet. Say something and come back.',
   'views.unavailable.title':'This view is not available in this process','views.unavailable.body':'It needs the ChatCLI engine and its folder in your home directory.','views.operator.title':'This console runs in your cluster','views.operator.body':'The ChatCLI operator serves it. Reach it with the command below and open localhost:8090 in the browser. The namespace and the service name change with how you installed the chart.',
   'mind.full':'Open the full view',
@@ -2259,7 +2269,7 @@ function enableTeam(has) {
 // framed here. Each page is served by this same server and guards itself;
 // this view only says which ones have something to show and turns them on.
 const VIEWS_FAST = 3000, VIEWS_SLOW = 10000;
-const views = { has: false, on: false, list: [], sel: 'dash', shown: '', timer: null, busy: false };
+const views = { has: false, on: false, list: [], sel: 'dash', shown: '', timer: null, busy: false, listHidden: false, listWidth: 0 };
 const VIEW_TEXT = {
   dash: { name: 'views.dash', about: 'views.dash.about' }, mind: { name: 'views.mind', about: 'views.mind.about' },
   tasks: { name: 'views.tasks', about: 'views.tasks.about' }, memory: { name: 'views.memory', about: 'views.memory.about' },
@@ -2298,7 +2308,9 @@ function renderViews() {
     return '<button class="vw' + (x.id === v.id ? ' on' : '') + '" data-v="' + esc(x.id) + '" aria-pressed="' + (x.id === v.id) + '"><span class="nm">' + esc(t(text.name)) + st + '</span><span class="ab">' + esc(t(text.about)) + '</span></button>';
   }).join('');
   const open = v.state === 'on' && v.path, live = VIEW_LIVE.includes(v.id);
-  $('#viewBar').innerHTML = '<b>' + esc(t(VIEW_TEXT[v.id].name)) + '</b><span class="grow"></span>' +
+  const hidden = views.listHidden, toggle = esc(t(hidden ? 'views.list.show' : 'views.list.hide'));
+  $('#viewSplit').title = t('views.list.drag'); $('#viewSplit').setAttribute('aria-label', t('views.list.drag'));
+  $('#viewBar').innerHTML = '<button class="ghost" data-vact="list" aria-controls="viewList" aria-expanded="' + !hidden + '" aria-label="' + toggle + '" title="' + toggle + '">' + (hidden ? '»' : '«') + '</button><b>' + esc(t(VIEW_TEXT[v.id].name)) + '</b><span class="grow"></span>' +
     (open && live && !v.switch ? '<span class="hint">' + esc(t('views.others')) + '</span>' : '') +
     (open && VIEW_GRAPHS.includes(v.id) ? '<button class="ghost" data-vact="refresh">' + esc(t('views.refresh')) + '</button>' : '') +
     (open && v.switch ? '<button class="ghost" data-vact="off" title="' + esc(t('views.turnOff.hint')) + '">' + esc(t('views.turnOff')) + '</button>' : '') +
@@ -2323,7 +2335,7 @@ function setViews(on, id) {
   on = !!on && views.has; if (on) { if (team.on) setTeam(false); if (bots.on) setBots(false); }
   if (id && VIEW_TEXT[id]) views.sel = id;
   views.on = on; $('#app').classList.toggle('views', on); $('#btnViews').classList.toggle('on', on); syncChatButton(); scheduleViews();
-  if (on) { if (location.hash !== viewHash()) location.hash = viewHash(); renderViews(); refreshViews(); }
+  if (on) { if (location.hash !== viewHash()) location.hash = viewHash(); renderViews(); setViewList(views.listWidth, views.listHidden, false); refreshViews(); }
   else { closeViewFrame(); if (location.hash.startsWith('#views')) location.hash = ''; }
 }
 function enableViews(has) { views.has = !!has; syncViewSeg(); if (!views.has) return; followViewHash(); if (!views.on) { scheduleViews(); refreshViews(); } }
@@ -2337,6 +2349,54 @@ async function switchView(b, on) {
   catch (err) { toast(err.message, 'err'); }
   views.shown = ''; renderViews();
 }
+// The list of views can be made wider or narrower, or hidden, so the view
+// gets the room. The choice is this browser's. Width 0 is the default one.
+const VIEW_LIST = { min: 150, max: 560, hideBelow: 90, step: 24, key: 'chatcli_web_views_list' };
+function setViewList(width, hidden, keep = true) {
+  const room = $('#views').clientWidth;
+  const max = room ? Math.max(VIEW_LIST.min, Math.min(VIEW_LIST.max, room * .6)) : VIEW_LIST.max;
+  views.listWidth = width > 0 ? Math.round(Math.max(VIEW_LIST.min, Math.min(max, width))) : 0;
+  const toggled = views.listHidden !== !!hidden; views.listHidden = !!hidden;
+  const box = $('#views'); box.classList.toggle('nolist', views.listHidden);
+  if (views.listWidth) box.style.setProperty('--views-w', views.listWidth + 'px'); else box.style.removeProperty('--views-w');
+  if (toggled) renderViews();
+  const split = $('#viewSplit');
+  split.setAttribute('aria-valuemin', 0); split.setAttribute('aria-valuemax', Math.round(max));
+  split.setAttribute('aria-valuenow', views.listHidden ? 0 : Math.round($('#viewList').offsetWidth));
+  if (keep) { try { localStorage.setItem(VIEW_LIST.key, JSON.stringify({ width: views.listWidth, hidden: views.listHidden })); } catch { /* storage blocked: the choice lasts for this page */ } }
+}
+try {
+  const saved = JSON.parse(localStorage.getItem(VIEW_LIST.key) || '{}');
+  if (saved) setViewList(Number(saved.width) || 0, saved.hidden === true, false);
+} catch { /* nothing usable saved: the default width */ }
+$('#viewSplit').addEventListener('pointerdown', e => {
+  if (e.button) return;
+  const split = e.currentTarget, box = $('#views'), left = box.getBoundingClientRect().left, from = e.clientX;
+  const width = views.listWidth, hidden = views.listHidden; let moved = false;
+  split.setPointerCapture(e.pointerId); box.classList.add('sizing');
+  const move = ev => {
+    if (!moved && Math.abs(ev.clientX - from) < 4) return;
+    moved = true;
+    const at = ev.clientX - left;
+    // Dragged to the edge it hides, and keeps the width it had to come back to.
+    if (at < VIEW_LIST.hideBelow) setViewList(width, true, false); else setViewList(at, false, false);
+  };
+  const end = ev => {
+    split.removeEventListener('pointermove', move); split.removeEventListener('pointerup', end); split.removeEventListener('pointercancel', end);
+    box.classList.remove('sizing');
+    if (ev.type === 'pointercancel') setViewList(width, hidden); else if (moved) setViewList(views.listWidth, views.listHidden);
+  };
+  split.addEventListener('pointermove', move); split.addEventListener('pointerup', end); split.addEventListener('pointercancel', end);
+});
+$('#viewSplit').addEventListener('dblclick', () => setViewList(0, false));
+$('#viewSplit').addEventListener('keydown', e => {
+  const now = views.listHidden ? 0 : $('#viewList').offsetWidth;
+  if (e.key === 'ArrowRight') setViewList(views.listHidden ? views.listWidth : now + VIEW_LIST.step, false);
+  else if (e.key === 'ArrowLeft') { if (views.listHidden) return; setViewList(now <= VIEW_LIST.min ? views.listWidth : now - VIEW_LIST.step, now <= VIEW_LIST.min); }
+  else if (e.key === 'Enter' || e.key === ' ') setViewList(views.listWidth, !views.listHidden);
+  else return;
+  e.preventDefault();
+});
 $('#btnViews').addEventListener('click', () => setViews(true));
 $('#btnChat').addEventListener('click', () => setViews(false));
 $('#mindFull').addEventListener('click', () => setViews(true, 'mind'));
@@ -2346,6 +2406,7 @@ $('#views').addEventListener('click', e => {
   const act = b.dataset.vact, v = viewSel();
   if (act === 'on' || act === 'off') switchView(b, act === 'on');
   else if (act === 'tab') window.open(viewURL(v), '_blank', 'noopener');
+  else if (act === 'list') { setViewList(views.listWidth, !views.listHidden); $('#viewBar [data-vact=list]').focus(); }
   else if (act === 'refresh') { views.shown = ''; renderViews(); }
   else if (act === 'copy') navigator.clipboard.writeText(v.command).then(() => toast(t('copied')), err => toast(err.message, 'err'));
 });

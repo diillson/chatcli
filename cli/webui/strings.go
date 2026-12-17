@@ -69,7 +69,7 @@ var uiKeys = []string{
 	"views.tasks.about", "views.memory", "views.memory.about", "views.conversation", "views.conversation.about", "views.operator",
 	"views.operator.about", "views.s.on", "views.s.off", "views.s.empty", "views.s.unavailable", "views.s.elsewhere",
 	"views.off.title", "views.off.body", "views.off.command", "views.turnOn", "views.turningOn", "views.turnOff",
-	"views.turnOff.hint", "views.others", "views.newTab", "views.refresh", "views.tasks.empty", "views.tasks.emptyBody",
+	"views.turnOff.hint", "views.others", "views.newTab", "views.list.hide", "views.list.show", "views.list.drag", "views.refresh", "views.tasks.empty", "views.tasks.emptyBody",
 	"views.memory.empty", "views.conversation.empty", "views.unavailable.title", "views.unavailable.body", "views.operator.title", "views.operator.body",
 	"mind.full",
 }
