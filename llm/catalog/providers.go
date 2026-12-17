@@ -66,6 +66,12 @@ type ProviderDescriptor struct {
 	// read as "sees".
 	TextOnlyTransport bool
 
+	// ImagesByReference marks a provider whose images are handed over as
+	// files beside the request (Devin, StackSpot), not as blocks of it. A model
+	// that cannot see still answers, so accepting the request proves
+	// nothing: its vision probe checks what the model says it saw.
+	ImagesByReference bool
+
 	builtin bool
 }
 
@@ -75,6 +81,13 @@ type ProviderDescriptor struct {
 func ProviderCarriesImages(name string) bool {
 	d, ok := LookupProvider(name)
 	return !ok || !d.TextOnlyTransport
+}
+
+// ProviderImagesByReference reports whether the provider hands images over
+// as files beside the request.
+func ProviderImagesByReference(name string) bool {
+	d, ok := LookupProvider(name)
+	return ok && d.ImagesByReference
 }
 
 // Builtin reports whether the provider ships with chatcli.
@@ -270,8 +283,9 @@ var builtinProviders = []ProviderDescriptor{
 		// windows); the generic 50K default made compaction fire on
 		// almost every agent turn.
 		FallbackContextWindow: fixedTokens(128000),
-		// The agent API takes one flattened text conversation.
-		TextOnlyTransport: true,
+		// Images are uploaded and referenced by id; what the agent does
+		// with them depends on the model it was created with.
+		ImagesByReference: true,
 	},
 	{
 		Name:                  ProviderOllama,
@@ -328,8 +342,9 @@ var builtinProviders = []ProviderDescriptor{
 		// Modelo desconhecido servido pelo Devin CLI: janela conservadora;
 		// CHATCLI_CONTEXT_WINDOW é o escape para deployments que diferem.
 		FallbackContextWindow: fixedTokens(200000),
-		// The Devin CLI transport is a flat text transcript.
-		TextOnlyTransport: true,
+		// Images are files the model opens with the CLI's own reader, so
+		// a reply alone does not prove it saw them.
+		ImagesByReference: true,
 	},
 }
 

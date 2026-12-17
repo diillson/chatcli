@@ -157,6 +157,7 @@ func (c *Client) SendPrompt(ctx context.Context, prompt string, history []models
 		return "", fmt.Errorf("%s: %w", i18n.T("llm.copilot.prepare_request_failed"), err)
 	}
 
+	hasImages := visionwire.AnyImages(history)
 	start := time.Now()
 	client.LogRequestStart(c.logger, "COPILOT", c.model, client.CallerField(ctx),
 		zap.Int("payload_bytes", len(jsonValue)),
@@ -166,7 +167,7 @@ func (c *Client) SendPrompt(ctx context.Context, prompt string, history []models
 
 	response, err := utils.Retry(ctx, c.logger, c.maxAttempts, c.backoff, func(ctx context.Context) (string, error) {
 		resp, err := auth.DoWithRefresh(ctx, c.provider, func(token string) (*http.Response, error) {
-			return c.sendRequest(ctx, jsonValue, token)
+			return c.sendRequest(ctx, jsonValue, hasImages, token)
 		})
 		if err != nil {
 			return "", err
@@ -185,7 +186,7 @@ func (c *Client) SendPrompt(ctx context.Context, prompt string, history []models
 }
 
 // sendRequest sends the HTTP request to the Copilot API with required headers.
-func (c *Client) sendRequest(ctx context.Context, jsonValue []byte, token string) (*http.Response, error) {
+func (c *Client) sendRequest(ctx context.Context, jsonValue []byte, hasImages bool, token string) (*http.Response, error) {
 	apiURL := c.baseURL + CopilotChatCompletionsPath
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, apiURL, utils.NewJSONReader(jsonValue))
@@ -199,6 +200,12 @@ func (c *Client) sendRequest(ctx context.Context, jsonValue []byte, token string
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Openai-Intent", "conversation-edits")
 	req.Header.Set("X-Initiator", "user")
+	if hasImages {
+		// Without it a request with images is answered 400 "missing
+		// required Copilot-Vision-Request header". Only then: vision
+		// requests have a rate limit of their own.
+		req.Header.Set("Copilot-Vision-Request", "true")
+	}
 
 	// User-Agent with version
 	ver, _, _ := version.GetBuildInfo()

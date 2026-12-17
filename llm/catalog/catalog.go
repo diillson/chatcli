@@ -370,7 +370,7 @@ var registry = []ModelMeta{
 		ContextWindow:   400000,
 		MaxOutputTokens: 128000,
 		PreferredAPI:    APIResponses,
-		Capabilities:    []string{"json_mode", "tools"},
+		Capabilities:    []string{"vision", "json_mode", "tools"},
 	},
 	{
 		// gpt-5.2 (Dec 11 2025): 400K context / 128K output, Chat
@@ -3076,6 +3076,9 @@ var registry = []ModelMeta{
 		MaxOutputTokens: 128000,
 		PreferredAPI:    APIChatCompletions,
 		Capabilities:    []string{"tools"},
+		// The agent runs on whatever model it was created with, so
+		// whether it sees is asked (the vision probe), not assumed.
+		CapabilitiesUnknown: true,
 	},
 }
 

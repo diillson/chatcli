@@ -14,22 +14,19 @@
  * blind, so a model that could see an image (a Claude behind a Bedrock
  * profile) had its screenshots described by another model or dropped.
  *
- * For those models the first image is preceded by one minimal probe: a
- * 16×16 PNG and a few-token reply, sent to the model itself. Accepted → the
- * model sees; the provider rejecting the image → it does not; anything else
- * (network, throttling, credentials) proves nothing and the old behavior
- * applies to that call. The verdict is remembered per provider and model,
- * in memory and in a small file under the state directory, for 30 days.
+ * For those models the first image is preceded by one minimal probe
+ * (vision_probe_answer.go): a small test picture the model is asked to
+ * describe. The provider rejecting the image, or a model that says it sees
+ * nothing → it does not see; anything else that fails (network, throttling,
+ * credentials) proves nothing and the old behavior applies to that call. The
+ * verdict is remembered per provider and model, in memory and in a small file
+ * under the state directory, for 30 days.
  */
 package cli
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
-	"image"
-	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
@@ -37,7 +34,6 @@ import (
 	"time"
 
 	"github.com/diillson/chatcli/llm/catalog"
-	"github.com/diillson/chatcli/models"
 	"github.com/diillson/chatcli/utils"
 	"go.uber.org/zap"
 )
@@ -57,19 +53,6 @@ const (
 	// inconclusive. Only the tokens produced are billed.
 	visionProbeMaxTokens = 1024
 )
-
-// probePNG is a small, valid, all-white PNG built with the standard
-// encoder (a malformed image would draw a different error and leave the
-// probe inconclusive). 16×16 stays above every provider's minimum size.
-var probePNG = func() []byte {
-	img := image.NewRGBA(image.Rect(0, 0, 16, 16))
-	for i := range img.Pix {
-		img.Pix[i] = 0xff
-	}
-	var buf bytes.Buffer
-	_ = png.Encode(&buf, img)
-	return buf.Bytes()
-}()
 
 // visionVerdict is one learned answer.
 type visionVerdict struct {
@@ -172,38 +155,6 @@ func isImageInputRejected(err error) bool {
 		}
 	}
 	return false
-}
-
-// errVisionProbeInconclusive marks a probe that proved nothing.
-var errVisionProbeInconclusive = errors.New("vision probe inconclusive")
-
-// probeVision asks the model itself whether it takes image input.
-func (cli *ChatCLI) probeVision(ctx context.Context, provider, model string) (bool, error) {
-	if cli.manager == nil {
-		return false, errVisionProbeInconclusive
-	}
-	client, err := cli.manager.GetClient(provider, model)
-	if err != nil || client == nil {
-		return false, errVisionProbeInconclusive
-	}
-	ctx, cancel := context.WithTimeout(ctx, visionProbeTimeout)
-	defer cancel()
-	msg := models.Message{
-		Role:    "user",
-		Content: "Reply with the single word ok.",
-		Images:  []models.ImageContent{{MediaType: "image/png", Data: probePNG, FileName: "probe.png"}},
-	}
-	_, err = client.SendPrompt(ctx, msg.Content, []models.Message{msg}, visionProbeMaxTokens)
-	switch {
-	case err == nil:
-		return true, nil
-	case isImageInputRejected(err):
-		return false, nil
-	default:
-		cli.logger.Debug("vision probe inconclusive", zap.String("provider", provider),
-			zap.String("model", model), zap.Error(err))
-		return false, errVisionProbeInconclusive
-	}
 }
 
 // learnedVisionFor resolves vision for a model the catalog does not know:

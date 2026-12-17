@@ -25,13 +25,13 @@ func TestResolveExact_NoLooseMatch(t *testing.T) {
 }
 
 func TestProviderCarriesImages(t *testing.T) {
-	for _, p := range []string{ProviderOpenAIAssistant, ProviderStackSpot, ProviderDevin} {
+	for _, p := range []string{ProviderOpenAIAssistant} {
 		if ProviderCarriesImages(p) {
 			t.Errorf("%s sends text only", p)
 		}
 	}
 	for _, p := range []string{ProviderOpenAI, ProviderClaudeAI, ProviderBedrock, ProviderGoogleAI, ProviderXAI, ProviderZAI,
-		ProviderMoonshot, ProviderMiniMax, ProviderOllama, ProviderCopilot, ProviderOpenRouter, "SOME_PLUGIN"} {
+		ProviderMoonshot, ProviderMiniMax, ProviderOllama, ProviderCopilot, ProviderOpenRouter, ProviderNvidia, ProviderDevin, ProviderStackSpot, "SOME_PLUGIN"} {
 		if !ProviderCarriesImages(p) {
 			t.Errorf("%s carries images", p)
 		}

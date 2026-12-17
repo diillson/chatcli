@@ -34,6 +34,8 @@ type StackSpotClient struct {
 	maxAttempts  int
 	backoff      time.Duration
 	baseURL      string
+	uploadClient *http.Client
+	uploadURL    string
 	usageState   client.UsageState
 }
 
@@ -54,6 +56,8 @@ func NewStackSpotClient(tokenManager token.Manager, agentID string, logger *zap.
 		maxAttempts:  maxAttempts,
 		backoff:      backoff,
 		baseURL:      config.StackSpotBaseURL,
+		uploadClient: newUploadClient(),
+		uploadURL:    config.StackSpotUploadBaseURL,
 	}
 }
 
@@ -74,9 +78,15 @@ func (c *StackSpotClient) SendPrompt(ctx context.Context, prompt string, history
 		zap.Int("max_tokens", maxTokens),
 	)
 
+	uploadIDs, err := c.uploadImages(ctx, visionwire.ImageFiles(history))
+	if err != nil {
+		client.LogRequestFinish(c.logger, "STACKSPOT", c.GetModelName(), "error", time.Since(start), client.CallerField(ctx))
+		return "", err
+	}
+
 	llmResponse, err := utils.Retry(ctx, c.logger, c.maxAttempts, c.backoff, func(ctx context.Context) (string, error) {
 		return c.executeWithTokenRetry(ctx, func(token string) (string, error) {
-			return c.sendChatRequest(ctx, fullPrompt, token)
+			return c.sendChatRequest(ctx, fullPrompt, uploadIDs, token)
 		})
 	})
 
@@ -93,7 +103,7 @@ func (c *StackSpotClient) SendPrompt(ctx context.Context, prompt string, history
 }
 
 // sendChatRequest envia uma requisição de chat para a API do Agente.
-func (c *StackSpotClient) sendChatRequest(ctx context.Context, prompt, accessToken string) (string, error) {
+func (c *StackSpotClient) sendChatRequest(ctx context.Context, prompt string, uploadIDs []string, accessToken string) (string, error) {
 	url := fmt.Sprintf("%s/agent/%s/chat", c.baseURL, c.agentID)
 
 	requestBody := map[string]interface{}{
@@ -101,6 +111,9 @@ func (c *StackSpotClient) sendChatRequest(ctx context.Context, prompt, accessTok
 		"user_prompt":           prompt,
 		"stackspot_knowledge":   true, // Habilitado conforme exemplo
 		"return_ks_in_response": false,
+	}
+	if len(uploadIDs) > 0 {
+		requestBody["upload_ids"] = uploadIDs
 	}
 	jsonValue, err := json.Marshal(requestBody)
 	if err != nil {
@@ -204,7 +217,7 @@ func formatConversationHistory(history []models.Message) string {
 		if msg.Role == "assistant" {
 			role = "Assistente"
 		}
-		fmt.Fprintf(&conversationBuilder, "%s: %s\n", role, visionwire.TextWithDocuments(msg))
+		fmt.Fprintf(&conversationBuilder, "%s: %s%s\n", role, visionwire.TextWithDocuments(msg), visionwire.ImagePlaceholders(msg))
 	}
 	return conversationBuilder.String()
 }

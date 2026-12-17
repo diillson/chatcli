@@ -38,7 +38,9 @@ const attachmentsDirName = atrest.AttachmentsDirName
 const (
 	attachmentNoteHeader  = "[Attached images — the user attached these to this message. A copy of each is saved on disk for tools that take a file path (open one with @view <path> to look at it again):"
 	attachmentNoteLineFmt = "- %s: %s"
-	attachmentNoteFooter  = "]"
+	// The copies are sealed at rest, so a shell command that opened one got
+	// ciphertext and the model went looking for an OCR program.
+	attachmentNoteFooter = "The copies may be encrypted on disk: ChatCLI's own tools open them, other programs cannot. For a shell command that needs the bytes, get a readable copy with @view export <path>.]"
 )
 
 // attachmentNameMax bounds the part of a saved file's name taken from the

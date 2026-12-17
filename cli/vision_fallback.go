@@ -82,8 +82,8 @@ func (cli *ChatCLI) resolveVisionModeFor(provider, model string) visionMode {
 // model itself (vision_probe.go). Catalog-known models keep exactly the
 // previous precedence; only "unknown" changes.
 func (cli *ChatCLI) resolveVisionModeCtx(ctx context.Context, provider, model string, allowProbe bool) visionMode {
-	// A provider whose wire carries text only (OpenAI Assistants, StackSpot,
-	// Devin) never gets an image natively, whatever its model could see.
+	// A provider whose wire carries text only (OpenAI Assistants) never
+	// gets an image natively, whatever its model could see.
 	carries := catalog.ProviderCarriesImages(provider)
 	switch strings.ToLower(strings.TrimSpace(os.Getenv("CHATCLI_VISION_INPUT"))) {
 	case "native", "on", "force":

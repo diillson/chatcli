@@ -6,8 +6,11 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"image"
+	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
@@ -28,7 +31,7 @@ type routeClient struct {
 }
 
 func (c *routeClient) GetModelName() string { return c.model }
-func (c *routeClient) SendPrompt(_ context.Context, _ string, hist []models.Message, maxTokens int) (string, error) {
+func (c *routeClient) SendPrompt(_ context.Context, prompt string, hist []models.Message, maxTokens int) (string, error) {
 	c.m.mu.Lock()
 	defer c.m.mu.Unlock()
 	images := 0
@@ -38,6 +41,9 @@ func (c *routeClient) SendPrompt(_ context.Context, _ string, hist []models.Mess
 	c.m.calls = append(c.m.calls, routeCall{model: c.model, images: images, maxTokens: maxTokens})
 	if err, ok := c.m.errs[c.model]; ok {
 		return "", err
+	}
+	if prompt == visionProbePrompt {
+		return "red, green, blue", nil
 	}
 	return "described: a login form", nil
 }
@@ -120,6 +126,19 @@ func TestIsImageInputRejected(t *testing.T) {
 		}
 	}
 }
+
+// probePNG is a small, valid, all-white PNG built with the standard
+// encoder (a malformed image would draw a different error and leave the
+// probe inconclusive). 16×16 stays above every provider's minimum size.
+var probePNG = func() []byte {
+	img := image.NewRGBA(image.Rect(0, 0, 16, 16))
+	for i := range img.Pix {
+		img.Pix[i] = 0xff
+	}
+	var buf bytes.Buffer
+	_ = png.Encode(&buf, img)
+	return buf.Bytes()
+}()
 
 func TestProbePNGDecodes(t *testing.T) {
 	if len(probePNG) < 50 || string(probePNG[1:4]) != "PNG" {
