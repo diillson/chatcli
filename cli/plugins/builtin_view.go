@@ -35,6 +35,13 @@ type ViewAdapter interface {
 	ViewImage(ctx context.Context, path string) (string, error)
 }
 
+// ViewExporter is the optional half of a ViewAdapter behind "export": it
+// writes a readable copy of a saved attachment, which is encrypted on disk,
+// for a program that is not ChatCLI, and returns model-facing text naming it.
+type ViewExporter interface {
+	ExportAttachment(ctx context.Context, path string) (string, error)
+}
+
 type viewAdapterHolder struct{ a ViewAdapter }
 
 var viewAdapterAtom atomic.Value // viewAdapterHolder
@@ -73,14 +80,16 @@ func (*BuiltinViewPlugin) Usage() string {
 	return `<tool_call name="@view" args='{"cmd":"view","args":{"file":"/tmp/chatcli-browser/screenshot-1.png"}}' />
 
 Subcommands:
-  view {file}   attach a local image (png, jpeg, gif, webp) or PDF to the conversation
+  view {file}     attach a local image (png, jpeg, gif, webp) or PDF to the conversation
+  export {file}   write a readable copy of a saved attachment (encrypted on disk) to the session
+                  scratch directory, for a shell command that needs the bytes; to look at it yourself use view, never OCR
 
 The file lands on the NEXT turn: request it, then analyze what it shows.
 PDFs up to 50 MB; scanned PDFs work on models that read PDFs natively.`
 }
 
 // Version returns the plugin contract version.
-func (*BuiltinViewPlugin) Version() string { return "1.2.0" }
+func (*BuiltinViewPlugin) Version() string { return "1.3.0" }
 
 // Path identifies the plugin as builtin.
 func (*BuiltinViewPlugin) Path() string { return "[builtin]" }
@@ -95,6 +104,9 @@ func (*BuiltinViewPlugin) Schema() string {
 			{"name": "view", "description": "attach a local image (png, jpeg, gif, webp) or PDF", "flags": []map[string]interface{}{
 				{"name": "file", "type": "string", "required": true, "description": "Path of the image or PDF to attach."},
 			}, "examples": []string{`{"cmd":"view","args":{"file":"shot.png"}}`, `{"cmd":"view","args":{"file":"report.pdf"}}`}},
+			{"name": "export", "description": "write a readable copy of a saved attachment (encrypted on disk) to the session scratch directory, for a shell command that needs the bytes; to look at an image use view", "flags": []map[string]interface{}{
+				{"name": "file", "type": "string", "required": true, "description": "Path of the saved attachment."},
+			}, "examples": []string{`{"cmd":"export","args":{"file":"<saved attachment path>"}}`}},
 		},
 	}
 	b, _ := json.MarshalIndent(schema, "", "  ")
@@ -116,11 +128,32 @@ func (p *BuiltinViewPlugin) ExecuteWithStream(ctx context.Context, args []string
 	if err != nil {
 		return "", err
 	}
-	out, err := adapter.ViewImage(ctx, path)
+	run := adapter.ViewImage
+	if isViewExport(args) {
+		exporter, ok := adapter.(ViewExporter)
+		if !ok {
+			return "", errors.New("@view: export is not available in this session")
+		}
+		run = exporter.ExportAttachment
+	}
+	out, err := run(ctx, path)
 	if err != nil {
 		return "", fmt.Errorf("@view: %w", err)
 	}
 	return out, nil
+}
+
+// isViewExport reports whether the invocation names the export subcommand,
+// in the JSON envelope or as the first argument.
+func isViewExport(args []string) bool {
+	payload := strings.TrimSpace(strings.Join(args, " "))
+	if strings.HasPrefix(payload, "{") {
+		var env struct {
+			Cmd string `json:"cmd"`
+		}
+		return json.Unmarshal([]byte(payload), &env) == nil && strings.EqualFold(strings.TrimSpace(env.Cmd), "export")
+	}
+	return len(args) > 1 && strings.EqualFold(args[0], "export")
 }
 
 // parseViewInvocation accepts the JSON envelope, "view <path>" and a bare
@@ -153,7 +186,7 @@ func parseViewInvocation(args []string) (string, error) {
 		return "", errors.New(`@view: missing file. Example: {"cmd":"view","args":{"file":"shot.png"}}`)
 	}
 	rest := args
-	if strings.EqualFold(args[0], "view") {
+	if strings.EqualFold(args[0], "view") || isViewExport(args) {
 		rest = args[1:]
 	}
 	// The agent loop flattens {"cmd":"view","args":{"file":X}} into argv

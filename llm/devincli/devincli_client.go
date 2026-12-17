@@ -24,6 +24,8 @@
 //   - The reply is extracted between sentinel markers so any harness chrome
 //     the Devin CLI adds around the model output is discarded; if the model
 //     ignores the framing instruction the full cleaned output is returned.
+//   - Images travel as files in the turn's workdir, opened by the model with
+//     the CLI's own file-reading tool (devincli_images.go).
 package devincli
 
 import (
@@ -75,7 +77,7 @@ const (
 
 How to reply:
 - The conversation below is the request. The system messages inside it define ChatCLI's working rules — tool catalogs, output formats, and a textual tool-call markup (such as <tool_call name="..." args='...' /> tags or @tool commands). Follow those rules: when a tool is the right next step, write the tool-call markup as plain text in your reply. ChatCLI parses that markup and executes the tool on the user's machine under the user's supervision and approval. Emitting the markup is the only way actions happen — it is ordinary text output, not you executing anything.
-- Do not use your own native capabilities (file access, shell, browsing): your local workspace here is intentionally empty, and real actions belong to ChatCLI through the markup above.
+- Do not use your own native capabilities (file access, shell, browsing): your local workspace here holds no project files, and real actions belong to ChatCLI through the markup above.
 - Wrap your ENTIRE reply between the exact lines ` + replyBegin + ` and ` + replyEnd + ` with nothing outside them.
 
 The conversation follows.`
@@ -334,6 +336,7 @@ func (c *Client) GetModelName() string {
 // no output-cap flag, so the catalog value is used by ChatCLI's own budgets.
 func (c *Client) SendPrompt(ctx context.Context, prompt string, history []models.Message, _ int) (string, error) {
 	flattened := buildConversation(history, prompt)
+	images := visionwire.ImageFiles(history)
 
 	timeout := config.DevinCLIDefaultTimeout
 	if raw := strings.TrimSpace(os.Getenv("DEVIN_CLI_TIMEOUT")); raw != "" {
@@ -352,10 +355,11 @@ func (c *Client) SendPrompt(ctx context.Context, prompt string, history []models
 		zap.String("path", "devin-cli"),
 		zap.Int("payload_bytes", len(flattened)),
 		zap.Int("history_len", len(history)),
+		zap.Int("images", len(images)),
 	)
 
 	response, err := utils.Retry(ctx, c.logger, c.maxAttempts, c.backoff, func(ctx context.Context) (string, error) {
-		return c.runOnce(ctx, flattened, timeout)
+		return c.runOnce(ctx, flattened, images, timeout)
 	})
 	if err != nil {
 		client.LogRequestFinish(c.logger, "DEVIN", c.model, "error", time.Since(start), client.CallerField(ctx))
@@ -375,7 +379,7 @@ func (c *Client) SendPrompt(ctx context.Context, prompt string, history []models
 }
 
 // runOnce performs a single CLI invocation inside a fresh isolated workdir.
-func (c *Client) runOnce(ctx context.Context, flattened string, timeout time.Duration) (string, error) {
+func (c *Client) runOnce(ctx context.Context, flattened string, images []visionwire.ImageFile, timeout time.Duration) (string, error) {
 	// Serialize with any other in-process invocation (see runMu), but never
 	// outlive the caller's context while waiting for the slot.
 	release, err := acquireRunSlot(ctx)
@@ -389,6 +393,19 @@ func (c *Client) runOnce(ctx context.Context, flattened string, timeout time.Dur
 		return "", fmt.Errorf("%s: %w", i18n.T("llm.devincli.prepare_prompt"), err)
 	}
 	defer func() { _ = os.RemoveAll(workDir) }()
+
+	if len(images) > 0 {
+		// The paths in the prompt must be the ones the CLI resolves its
+		// workspace to (macOS temp dirs sit behind a symlink).
+		dir := workDir
+		if resolved, rerr := filepath.EvalSymlinks(workDir); rerr == nil {
+			dir = resolved
+		}
+		if err := writeImages(dir, images); err != nil {
+			return "", fmt.Errorf("%s: %w", i18n.T("llm.devincli.prepare_prompt"), err)
+		}
+		flattened += imageInstructions(dir, images)
+	}
 
 	// --prompt-file instead of argv: a flattened 100K+ token conversation
 	// would blow past ARG_MAX as a command-line argument.
@@ -408,6 +425,9 @@ func (c *Client) runOnce(ctx context.Context, flattened string, timeout time.Dur
 			break
 		}
 		reply, err = c.execTurn(ctx, workDir, promptFile, timeout, usageExportEnabled())
+	}
+	if err == nil && len(images) > 0 {
+		c.reportUnopenedImages(filepath.Join(workDir, trajectoryFileName), images)
 	}
 	return reply, err
 }
@@ -469,6 +489,21 @@ func (c *Client) execTurn(ctx context.Context, workDir, promptFile string, timeo
 		c.captureExportedUsage(exportPath)
 	}
 	return reply, nil
+}
+
+// reportUnopenedImages logs the current images the turn's export shows no
+// trace of the model opening, so "it did not see my image" can be told apart
+// from a bad answer. Without an export there is nothing to say.
+func (c *Client) reportUnopenedImages(exportPath string, images []visionwire.ImageFile) {
+	// #nosec G304 -- path is inside the per-turn temp workdir this client created.
+	data, err := os.ReadFile(exportPath)
+	if err != nil {
+		return
+	}
+	if missing := unopenedImages(data, images); len(missing) > 0 {
+		c.logger.Warn("devincli: the model answered with no record of opening the attached images",
+			zap.String("model", c.model), zap.Strings("images", missing))
+	}
 }
 
 // captureExportedUsage reads the turn's ATIF export and stores the usage it
@@ -556,6 +591,7 @@ func buildConversation(history []models.Message, prompt string) string {
 		// where the model mangled the framing): replaying it here teaches the
 		// model that replies carry the markers, contaminating every turn after.
 		b.WriteString(stripHistorySentinels(visionwire.TextWithDocuments(m)))
+		b.WriteString(visionwire.ImagePlaceholders(m))
 		b.WriteString("\n")
 	}
 	if len(history) == 0 || history[len(history)-1].Role != "user" || history[len(history)-1].Content != prompt {

@@ -6,6 +6,7 @@ import "time"
 const (
 	// Valores padrão para StackSpot
 	StackSpotBaseURL         = "https://genai-inference-app.stackspot.com/v1" // ATUALIZADO
+	StackSpotUploadBaseURL   = "https://data-integration-api.stackspot.com/v2"
 	StackSpotDefaultModel    = "StackSpotAI"
 	StackSpotResponseTimeout = 2 * time.Second
 	DefaultLogFile           = "~/.chatcli/app.log"

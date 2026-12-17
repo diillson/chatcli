@@ -21,6 +21,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 
+	"github.com/diillson/chatcli/llm/catalog"
 	"github.com/diillson/chatcli/models"
 	"github.com/diillson/chatcli/pkg/atrest"
 )
@@ -168,6 +169,7 @@ func TestRunChatTurnRPC_AttachmentKeptAndAnnouncedAcrossTurns(t *testing.T) {
 func TestRunChatTurnRPC_VisionGateJudgesTheRoutedModel(t *testing.T) {
 	t.Setenv("CHATCLI_VISION_INPUT", "")
 	img := models.ImageContent{MediaType: "image/png", Data: tinyPNG, FileName: "shot.png"}
+	catalog.Register(catalog.ModelMeta{ID: "zz-test-text-only", Provider: "OPENAI", Capabilities: []string{"tools"}})
 	sentImages := func(sessionModel, routedModel string) int {
 		fake := &rpcChatFakeClient{reply: "ok"}
 		c := newRPCChatCLI(t, fake)
@@ -183,8 +185,8 @@ func TestRunChatTurnRPC_VisionGateJudgesTheRoutedModel(t *testing.T) {
 		t.Fatal("the turn never reached the model")
 		return 0
 	}
-	assert.Equal(t, 1, sentImages("gpt-5.3-codex", "gpt-4o"), "routed to a vision model: the image goes native")
-	assert.Equal(t, 0, sentImages("gpt-4o", "gpt-5.3-codex"), "routed to a text model: no raw image")
+	assert.Equal(t, 1, sentImages("zz-test-text-only", "gpt-4o"), "routed to a vision model: the image goes native")
+	assert.Equal(t, 0, sentImages("gpt-4o", "zz-test-text-only"), "routed to a text model: no raw image")
 }
 
 // The attachments store follows the session TTL, on demand and at boot.

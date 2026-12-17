@@ -136,21 +136,50 @@ func init() {
 		if dashed := strings.ReplaceAll(m.id, ".", "-"); dashed != m.id {
 			aliases = append(aliases, dashed)
 		}
+		caps := []string{"tools"}
+		sees, known := devinFamilyVision(m.id)
+		if sees {
+			caps = append(caps, "vision")
+		}
+		unknown := !known
 		entries = append(entries, ModelMeta{
-			ID:          m.id,
-			Aliases:     aliases,
-			DisplayName: m.id + " (Devin)",
-			Provider:    ProviderDevin,
-			// No "vision" on purpose: the devincli transport is flat text,
-			// so image attachments never reach the backing model.
-			Capabilities:    []string{"tools"},
-			ContextWindow:   m.ctx,
-			MaxOutputTokens: m.out,
-			PreferredAPI:    APIChatCompletions,
+			ID:                  m.id,
+			Aliases:             aliases,
+			DisplayName:         m.id + " (Devin)",
+			Provider:            ProviderDevin,
+			Capabilities:        caps,
+			CapabilitiesUnknown: unknown,
+			ContextWindow:       m.ctx,
+			MaxOutputTokens:     m.out,
+			PreferredAPI:        APIChatCompletions,
 		})
 	}
 
 	mu.Lock()
 	registry = append(registry, entries...)
 	mu.Unlock()
+}
+
+// devinBlindModels are the models served through Devin whose vendor
+// documents text input only.
+var devinBlindModels = []string{"glm-5.3", "glm-5.2", "kimi-k2.7", "deepseek-"}
+
+// devinVisionFamilies are the families whose models take images.
+var devinVisionFamilies = []string{"claude-", "gpt-", "gemini-", "kimi-", "grok-"}
+
+// devinFamilyVision says whether a curated Devin model takes images, from
+// what its vendor documents. known=false for Cognition's own models, which
+// publish no modalities: those are asked once (the vision probe).
+func devinFamilyVision(id string) (sees, known bool) {
+	for _, p := range devinBlindModels {
+		if strings.HasPrefix(id, p) {
+			return false, true
+		}
+	}
+	for _, p := range devinVisionFamilies {
+		if strings.HasPrefix(id, p) {
+			return true, true
+		}
+	}
+	return false, false
 }

@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -339,6 +340,13 @@ func registerDevinModel(id, displayName string, aliases []string, ctxWin, outCap
 		if existing.PreferredAPI != "" {
 			meta.PreferredAPI = existing.PreferredAPI
 		}
+		meta.CapabilitiesUnknown = existing.CapabilitiesUnknown
+	} else if devinFamilySees(id) {
+		meta.Capabilities = append(meta.Capabilities, "vision")
+	} else {
+		// The listing reports no input modalities: the model is asked
+		// (vision probe) instead of being taken for blind.
+		meta.CapabilitiesUnknown = true
 	}
 	if ctxWin > 0 {
 		meta.ContextWindow = ctxWin
@@ -348,6 +356,25 @@ func registerDevinModel(id, displayName string, aliases []string, ctxWin, outCap
 	}
 	meta.Aliases = mergeAliases(id, existing.Aliases, aliases)
 	catalog.Register(meta)
+}
+
+// devinFamilySees reports whether id is a variant (effort, -fast, -1m) of a
+// known family that takes images: claude-sonnet-5-5-high of
+// claude-sonnet-5.5. The longest matching name wins, so a variant never
+// answers for its shorter sibling. Only a "sees" is inherited; a variant of
+// a text-only model may be a different model (glm-5-3-flash).
+func devinFamilySees(id string) bool {
+	id = strings.ToLower(strings.TrimSpace(id))
+	best, sees := 0, false
+	for _, meta := range catalog.ListByProvider(catalog.ProviderDevin) {
+		for _, name := range append([]string{meta.ID}, meta.Aliases...) {
+			name = strings.ToLower(name)
+			if len(name) > best && strings.HasPrefix(id, name+"-") {
+				best, sees = len(name), slices.Contains(meta.Capabilities, "vision")
+			}
+		}
+	}
+	return sees
 }
 
 // exactDevinMeta finds the DEVIN entry whose ID equals id (case-insensitive).
