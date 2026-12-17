@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.245.0](https://github.com/diillson/chatcli/compare/v1.244.0...v1.245.0) (2026-12-17)
+
+
+### Features
+
+* **vision:** deliver images natively on every provider ([#2116](https://github.com/diillson/chatcli/issues/2116)) ([27efd34](https://github.com/diillson/chatcli/commit/27efd3431a8d74b2411c25cb7b9358e21f098dfe))
+* **web:** let the list of views be resized and hidden ([#2117](https://github.com/diillson/chatcli/issues/2117)) ([a247689](https://github.com/diillson/chatcli/commit/a2476891205a3dc2ceb71407bc787fdbab05f2c5))
+
 ## [1.244.0](https://github.com/diillson/chatcli/compare/v1.243.1...v1.244.0) (2026-12-16)
 
 
