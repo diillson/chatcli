@@ -264,3 +264,31 @@ func TestSummarizeTrail(t *testing.T) {
 		t.Errorf("no runs, no numbers: %+v", empty)
 	}
 }
+
+// A run that was under way when its job was pruned still writes the rest of
+// its steps. They must not bring the removed trail back.
+func TestTrailStaysRemovedWhenARunIsStillWriting(t *testing.T) {
+	store := NewTrailStore(t.TempDir(), nil)
+	const id = JobID("job-pruned")
+	store.Append(TrailEntry{Job: id, Kind: TrailRunStarted})
+	if got, _, _ := store.Read(id); len(got) != 1 {
+		t.Fatalf("steps before the prune = %d, want 1", len(got))
+	}
+
+	store.Remove(id)
+	for range 6 {
+		store.Append(TrailEntry{Job: id, Kind: TrailRunEnded})
+	}
+	if left, _, _ := store.Read(id); len(left) != 0 {
+		t.Fatalf("a pruned job keeps no trail, %d steps written after the prune", len(left))
+	}
+	if _, err := os.Stat(store.path(id)); !os.IsNotExist(err) {
+		t.Fatalf("the trail file is back: %v", err)
+	}
+
+	// Other jobs are not affected.
+	store.Append(TrailEntry{Job: "job-alive", Kind: TrailRunStarted})
+	if got, _, _ := store.Read("job-alive"); len(got) != 1 {
+		t.Fatalf("another job lost its trail: %d steps", len(got))
+	}
+}
