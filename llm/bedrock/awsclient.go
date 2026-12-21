@@ -161,7 +161,7 @@ func LoadBedrockRuntime(ctx context.Context, region, profile string, logger *zap
 		logger.Info("bedrock: custom runtime endpoint configured via BEDROCK_BASE_URL",
 			zap.String("endpoint", base))
 	}
-	clientOpts = append(clientOpts, meterRuntimeClient)
+	clientOpts = append(clientOpts, meterRuntimeClient, leaveTimeoutsToCaller)
 	return bedrockruntime.NewFromConfig(cfg, clientOpts...), cfg.Region, nil
 }
 

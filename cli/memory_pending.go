@@ -122,7 +122,10 @@ func (mw *memoryWorker) callExtraction(parent context.Context, prompt string, hi
 	}
 	errs := make([]string, 0, len(clients))
 	for i, ec := range clients {
-		ctx, cancel := context.WithTimeout(parent, memoryExtractTimeout)
+		// A client that queues its turns gets the limit as a budget that
+		// starts with the turn; a deadline would run out in the queue behind
+		// a long interactive turn and fail every extraction made meanwhile.
+		ctx, cancel := client.ContextForTurn(parent, ec.llm, memoryExtractTimeout)
 		before := usageSnapshot(ec.llm)
 		response, err := ec.llm.SendPrompt(ctx, prompt, history, 0)
 		mw.recordUsage(ec, usageOfCall(ec.llm, before))

@@ -263,12 +263,16 @@ func (a *AgentMode) buildTurnSpinnerFrame(d time.Duration, modelName string, had
 	if queued > 0 {
 		msg = i18n.T("agent.turn.processing") + " " + i18n.T("agent.queue.indicator", queued)
 	}
+	notice := a.cli.animation.Notice()
+	if notice != "" {
+		msg += " " + notice
+	}
 	// Live type-ahead: what the user is typing renders on its own line
 	// BELOW the spinner (same placement as the dispatch panel), cursor
 	// returned to the spinner line each tick.
 	suffix, had := formatTypeaheadPreviewBelow(a.typeaheadPreviewSnapshot(), hadPreview)
 	if theme.Active().Layout == theme.LayoutFlat {
-		return a.flatTurnStatus(d, modelName, queued) + "\033[K" + suffix, had
+		return a.flatTurnStatus(d, modelName, queued, notice) + "\033[K" + suffix, had
 	}
 	return metrics.FormatTimerStatus(d, modelName, msg) + "\033[K" + suffix, had
 }

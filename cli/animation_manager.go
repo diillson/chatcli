@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/diillson/chatcli/cli/metrics"
 	"github.com/diillson/chatcli/ui/kit"
 	"github.com/diillson/chatcli/ui/theme"
 )
@@ -24,6 +25,48 @@ type AnimationManager struct {
 	currentMessage string         // Mensagem atual sendo exibida
 	isRunning      bool           // Estado da animação
 	suppressed     bool           // When true, ShowThinkingAnimation won't start the goroutine
+	notice         string         // Passing condition shown beside the message (a retry in progress)
+	started        time.Time      // When the current wait began
+}
+
+// spinnerClockAfter is how long a wait runs before the spinner shows its
+// clock. Short waits stay as quiet as before; a long one has to show that
+// time is passing, or a model that will never answer looks the same after
+// thirty minutes as after thirty seconds.
+const spinnerClockAfter = 30 * time.Second
+
+// spinnerLine composes what the spinner shows: the message, the notice of a
+// retry in progress, and the clock once the wait is long.
+func spinnerLine(msg, notice string, elapsed time.Duration) string {
+	if notice != "" {
+		msg += " — " + notice
+	}
+	if elapsed >= spinnerClockAfter {
+		msg += " · " + metrics.FormatDurationShort(elapsed)
+	}
+	return msg
+}
+
+// SetNotice sets the short note shown beside the spinner message until the
+// next ShowThinkingAnimation ("" clears it). It is how a retried request
+// stops looking like one long, healthy wait.
+func (am *AnimationManager) SetNotice(text string) {
+	if am == nil {
+		return
+	}
+	am.mu.Lock()
+	am.notice = text
+	am.mu.Unlock()
+}
+
+// Notice returns the note set by SetNotice.
+func (am *AnimationManager) Notice() string {
+	if am == nil {
+		return ""
+	}
+	am.mu.Lock()
+	defer am.mu.Unlock()
+	return am.notice
 }
 
 func NewAnimationManager() *AnimationManager {
@@ -48,6 +91,7 @@ func (am *AnimationManager) ShowThinkingAnimation(message string) {
 
 	// Atualiza a mensagem
 	am.currentMessage = message
+	am.notice = ""
 
 	// If suppressed, store message but don't start the goroutine. Also skip
 	// when stdout is not a terminal: the carriage-return repaints would be
@@ -64,6 +108,7 @@ func (am *AnimationManager) ShowThinkingAnimation(message string) {
 
 	// Inicializa nova animação
 	am.isRunning = true
+	am.started = time.Now()
 	am.stopRequested = false
 	am.done = make(chan struct{}) // Cria um novo canal
 
@@ -81,7 +126,7 @@ func (am *AnimationManager) ShowThinkingAnimation(message string) {
 			default:
 				// Acesso seguro à mensagem atual
 				am.mu.Lock()
-				currentMsg := am.currentMessage
+				currentMsg := spinnerLine(am.currentMessage, am.notice, time.Since(am.started))
 				am.mu.Unlock()
 
 				// Message tinted with the theme accent (matches reasoning
