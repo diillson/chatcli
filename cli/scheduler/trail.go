@@ -120,7 +120,19 @@ type TrailStore struct {
 	// remaining steps, and without this the first of them brought the file
 	// back: a trail for a job that no longer exists, which nothing would
 	// ever clean up. Job ids are never reused, so an id stays here for good.
-	removed map[JobID]struct{}
+	// Held by pointer so the struct stays comparable, as it was.
+	removed *removedTrails
+}
+
+// removedTrails is the set of jobs whose trail was removed.
+type removedTrails struct{ ids map[JobID]struct{} }
+
+func (r *removedTrails) has(id JobID) bool {
+	if r == nil {
+		return false
+	}
+	_, ok := r.ids[id]
+	return ok
 }
 
 // NewTrailStore returns the store of the scheduler data directory
@@ -166,7 +178,7 @@ func (t *TrailStore) Append(e TrailEntry) {
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if _, gone := t.removed[e.Job]; gone {
+	if t.removed.has(e.Job) {
 		return
 	}
 	if e.Kind == TrailRunStarted {
@@ -229,9 +241,9 @@ func (t *TrailStore) Remove(id JobID) {
 	if path := t.path(id); path != "" {
 		t.mu.Lock()
 		if t.removed == nil {
-			t.removed = make(map[JobID]struct{})
+			t.removed = &removedTrails{ids: make(map[JobID]struct{})}
 		}
-		t.removed[id] = struct{}{}
+		t.removed.ids[id] = struct{}{}
 		_ = os.Remove(path)
 		t.mu.Unlock()
 	}
