@@ -115,6 +115,24 @@ type TrailStore struct {
 	dir    string
 	logger *zap.Logger
 	mu     sync.Mutex
+	// removed holds the jobs whose trail was removed in this process. A run
+	// that was already under way when its job was pruned keeps writing its
+	// remaining steps, and without this the first of them brought the file
+	// back: a trail for a job that no longer exists, which nothing would
+	// ever clean up. Job ids are never reused, so an id stays here for good.
+	// Held by pointer so the struct stays comparable, as it was.
+	removed *removedTrails
+}
+
+// removedTrails is the set of jobs whose trail was removed.
+type removedTrails struct{ ids map[JobID]struct{} }
+
+func (r *removedTrails) has(id JobID) bool {
+	if r == nil {
+		return false
+	}
+	_, ok := r.ids[id]
+	return ok
 }
 
 // NewTrailStore returns the store of the scheduler data directory
@@ -160,6 +178,9 @@ func (t *TrailStore) Append(e TrailEntry) {
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if t.removed.has(e.Job) {
+		return
+	}
 	if e.Kind == TrailRunStarted {
 		t.compactLocked(path)
 	}
@@ -214,10 +235,15 @@ func (t *TrailStore) compactLocked(path string) {
 	}
 }
 
-// Remove deletes the trail of a job whose record is gone.
+// Remove deletes the trail of a job whose record is gone, and keeps it
+// gone: steps a run still in flight writes afterwards are dropped.
 func (t *TrailStore) Remove(id JobID) {
 	if path := t.path(id); path != "" {
 		t.mu.Lock()
+		if t.removed == nil {
+			t.removed = &removedTrails{ids: make(map[JobID]struct{})}
+		}
+		t.removed.ids[id] = struct{}{}
 		_ = os.Remove(path)
 		t.mu.Unlock()
 	}
