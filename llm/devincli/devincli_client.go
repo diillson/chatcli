@@ -30,6 +30,7 @@ package devincli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -331,6 +332,10 @@ func (c *Client) GetModelName() string {
 	return catalog.GetDisplayName(catalog.ProviderDevin, c.model)
 }
 
+// HonorsTurnBudget tells callers that this client queues its turns (runMu)
+// and counts a turn budget from the moment the turn starts running.
+func (c *Client) HonorsTurnBudget() bool { return true }
+
 // SendPrompt flattens the conversation into a prompt file and runs one
 // non-interactive Devin CLI turn. maxTokens is bookkeeping-only: the CLI has
 // no output-cap flag, so the catalog value is used by ChatCLI's own budgets.
@@ -343,6 +348,11 @@ func (c *Client) SendPrompt(ctx context.Context, prompt string, history []models
 		if d, err := time.ParseDuration(raw); err == nil && d > 0 {
 			timeout = d
 		}
+	}
+	// A caller that wants a shorter turn says so as a budget: it is applied
+	// to the run itself, after the wait for the slot (see HonorsTurnBudget).
+	if budget, ok := client.TurnBudgetFromContext(ctx); ok && budget < timeout {
+		timeout = budget
 	}
 	// A turn that yields no export must fall back to estimation, never
 	// re-count the previous turn's usage.
@@ -384,7 +394,9 @@ func (c *Client) runOnce(ctx context.Context, flattened string, images []visionw
 	// outlive the caller's context while waiting for the slot.
 	release, err := acquireRunSlot(ctx)
 	if err != nil {
-		return "", err
+		// Never started: say so, or the log reads as a turn that ran and
+		// timed out when the CLI was never invoked.
+		return "", fmt.Errorf("%s: %w", i18n.T("llm.devincli.queue_abandoned"), err)
 	}
 	defer release()
 
@@ -466,6 +478,16 @@ func (c *Client) execTurn(ctx context.Context, workDir, promptFile string, timeo
 		zap.String("workdir", workDir))
 
 	runErr := cmd.Run()
+	// Whose clock ran out decides the message. runCtx inherits the caller's
+	// deadline, so checking it alone blamed DEVIN_CLI_TIMEOUT for a caller
+	// that allowed three minutes, and sent people to raise the wrong knob.
+	if callerErr := ctx.Err(); callerErr != nil {
+		key := "llm.devincli.caller_deadline"
+		if errors.Is(callerErr, context.Canceled) {
+			key = "llm.devincli.cancelled"
+		}
+		return "", fmt.Errorf("%s: %w", i18n.T(key), callerErr)
+	}
 	if runCtx.Err() == context.DeadlineExceeded {
 		return "", fmt.Errorf("%s: %w", i18n.T("llm.devincli.timeout", timeout.String()), runCtx.Err())
 	}

@@ -1,0 +1,8 @@
+{
+  "llm.devincli.queue_abandoned": "gave up waiting for another Devin CLI turn to finish (the CLI runs one turn at a time; this one never started)",
+  "llm.devincli.caller_deadline": "the time allowed for this call ran out before the Devin CLI answered (DEVIN_CLI_TIMEOUT was not reached)",
+  "llm.devincli.cancelled": "Devin CLI turn cancelled",
+  "llm.retry.notice.timeout": "no answer in time, trying again (%d/%d)",
+  "llm.retry.notice.status": "provider returned %s, trying again (%d/%d)",
+  "llm.retry.timeout_final": "no answer after %s; the request was not sent again, since a second try would wait just as long"
+}

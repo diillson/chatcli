@@ -44,6 +44,7 @@ func (cli *ChatCLI) processLLMRequest(parentCtx context.Context, in string) {
 
 	ctx, releaseCtx := cli.acquireOperationContext(parentCtx)
 	defer releaseCtx()
+	ctx = cli.withRetryNotices(ctx)
 
 	cli.saveCheckpoint()
 	cli.fireUserPromptSubmitHook(ctx, in)
