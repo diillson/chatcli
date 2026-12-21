@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.246.0](https://github.com/diillson/chatcli/compare/v1.245.0...v1.246.0) (2026-12-21)
+
+
+### Features
+
+* **browser:** open local files inside the workspace ([#2124](https://github.com/diillson/chatcli/issues/2124)) ([9febf46](https://github.com/diillson/chatcli/commit/9febf46561c141e024d3262ab3f0b126af4b212e))
+
+
+### Bug Fixes
+
+* **llm:** stop resending timed-out turns and show retries while waiting ([#2123](https://github.com/diillson/chatcli/issues/2123)) ([124216e](https://github.com/diillson/chatcli/commit/124216ee24371b58b6bb0d5374027674b173a99c))
+* **scheduler:** keep a pruned job's trail removed while a run is still writing ([#2126](https://github.com/diillson/chatcli/issues/2126)) ([26d44ac](https://github.com/diillson/chatcli/commit/26d44acd2c21bbb112af48e19fb273df05c2a686))
+
 ## [1.245.0](https://github.com/diillson/chatcli/compare/v1.244.0...v1.245.0) (2026-12-17)
 
 
