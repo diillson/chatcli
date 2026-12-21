@@ -23,7 +23,7 @@ import (
 // each time a model call returns. The framed line shows only the model and
 // the clock, in brackets; here the parts are separated by a quiet dot and
 // only the model name is in the strong tone.
-func (a *AgentMode) flatTurnStatus(d time.Duration, modelName string, queued int) string {
+func (a *AgentMode) flatTurnStatus(d time.Duration, modelName string, queued int, notice string) string {
 	sep := kit.Colorize(" · ", theme.RoleBorder)
 	parts := []string{
 		theme.ANSI(theme.RoleTextStrong) + modelName + theme.Reset(),
@@ -46,6 +46,9 @@ func (a *AgentMode) flatTurnStatus(d time.Duration, modelName string, queued int
 	}
 	if queued > 0 {
 		parts = append(parts, kit.Colorize(i18n.T("agent.turn.flat.queued", queued), theme.RoleWarning))
+	}
+	if notice != "" {
+		parts = append(parts, kit.Colorize(notice, theme.RoleWarning))
 	}
 	return "\r  " + kit.Colorize(metrics.GetSpinnerFrame(), theme.RoleTextStrong) + " " +
 		kit.Colorize(i18n.T("agent.turn.flat.working"), theme.RoleText) + "  " + strings.Join(parts, sep)

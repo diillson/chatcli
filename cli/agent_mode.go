@@ -1153,7 +1153,7 @@ func (a *AgentMode) clientAndCtxForTurn(ctx context.Context) (llmclient.LLMClien
 			ctx = llmclient.WithTaskBudget(ctx, llmclient.AnthropicTaskBudgetFor(a.taskBudgetTotal, tokens))
 		}
 	}
-	return turnClient, a.withLiveOutput(ctx)
+	return turnClient, a.cli.withRetryNotices(a.withLiveOutput(ctx))
 }
 
 // resetPerRunState clears the state that belongs to one Run. AgentMode is
