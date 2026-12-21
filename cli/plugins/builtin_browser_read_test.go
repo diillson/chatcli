@@ -359,7 +359,7 @@ func TestBrowserCaps_ReadVerbsSplitAndDescribe(t *testing.T) {
 			t.Fatalf("DescribeCall(%v) = %q", args, d)
 		}
 	}
-	if p.Version() != "1.1.0" {
+	if p.Version() != "1.2.0" {
 		t.Fatalf("version = %s", p.Version())
 	}
 	for _, want := range []string{`"name": "text"`, `"name": "find"`, `"name": "clear"`, `"name": "downloads"`, `"name": "forward"`, `"name": "reload"`, "unblocked", `\"count\":2`, `\"append\":true`, `\"view\":false`, `\"body\":true`} {

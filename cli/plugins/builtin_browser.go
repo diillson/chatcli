@@ -93,19 +93,20 @@ func (*BuiltinBrowserPlugin) Name() string { return "@browser" }
 
 // Description surfaces the tool in /plugin list and the agent tool catalog.
 func (*BuiltinBrowserPlugin) Description() string {
-	return "Drive a real local Chrome/Chromium browser: open a URL, read the rendered page as text with numbered interactive elements (shadow DOM and same-origin iframes included), find text on it, click (real mouse, double/right too) and type into inputs and rich-text editors, run JavaScript, capture screenshots you then SEE, read response bodies, list downloads, and inspect the page's console and network. Use it to VERIFY web work — open the app you just built or changed, interact with it, and debug it from its console/network activity — and to browse any site for the user. The browser runs headless by default; a bot challenge (Cloudflare, captcha) is detected and reported — when the user must act in person (solve it, log in, pick an account, or simply see the page), use `show` or `open --visible` to put the window on their screen, `wait` until the page reaches the expected URL/text or is unblocked, then `hide` and keep going — the session and its logins are kept across the switch. Requires a locally installed Chrome, Chromium, Brave or Edge."
+	return "Drive a real local Chrome/Chromium browser: open a URL, read the rendered page as text with numbered interactive elements (shadow DOM and same-origin iframes included), find text on it, click (real mouse, double/right too) and type into inputs and rich-text editors, run JavaScript, capture screenshots you then SEE, read response bodies, list downloads, and inspect the page's console and network. Use it to VERIFY web work — open the app you just built or changed, interact with it, and debug it from its console/network activity — and to browse any site for the user. A local HTML file inside the workspace opens directly, by path or file:// URL, with no web server: write the page, then open it (add visible:true to put it on the user's screen). The browser runs headless by default; a bot challenge (Cloudflare, captcha) is detected and reported — when the user must act in person (solve it, log in, pick an account, or simply see the page), use `show` or `open --visible` to put the window on their screen, `wait` until the page reaches the expected URL/text or is unblocked, then `hide` and keep going — the session and its logins are kept across the switch. Requires a locally installed Chrome, Chromium, Brave or Edge."
 }
 
 // Usage explains the canonical invocation forms.
 func (*BuiltinBrowserPlugin) Usage() string {
 	return `<tool_call name="@browser" args='{"cmd":"open","args":{"url":"http://localhost:3000"}}' />
+<tool_call name="@browser" args='{"cmd":"open","args":{"url":"./report.html","visible":true}}' />
 <tool_call name="@browser" args='{"cmd":"click","args":{"target":"3"}}' />
 <tool_call name="@browser" args='{"cmd":"find","args":{"text":"Sign in"}}' />
 <tool_call name="@browser" args='{"cmd":"show","args":{"url":"https://app.example.com/login"}}' />
 <tool_call name="@browser" args='{"cmd":"wait","args":{"url":"/dashboard","timeout":300}}' />
 
 Subcommands:
-  open {url} [--visible]           navigate to url (launches the browser on first use), returns a page snapshot; --visible puts the window on the user's screen
+  open {url} [--visible]           navigate to url (launches the browser on first use), returns a page snapshot; --visible puts the window on the user's screen. url is http(s), or a local file inside the workspace given as a path (./report.html, /abs/path/page.html) or a file:// URL
   show [url]                       make the browser window VISIBLE on the user's screen (relaunches a headless session on the same profile — logins are kept); optionally navigates to url
   hide                             back to headless (window disappears, session and cookies are kept)
   wait [--url substr] [--text substr] [--selector css|ref] [--changed] [--unblocked] [--idle] [--timeout secs]   block until the page URL/text contains substr, an element exists, the URL leaves the current one, a bot challenge is gone and/or the network is quiet (default 120s, max 600s) — pair with show for a user login or captcha
@@ -144,7 +145,7 @@ The browser profile is a throwaway unless CHATCLI_BROWSER_PROFILE is set; the us
 }
 
 // Version returns the plugin contract version.
-func (*BuiltinBrowserPlugin) Version() string { return "1.1.0" }
+func (*BuiltinBrowserPlugin) Version() string { return "1.2.0" }
 
 // Path identifies the plugin as builtin.
 func (*BuiltinBrowserPlugin) Path() string { return "[builtin]" }
@@ -156,7 +157,7 @@ func (*BuiltinBrowserPlugin) Schema() string {
 		"description": "Drive a real local browser over the DevTools protocol.",
 		"argsFormat":  "JSON envelope {cmd, args} preferred (e.g. {\"cmd\":\"open\",\"args\":{\"url\":\"...\"}}); flat argv also accepted.",
 		"subcommands": []map[string]interface{}{
-			{"name": "open", "description": "navigate to a URL and return a page snapshot; visible:true puts the window on the user's screen", "examples": []string{`{"cmd":"open","args":{"url":"http://localhost:3000"}}`, `{"cmd":"open","args":{"url":"https://app.example.com/login","visible":true}}`}},
+			{"name": "open", "description": "navigate to a URL and return a page snapshot; visible:true puts the window on the user's screen. A local HTML file inside the workspace opens by path or file:// URL, no web server needed", "examples": []string{`{"cmd":"open","args":{"url":"http://localhost:3000"}}`, `{"cmd":"open","args":{"url":"./report.html","visible":true}}`, `{"cmd":"open","args":{"url":"https://app.example.com/login","visible":true}}`}},
 			{"name": "show", "description": "make the browser window visible to the user (session and logins kept); optional url to navigate", "examples": []string{`{"cmd":"show"}`, `{"cmd":"show","args":{"url":"https://app.example.com/login"}}`}},
 			{"name": "hide", "description": "return to headless (session and logins kept)", "examples": []string{`{"cmd":"hide"}`}},
 			{"name": "wait", "description": "block until the page URL/text contains the given substring, an element exists, the URL changes (changed:true — for logins whose landing page is unknown), a bot challenge is gone (unblocked:true) and/or the network is quiet (idle:true), up to timeout seconds (default 120, max 600); a timeout is a result with the current page", "examples": []string{`{"cmd":"wait","args":{"url":"/dashboard","timeout":300}}`, `{"cmd":"wait","args":{"text":"Welcome back"}}`, `{"cmd":"wait","args":{"changed":true,"timeout":300}}`, `{"cmd":"wait","args":{"unblocked":true,"timeout":300}}`, `{"cmd":"wait","args":{"idle":true}}`}},
@@ -637,13 +638,17 @@ func browserCmdOpen(ctx context.Context, b BrowserBackend, inv browserInvocation
 	return b.Snapshot(ctx, inv.max)
 }
 
-// browserNormalizeURL defaults a bare host to https:// while leaving
-// scheme-carrying URLs (about:blank, data:, file:, javascript:) alone, so
-// browserNavigationAllowed refuses them by their real scheme.
+// browserNormalizeURL defaults a bare host to https:// and a local path to
+// its file: URL, while leaving scheme-carrying URLs (about:blank, data:,
+// file:, javascript:) alone, so browserNavigationAllowed judges them by
+// their real scheme.
 func browserNormalizeURL(raw string) string {
 	u := strings.TrimSpace(raw)
 	if strings.Contains(u, "://") {
 		return u
+	}
+	if fileURL, ok := browserLocalFileURL(u); ok {
+		return fileURL
 	}
 	for _, scheme := range []string{"about:", "data:", "file:", "javascript:", "blob:", "chrome:"} {
 		if strings.HasPrefix(strings.ToLower(u), scheme) {
