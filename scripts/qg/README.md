@@ -221,9 +221,17 @@ restructured, and a renamed required check blocks merges silently.
 ## Dependabot auto-merge
 
 Dependabot opens grouped pull requests every week (`.github/dependabot.yml`):
-one for Go modules across the root and operator modules, one for GitHub
+one for Go modules across the root and operator modules, one for the
+Kubernetes libraries (`k8s.io/*` and `sigs.k8s.io/*`), one for GitHub
 Actions, one for Docker base images. Major updates are not grouped and
 arrive on their own.
+
+The Kubernetes libraries have their own pull request because they only work
+as a set: a new `k8s.io` minor does not compile in the operator until
+`sigs.k8s.io/controller-runtime` publishes a release built against it. Until
+then that pull request stays open with failing checks and the other Go bumps
+merge as usual; when the matching controller-runtime release appears,
+Dependabot adds it to the same pull request and it merges on its own.
 
 `.github/workflows/dependabot-automerge.yml` runs `qg-depbot` whenever CI,
 the Quality Gate or the Security Scan finishes on a Dependabot branch, and

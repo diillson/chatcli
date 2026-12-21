@@ -27,9 +27,25 @@ updates:
       - "dependencies"
       - "security"
     groups:
+      # The Kubernetes libraries move as one set: a k8s.io minor only
+      # compiles in the operator once sigs.k8s.io/controller-runtime has a
+      # release built against it. On their own pull request they wait for
+      # that release without holding back every other Go bump of the week.
+      # A dependency joins the first group it matches, so this one comes
+      # first.
+      kubernetes:
+        patterns:
+          - "k8s.io/*"
+          - "sigs.k8s.io/*"
+        update-types:
+          - "minor"
+          - "patch"
       go-modules:
         patterns:
           - "*"
+        exclude-patterns:
+          - "k8s.io/*"
+          - "sigs.k8s.io/*"
         update-types:
           - "minor"
           - "patch"
