@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.247.0](https://github.com/diillson/chatcli/compare/v1.246.0...v1.247.0) (2026-12-22)
+
+
+### Features
+
+* **catalog:** add Claude Opus 5.6, Sonnet 5.6 and Gemini Helium and move the defaults ([#2127](https://github.com/diillson/chatcli/issues/2127)) ([79bfbc6](https://github.com/diillson/chatcli/commit/79bfbc646bb0bd550a30b971b070efe41b4be09d))
+
 ## [1.246.0](https://github.com/diillson/chatcli/compare/v1.245.0...v1.246.0) (2026-12-21)
 
 
