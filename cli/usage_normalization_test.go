@@ -127,11 +127,11 @@ func TestLongContextTierIgnoresCachedTokensOnSubsetSchemas(t *testing.T) {
 		CacheReadInputTokens: 120000, IsReal: true}
 	u.Normalize(models.CacheSubset)
 
-	plain := estimateTurnCostUSD("GOOGLEAI", "gemini-2.5-pro", u)
+	plain := estimateTurnCostUSD("GOOGLEAI", "gemini-3.1-pro-preview", u)
 
 	over := &models.UsageInfo{PromptTokens: 250000, CompletionTokens: 100, IsReal: true}
 	over.Normalize(models.CacheSubset)
-	tiered := estimateTurnCostUSD("GOOGLEAI", "gemini-2.5-pro", over)
+	tiered := estimateTurnCostUSD("GOOGLEAI", "gemini-3.1-pro-preview", over)
 
 	if plain <= 0 || tiered <= 0 {
 		t.Skip("no pricing for this model in the catalog")

@@ -57,12 +57,12 @@ func TestGetCachePricingFamilies(t *testing.T) {
 		{"OPENAI", "gpt-6-astra", 10.0 * 1.25, 10.0 * 0.10},
 		{"BEDROCK", "global.openai.gpt-6-astra", 10.0 * 1.25, 10.0 * 0.10},
 		{"OPENROUTER", "openai/gpt-6-astra", 10.0 * 1.25, 10.0 * 0.10},
-		{"OPENAI", "gpt-5.6-sol", 4.0 * 1.25, 4.0 * 0.10},
+		{"OPENAI", "gpt-5.6-sol", 5.0 * 1.25, 5.0 * 0.10},
 		{"OPENAI", "gpt-5.6-terra", 2.0 * 1.25, 2.0 * 0.10},
 		{"OPENAI", "gpt-5.6-luna", 0.20 * 1.25, 0.20 * 0.10},
 		{"OPENAI", "gpt-5.5", 0, 5.0 * 0.10},
 		{"OPENAI", "gpt-4o", 0, 2.50 * 0.50},
-		{"GOOGLEAI", "gemini-2.5-pro", 0, 1.25 * 0.10}, // cached reads 10% of input (Sep/2026 pricing)
+		{"GOOGLEAI", "gemini-3.1-pro-preview", 0, 2.0 * 0.10}, // cached reads 10% of input
 		{"DEEPSEEK", "deepseek-chat", 0, 0.27 * 0.25},
 		// xAI cached input (docs.x.ai pricing, Sep 2026): $0.50 on 4.6,
 		// $0.30 on 4.5, $0.20 on the 4.3/4.20 tier.

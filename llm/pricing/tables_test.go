@@ -68,8 +68,8 @@ func TestListPrice_OpenAIFamily(t *testing.T) {
 		{"OPENAI", "gpt-6-luna", 0.10, 0.50, true},
 		{"OPENAI", "gpt-5.6-terra", 2, 12, true},
 		{"OPENAI", "gpt-5.6-luna", 0.20, 1.20, true},
-		{"OPENAI", "gpt-5.6-sol", 4, 20, true},
-		{"BEDROCK", "global.openai.gpt-5.6", 4, 20, true},
+		{"OPENAI", "gpt-5.6-sol", 5, 30, true},
+		{"BEDROCK", "global.openai.gpt-5.6", 5, 30, true},
 		{"OPENAI", "gpt-5.5-pro", 30, 180, true},
 		{"OPENAI", "gpt-5.5", 5, 30, true},
 		{"OPENAI", "gpt-5.4-pro", 30, 180, true},
@@ -102,16 +102,13 @@ func TestListPrice_OpenAIFamily(t *testing.T) {
 func TestListPrice_GoogleFamily(t *testing.T) {
 	t.Setenv(OverrideEnv, "")
 	assertPrices(t, []priceCase{
-		{"GOOGLEAI", "gemini-3.8-flash", 0.75, 3.75, true},
-		{"GOOGLEAI", "gemini-3.7-flash", 0.75, 3.75, true},
-		{"GOOGLEAI", "gemini-3.6-flash", 0.75, 3.75, true},
+		// The dated Flash rows (3.8/3.7/3.6, and the ids routed to them) live
+		// in gemini_flash_test.go, under a pinned clock.
 		{"GOOGLEAI", "gemini-3.5-flash-lite", 0.30, 2.50, true},
-		{"GOOGLEAI", "gemini-3.5-flash", 1.50, 9, true},
 		{"GOOGLEAI", "gemini-3.1-pro", 2, 12, true},
 		{"GOOGLEAI", "gemini-3.1-flash-lite", 0.25, 1.50, true},
 		{"GOOGLEAI", "gemini-3-flash", 0.50, 3, true},
 		{"GOOGLEAI", "gemini-3-pro-preview", 2, 12, true},
-		{"GOOGLEAI", "gemini-2.5-pro", 1.25, 10, true},
 		{"GOOGLEAI", "gemini-2.5-flash-lite", 0.10, 0.40, true},
 		{"GOOGLEAI", "gemini-2.5-flash", 0.30, 2.50, true},
 		{"GOOGLEAI", "gemini-2.0-flash", 0.075, 0.30, true},
@@ -236,7 +233,6 @@ func TestListPrice_OpenRouterPassThrough(t *testing.T) {
 	assertPrices(t, []priceCase{
 		{"OPENROUTER", "anthropic/claude-sonnet-5", 2, 10, true},
 		{"OPENROUTER", "openai/gpt-5.4", 2.50, 15, true},
-		{"OPENROUTER", "google/gemini-2.5-pro", 1.25, 10, true},
 		{"OPENROUTER", "deepseek/deepseek-v4-pro", 1.32, 3.96, true},
 		{"OPENROUTER", "meta-llama/llama-3.3-70b", 0.20, 0.20, true},
 		{"OPENROUTER", "mistralai/mistral-large", 0.20, 0.60, true},
@@ -319,7 +315,7 @@ func TestCacheRates_Families(t *testing.T) {
 		{"BEDROCK", "global.openai.gpt-6.1-sol", 2.5, 0.10},
 		{"OPENAI", "gpt-6-sol", 2.5, 0.20},
 		{"OPENAI", "gpt-5.5", 0, 0.50},
-		{"OPENAI", "gpt-5.4-mini", 0, 0.375},
+		{"OPENAI", "gpt-5.4-mini", 0, 0.075},
 		{"MOONSHOT", "kimi-k3", 0, 0.30},
 		{"BEDROCK", "global.moonshotai.kimi-k3", 0, 0.30},
 		{"MOONSHOT", "kimi-k2.7-code", 0, 0.19},
@@ -338,7 +334,7 @@ func TestCacheRates_Families(t *testing.T) {
 		{"XAI", "grok-4.3", 0, 0.20},
 		{"GOOGLEAI", "gemini-3.1-pro", 0, 0.20},
 		{"OPENAI", "gpt-6-astra", 12.5, 1.0},
-		{"OPENAI", "gpt-5.6-sol", 5, 0.40},
+		{"OPENAI", "gpt-5.6-sol", 6.25, 0.50},
 		{"OPENAI", "gpt-5.4", 0, 0.25},
 		{"OPENAI", "o3", 0, 5},
 		{"DEEPSEEK", "deepseek-v4-pro", 0, 0.33},

@@ -26,7 +26,10 @@ func TestGeminiFlash_DatedPrice(t *testing.T) {
 		{"standard from Jan 1 2027 (Pacific)", time.Date(2027, time.January, 1, 0, 0, 0, 0, pt), 1.50, 7.50, 0.15},
 		{"standard later", time.Date(2027, time.June, 1, 0, 0, 0, 0, time.UTC), 1.50, 7.50, 0.15},
 	} {
-		for _, model := range []string{"gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.8-flash-latest"} {
+		// gemini-3.5-flash and gemini-2.5-pro are deprecated ids Google
+		// routes to 3.6 Flash and 3.8 Flash and bills at their rate.
+		for _, model := range []string{"gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.8-flash-latest",
+			"gemini-3.5-flash", "gemini-2.5-pro", "google/gemini-2.5-pro"} {
 			t.Run(tc.name+"/"+model, func(t *testing.T) {
 				withClock(t, tc.at)
 				in, out, known := ListPrice("GOOGLEAI", model)
@@ -46,7 +49,6 @@ func TestGeminiFlash_DatedPrice(t *testing.T) {
 func TestGeminiFlash_FlipLeavesOtherTiers(t *testing.T) {
 	withClock(t, time.Date(2027, time.February, 1, 0, 0, 0, 0, time.UTC))
 	for model, want := range map[string][2]float64{
-		"gemini-3.5-flash":      {1.50, 9.0},
 		"gemini-3.5-flash-lite": {0.30, 2.50},
 		"gemini-3.1-flash-lite": {0.25, 1.50},
 		"gemini-3-flash":        {0.50, 3.0},

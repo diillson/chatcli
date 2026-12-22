@@ -36,7 +36,7 @@ func TestCostTracker_GetTokenPricing(t *testing.T) {
 		// never disagree about the same call.
 		{"claude opus 5.5", "CLAUDEAI", "claude-opus-5-5", 4.0, 20.0},
 		{"claude sonnet 5 lower", "claudeai", "claude-sonnet-5", 2.0, 10.0},
-		{"openai gpt-5.6-sol", "OPENAI", "gpt-5.6-sol", 4.0, 20.0},
+		{"openai gpt-5.6-sol", "OPENAI", "gpt-5.6-sol", 5.0, 30.0},
 		{"gemini 3.1 pro", "GOOGLEAI", "gemini-3.1-pro", 2.0, 12.0},
 		{"grok 4.7", "XAI", "grok-4.7", 2.0, 6.0},
 		{"bedrock nova pro", "BEDROCK", "amazon.nova-pro-v1:0", 0.80, 3.20},

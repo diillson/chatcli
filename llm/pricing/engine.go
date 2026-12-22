@@ -251,7 +251,8 @@ const (
 //     price — except Haiku 5.5, which bills 5x on every line past 100K
 //     (platform.claude.com/docs/en/about-claude/pricing, "Long context
 //     pricing", Oct 2026).
-//   - Gemini 2.5 Pro and 3.1 Pro: 2x input, 1.5x output past 200K; the
+//   - Gemini 3.1 Pro: 2x input, 1.5x output past 200K (2.5 Pro lost its
+//     tier when Google routed it to 3.8 Flash on Dec 1 2026); the
 //     Flash and Flash-Lite lines have a single tier.
 //   - xAI Grok 4.x and grok-build: 2x on both once the prompt reaches 200K
 //     (docs.x.ai/docs/models, Oct 2026), whatever the surface spells the
@@ -275,7 +276,7 @@ func LongContextMultipliers(provider, model string, promptTokens int) (in, out f
 		if claudeHasLongContextPremium(m) && promptTokens > longContextAnthropicTokens {
 			return longContextMultiplierDouble, 1.5
 		}
-	case strings.Contains(m, "gemini-2.5-pro") || strings.Contains(m, "gemini-3.1-pro"):
+	case strings.Contains(m, "gemini-3.1-pro"):
 		if promptTokens > longContextGeminiTokens {
 			return longContextMultiplierDouble, 1.5
 		}

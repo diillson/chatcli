@@ -44,7 +44,7 @@ func TestLongContextTiers_PerCall(t *testing.T) {
 	if in, out := longContextMultipliers("CLAUDEAI", "claude-sonnet-5", 900_000); in != 1 || out != 1 {
 		t.Fatalf("claude 4.6+ has no long-context premium: %v %v", in, out)
 	}
-	if in, out := longContextMultipliers("GOOGLEAI", "gemini-2.5-pro", 300_000); in != 2 || out != 1.5 {
+	if in, out := longContextMultipliers("GOOGLEAI", "gemini-3.1-pro-preview", 300_000); in != 2 || out != 1.5 {
 		t.Fatalf("gemini tier = %v %v", in, out)
 	}
 	if in, out := longContextMultipliers("XAI", "grok-4", 200_000); in != 2 || out != 2 {

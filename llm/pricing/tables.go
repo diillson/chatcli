@@ -235,9 +235,8 @@ func openAIFrontierPricing(model string) (float64, float64, bool) {
 		return 0.10, 0.50, true
 	// gpt-5.6 (Jul 2026): preços de lista da API por tier
 	// (developers.openai.com/api/docs/pricing, Set/2026): terra e luna
-	// desde o corte de 30/Jul; Sol caiu para $4/$20 em 21/Ago (preço
-	// em promoção "até 30/Nov/2026" na página, Nov/2026; o valor
-	// pós-promoção não está publicado — revisar na virada). O caso genérico
+	// desde o corte de 30/Jul; Sol ficou em promoção a $4/$20 de 21/Ago
+	// a 30/Nov/2026 e voltou ao preço de lista $5/$30. O caso genérico
 	// "gpt-5.6" cobre o alias de família (que o catálogo resolve para
 	// Sol) e precisa vir depois dos tiers específicos. O surcharge de
 	// long-context (>272K input = 2×/1,5×) é aplicado por chamada pelo
@@ -249,7 +248,11 @@ func openAIFrontierPricing(model string) (float64, float64, bool) {
 	case strings.Contains(model, "gpt-5.6-luna"):
 		return 0.20, 1.20, true
 	case strings.Contains(model, "gpt-5.6"):
-		return 4.0, 20.0, true
+		// Sol is back at $5/$30: the $4/$20 promotion that started Aug 21
+		// ended Nov 30 2026 (developers.openai.com/api/docs/pricing, read
+		// Dec 22 2026). OpenRouter and the Bedrock global profile (AWS
+		// price list, same day) charge the same.
+		return 5.0, 30.0, true
 	}
 	return 0, 0, false
 }
@@ -299,6 +302,10 @@ func openAIPricing(model string) (float64, float64, bool) {
 		return 2.50, 10.0, true
 	case strings.Contains(model, "gpt-4-turbo"):
 		return 10.0, 30.0, true
+	case strings.Contains(model, "gpt-4.1-mini"):
+		// $0.40/$1.60 (developers.openai.com/api/docs/pricing). It had no
+		// case of its own and billed as gpt-4.1, five times its price.
+		return 0.40, 1.60, true
 	case strings.Contains(model, "gpt-4.1"):
 		return 2.0, 8.0, true
 	case strings.Contains(model, "gpt-4"):
@@ -350,7 +357,11 @@ func googlePricing(model string) (float64, float64, bool) {
 	case strings.Contains(model, "gemini-3.5-flash-lite"):
 		return 0.30, 2.50, true
 	case strings.Contains(model, "gemini-3.5-flash"):
-		return 1.50, 9.0, true
+		// Deprecated: Google routes the id to gemini-3.6-flash (changelog,
+		// Oct 8 2026) and no longer publishes a price for it, so it bills
+		// at the model that answers. The $1.50/$9 it launched at is gone.
+		in, out := geminiFlashRates(now())
+		return in, out, true
 	case strings.Contains(model, "gemini-3.1-pro"):
 		return 2.0, 12.0, true
 	case strings.Contains(model, "gemini-3.1-flash-lite"):
@@ -361,7 +372,12 @@ func googlePricing(model string) (float64, float64, bool) {
 		// gemini-3 / gemini-3-pro(-preview) — mesmo tier do 3.1 Pro.
 		return 2.0, 12.0, true
 	case strings.Contains(model, "gemini-2.5-pro"):
-		return 1.25, 10.0, true
+		// Deprecated: since Dec 1 2026 the id routes to gemini-3.8-flash
+		// and is "billed at Gemini 3.8 Flash rates" (aistudio.google.com/
+		// docs/models/gemini-2.5-pro), with no long-context tier. The
+		// $1.25/$10 list price it had is no longer charged.
+		in, out := geminiFlashRates(now())
+		return in, out, true
 	case strings.Contains(model, "gemini-2.5-flash-lite"):
 		return 0.10, 0.40, true
 	case strings.Contains(model, "gemini-2.5-flash"):
@@ -691,7 +707,7 @@ func getCachePricing(provider, model string) (cacheWriteCost, cacheReadCost floa
 		// input — $0.10 on the $2 introductory price, $0.20 on $4 from
 		// Dec 1 2026 (ai.google.dev/gemini-api/docs/pricing, Oct 2026).
 		// Must precede the generic Gemini case, which bills reads at 10%.
-		return 0, inputCost * 0.05
+		return inputCost * gemini4CacheWriteMultiplier(now()), inputCost * 0.05
 	case strings.Contains(model, "gemini"):
 		// Google context caching (implicit or explicit): cached reads at
 		// 10% of input across the 2.5/3.x families
@@ -699,44 +715,9 @@ func getCachePricing(provider, model string) (cacheWriteCost, cacheReadCost floa
 		// resources add storage per token-hour, priced separately from
 		// lifecycle events (cli/cost_cache_resources.go).
 		return 0, inputCost * 0.10
-	case strings.Contains(model, "gpt-6.1-sol"), strings.Contains(model, "gpt-6.1-terra"),
-		strings.Contains(model, "gpt-6.2-astra"), strings.Contains(model, "gpt-6.2-sol"),
-		strings.Contains(model, "gpt-6.3-astra"):
-		// gpt-6.2-astra and gpt-6.2-sol keep the 6.1 ratios: cached input
-		// $0.40 on $8 and $0.10 on $2 (5%), 30-minute cache write $10 and
-		// $2.50 (1.25x).
-		// gpt-6.1-sol e gpt-6.1-terra: cached input a 5% do input ($0,10 /
-		// $0,05 — metade da razão do 6-Sol) e cache write a 1,25x ($2,50 /
-		// $1,25) (developers.openai.com/api/
-		// docs/pricing, Out/2026; o card do Bedrock repete os valores).
-		// Antes do caso "gpt-6", que cobraria a leitura a 10%.
-		return inputCost * 1.25, inputCost * 0.05
-	case strings.Contains(model, "gpt-6"), strings.Contains(model, "gpt-5.6"):
-		// gpt-6-astra e a família 5.6 deixaram o caching automático das
-		// gerações anteriores: a tabela de preços publica coluna própria
-		// de cache writes a 1,25x o input e cached input a 10% dele —
-		// astra $12,50/$1,00 sobre $10; sol $5,00/$0,40 sobre $4; terra
-		// $2,50/$0,20; luna $0,25/$0,02 (developers.openai.com/api/docs
-		// /pricing, confirmado nas mesmas razões no mirror do OpenRouter).
-		// Sem este caso os dois caíam no genérico abaixo, que cobrava a
-		// leitura de cache a 50% do input — 5x acima da tarifa real.
-		// A escrita fica inerte enquanto a usage da OpenAI não reporta
-		// tokens de cache creation (só Anthropic/Bedrock/Devin o fazem);
-		// está aqui para o dia em que reportar.
-		return inputCost * 1.25, inputCost * 0.10
-	case (strings.Contains(model, "gpt-5.5") || strings.Contains(model, "gpt-5.4")) &&
-		!strings.Contains(model, "-pro") && !strings.Contains(model, "-mini") && !strings.Contains(model, "-nano"):
-		// gpt-5.5 e gpt-5.4: cached input a 10% ($0,50 sobre $5; $0,25
-		// sobre $2,50) e sem coluna de cache write (developers.openai.com/
-		// api/docs/pricing, Out/2026). Caíam no genérico abaixo, que cobra
-		// a leitura a 50% — 5x acima. pro/mini/nano não estão na tabela de
-		// cache e seguem o genérico.
-		return 0, inputCost * 0.10
 	case strings.Contains(model, "gpt"), strings.Contains(model, "o1"),
 		strings.Contains(model, "o3"), strings.Contains(model, "o4"):
-		// OpenAI automatic prompt caching: hits at 50% of input, no write
-		// surcharge (platform.openai.com/docs/pricing).
-		return 0, inputCost * 0.50
+		return openAICacheRates(model, inputCost)
 	case strings.Contains(model, "deepseek-flash"):
 		// MiniMax's DeepSeek-Flash: cache read $0.006 on $0.30 = 2%.
 		return 0, inputCost * 0.02
@@ -767,9 +748,9 @@ func getCachePricing(provider, model string) (cacheWriteCost, cacheReadCost floa
 		return 0, inputCost * 0.17
 	case strings.Contains(model, "glm"):
 		// Z.AI publishes cached input per model (docs.z.ai/guides/overview/
-		// pricing, Oct 2026) — absolute rates, not one ratio. Ids without
-		// a published cache price (turbo, older GLM-4.x) bill cached
-		// tokens at the input price, as before.
+		// pricing, Dec 2026) — absolute rates, not one ratio. Ids without
+		// a published cache price (the turbo tiers) bill cached tokens at
+		// the input price, as before.
 		return 0, zaiCacheReadPerMTok(model)
 	case strings.Contains(model, "minimax-m4"):
 		// MiniMax-M4 and M4-Highspeed: cache read $0.05 on $0.80 and
@@ -786,6 +767,41 @@ func getCachePricing(provider, model string) (cacheWriteCost, cacheReadCost floa
 		return 0, inputCost * 0.20
 	}
 	return 0, 0
+}
+
+// openAICacheRates is the cache write and cached-input price of an OpenAI
+// model, from the cached-input column of developers.openai.com/api/docs/
+// pricing (read Dec 22 2026; OpenRouter's mirror of the same models gives
+// the same figures). Specific generations first: every id below is a
+// prefix or substring of an older, costlier rule.
+//
+//   - gpt-6.1, 6.2 and 6.3: cached input 5% of input, 30-minute cache write
+//     1.25x ($0.40 and $10 on the $8 Astra).
+//   - gpt-6-astra/-sol/-luna and the 5.6 tiers: cached input 10%, write
+//     1.25x. The write stays inert while OpenAI's usage reports no cache
+//     creation tokens.
+//   - gpt-5.5-pro and gpt-5.2-pro: no cached-input price is listed, so a
+//     cached token bills as input.
+//   - gpt-5.5 down to gpt-5.1, mini, nano and codex included: 10%, no write
+//     fee. They used to fall into the 50% rule of the GPT-4o era, five
+//     times the real rate.
+//   - gpt-4.1 and gpt-4.1-mini: 25% ($0.50 on $2, $0.10 on $0.40).
+//   - everything older (gpt-4o, the o-series): 50%, no write fee.
+func openAICacheRates(model string, inputCost float64) (write, read float64) {
+	switch {
+	case strings.Contains(model, "gpt-6.1"), strings.Contains(model, "gpt-6.2"),
+		strings.Contains(model, "gpt-6.3"):
+		return inputCost * 1.25, inputCost * 0.05
+	case strings.Contains(model, "gpt-6"), strings.Contains(model, "gpt-5.6"):
+		return inputCost * 1.25, inputCost * 0.10
+	case strings.Contains(model, "gpt-5") && strings.Contains(model, "-pro"):
+		return 0, inputCost
+	case strings.Contains(model, "gpt-5"):
+		return 0, inputCost * 0.10
+	case strings.Contains(model, "gpt-4.1"):
+		return 0, inputCost * 0.25
+	}
+	return 0, inputCost * 0.50
 }
 
 // zaiCacheReadPerMTok is Z.AI's published cached-input price; 0 when the
@@ -806,8 +822,33 @@ func zaiCacheReadPerMTok(model string) float64 {
 		return 0
 	case strings.Contains(model, "glm-5"):
 		return 0.20
-	case strings.Contains(model, "glm-4.7") && !strings.Contains(model, "flash"),
-		strings.Contains(model, "glm-4.5v"):
+	}
+	return zai4CacheReadPerMTok(model)
+}
+
+// zai4CacheReadPerMTok is the cached-input price of the GLM-4.x ids
+// (docs.z.ai/guides/overview/pricing, read Dec 22 2026). GLM-4.6 and
+// GLM-4.5 list $0.11 like GLM-4.7; they used to be billed no cache
+// discount at all. The free Flash ids have none. Specific tags first: the
+// "-flashx", "-airx", "-air", "-x" and "v" ids extend the base ones.
+func zai4CacheReadPerMTok(model string) float64 {
+	switch {
+	case strings.Contains(model, "glm-4.6v-flashx"):
+		return 0.004
+	case strings.Contains(model, "glm-4.7-flashx"):
+		return 0.01
+	case strings.Contains(model, "flash"):
+		return 0
+	case strings.Contains(model, "glm-4.6v"):
+		return 0.05
+	case strings.Contains(model, "glm-4.5-airx"):
+		return 0.22
+	case strings.Contains(model, "glm-4.5-air"):
+		return 0.03
+	case strings.Contains(model, "glm-4.5-x"):
+		return 0.45
+	case strings.Contains(model, "glm-4.7"), strings.Contains(model, "glm-4.6"),
+		strings.Contains(model, "glm-4.5"):
 		return 0.11
 	}
 	return 0
@@ -877,6 +918,24 @@ func geminiArgonRates(t time.Time) (in, out float64) {
 		return 2.0, 10.0
 	}
 	return 4.0, 20.0
+}
+
+// gemini4CacheWriteStart is when Gemini 4 cache writes stop being free:
+// "Starting January 12, 2027, cache writes on all Gemini 4 models cost
+// 1.25x your service tier's base input rate" (aistudio.google.com/docs/
+// changelog, Dec 11 2026). Cached reads stay at 5%. Midnight Pacific, like
+// the other dated Gemini prices.
+var gemini4CacheWriteStart = time.Date(2027, time.January, 12, 0, 0, 0, 0, time.FixedZone("PST", -8*60*60))
+
+// gemini4CacheWriteMultiplier is the Gemini 4 cache write price at t, as a
+// multiple of the input price: none before the start date, 1.25x from it.
+// It only bills once a call reports cache creation tokens; the Gemini
+// usage payload documents none yet.
+func gemini4CacheWriteMultiplier(t time.Time) float64 {
+	if t.Before(gemini4CacheWriteStart) {
+		return 0
+	}
+	return 1.25
 }
 
 // geminiFlashIntroEnd is when the Gemini 3.6/3.7/3.8 Flash lower price
