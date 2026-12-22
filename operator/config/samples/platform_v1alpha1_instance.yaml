@@ -66,7 +66,7 @@ metadata:
 spec:
   replicas: 1
   provider: CLAUDEAI
-  model: claude-sonnet-4-5
+  model: claude-sonnet-5-6
   image:
     repository: ghcr.io/diillson/chatcli
     # No tag: the operator pins the server image to its own release

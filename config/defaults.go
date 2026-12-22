@@ -40,16 +40,20 @@ const (
 	OpenAICodexUserAgent  = "codex_cli_rs/0.144.0"
 
 	// Valores padrão para ClaudeAI
-	// claude-sonnet-5-5: the current Sonnet, the mid tier between Haiku and
-	// Opus, at the same $2/$10 tier as the OpenAI default.
-	DefaultClaudeAIModel      = "claude-sonnet-5-5"
+	// claude-sonnet-5-6 (Dec 21 2026): the current Sonnet, the mid tier
+	// between Haiku and Opus, at the same $2/$10 as Sonnet 5.5, the
+	// previous default, and as the OpenAI default. Answered on the API
+	// and on the OAuth surface on Dec 22 2026.
+	DefaultClaudeAIModel      = "claude-sonnet-5-6"
 	ClaudeAIAPIURL            = "https://api.anthropic.com/v1/messages"
 	ClaudeAIAPIVersionDefault = "2023-06-01" // Versão padrão da APIClaudeAI
 
 	// Valores padrão para Google Gemini
-	// gemini-3.8-flash: the current Flash. gemini-2.5-flash, the previous
-	// default, now answers 404 "no longer available" (probed Oct 9 2026).
-	DefaultGoogleAIModel   = "gemini-3.8-flash"
+	// gemini-helium (Dec 18 2026): the fast Gemini 4 tier and the model
+	// Google's guide now recommends over the 3.x Flash line. The previous
+	// default, gemini-3.8-flash, is legacy there and moves to Helium's
+	// $1.50/$7.50 on Jan 1 2027. Answered live on Dec 22 2026.
+	DefaultGoogleAIModel   = "gemini-helium"
 	GoogleAIAPIURL         = "https://generativelanguage.googleapis.com/v1beta"
 	DefaultGoogleAITimeout = 5 * time.Minute
 

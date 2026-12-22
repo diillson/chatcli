@@ -78,7 +78,6 @@ func TestNov2026_NewModels(t *testing.T) {
 		{ProviderGoogleAI, "gemini-4-argon", "gemini-4-argon", 1048576, 65536},
 		{ProviderOpenRouter, "google/gemini-4-carbon", "google/gemini-4-carbon", 1048576, 65536},
 		{ProviderOpenRouter, "google/gemini-4-argon", "google/gemini-4-argon", 1048576, 65536},
-		{ProviderCopilot, "gemini-4-argon", "gemini-4-argon", 1048576, 65536},
 
 		{ProviderOpenAI, "gpt-6.1-terra", "gpt-6.1-terra", 1050000, 128000},
 		{ProviderOpenAI, "gpt-6.1-terra-2026-10-26", "gpt-6.1-terra", 1050000, 128000},

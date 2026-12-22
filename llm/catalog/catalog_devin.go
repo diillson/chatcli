@@ -40,6 +40,12 @@ func init() {
 		{"claude-fable-5.2", 1000000, 128000},
 		{"claude-fable-5.1", 1000000, 128000},
 		{"claude-fable-5", 1000000, 128000},
+		// Opus 5.6 and Sonnet 5.6 (devin.ai/blog/claude-opus-5-6-sonnet-
+		// 5-6: Devin Desktop and CLI since Dec 21 2026). The slugs are not
+		// published; these follow the family's dotted convention and
+		// precede the 5.5 and 5 rows.
+		{"claude-opus-5.6", 1000000, 128000},
+		{"claude-sonnet-5.6", 1000000, 128000},
 		// Opus 5.5 (Sep 22 2026) precedes Opus 5: dotted prefix rule.
 		{"claude-opus-5.5", 1000000, 128000},
 		// Sonnet 5.5 and Haiku 5.5 (Nov 9 2026 table) precede Sonnet 5.

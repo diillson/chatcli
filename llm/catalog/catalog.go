@@ -500,6 +500,39 @@ var registry = []ModelMeta{
 	// "fable-5-1" to the Fable 5 entry (wrong cache price, wrong
 	// capability flags).
 	{
+		// Sonnet 5.6 (claude-sonnet-5-6, Dec 21 2026; platform.claude.com/
+		// docs/en/models/sonnet-5-6/migration-guide): successor to Sonnet
+		// 5.5 at the same $2/$10 per MTok with cache reads at $0.10 (5% —
+		// llm/pricing carries the explicit case). 1M context, 128K max
+		// output; the output-300k batch beta is gone. Thinking can no
+		// longer be turned off at all: {type:"between_tools"} now returns
+		// 400 like "disabled" and budget_tokens — this client never sent
+		// it. Server-side effort default drops from high to medium. Forced
+		// tool_choice and non-default sampling still return 400. With a
+		// strict tool or an output schema a turn can end as HTTP 200 with
+		// stop_reason "schema_enforcement_failed"; this client sends
+		// neither. The thinking prefix check applies to every account
+		// (client.StaleThinking.Heal) and its blocks are read by Opus 5.6
+		// only. Safety classifiers add a "cryptanalysis" category. No
+		// 30-day retention requirement, unlike Opus 5.6. Answered live on
+		// the OAuth surface with the Claude Code 2.1.322 fingerprint (Dec
+		// 22 2026). MUST precede Sonnet 5.5 and Sonnet 5, whose aliases
+		// are prefixes of nothing here but share the "sonnet-5" stem.
+		ID:              "claude-sonnet-5-6",
+		Aliases:         []string{"claude-sonnet-5-6", "sonnet-5-6", "claude-sonnet-5.6", "sonnet-5.6", "claude-5.6-sonnet"},
+		DisplayName:     "Claude Sonnet 5.6 (1M context)",
+		Provider:        ProviderClaudeAI,
+		ContextWindow:   1000000,
+		MaxOutputTokens: 128000,
+		PreferredAPI:    APIAnthropicMessages,
+		APIVersion:      config.ClaudeAIAPIVersionDefault,
+		Capabilities: []string{
+			"vision",
+			"json_mode", "tools",
+			"adaptive_thinking", "output_effort", "task_budget", "mid_conversation_system",
+		},
+	},
+	{
 		// Sonnet 5.5 (claude-sonnet-5-5, Sep 28 2026; platform.claude.com/
 		// docs/en/models/sonnet-5-5/overview + whats-new-sonnet-5-5): the
 		// Sonnet-tier successor to Sonnet 5 at the same $2/$10 per MTok, but
@@ -716,6 +749,41 @@ var registry = []ModelMeta{
 		},
 	},
 	{
+		// Opus 5.6 (claude-opus-5-6, Dec 21 2026; platform.claude.com/docs/
+		// en/models/opus-5-6/migration-guide): successor to Opus 5.5 at the
+		// same $4/$20 per MTok with cache reads at $0.20 (5%); the two
+		// share one rate limit. 1M context, 128K max output. Same surface
+		// as 5.5 — thinking always on (disabled and budget_tokens return
+		// 400), server-side effort default medium, forced tool_choice and
+		// sampling parameters refused — with these differences: it
+		// REQUIRES 30-day data retention (a ZDR organization gets a 400
+		// unless Anthropic authorized it; Opus 5.5 stays the choice
+		// there), the thinking prefix check applies to every account
+		// (client.StaleThinking.Heal), no earlier model reads its thinking
+		// blocks, and there is NO fast mode (speed:"fast" is not served,
+		// so no fast_mode capability), no 300K batch output and no
+		// computer_20251124. A strict tool or output schema can end a turn
+		// with stop_reason "schema_enforcement_failed"; this client sends
+		// neither. Classifiers cover cyber, bio, cryptanalysis and some
+		// LLM-development topics. Answered live on the OAuth surface with
+		// the Claude Code 2.1.322 fingerprint (Dec 22 2026). Listed BEFORE
+		// Opus 5.5 and Opus 5, newest first.
+		ID:              "claude-opus-5-6",
+		Aliases:         []string{"claude-opus-5-6", "opus-5-6", "claude-opus-5.6", "opus-5.6", "claude-5.6-opus"},
+		DisplayName:     "Claude Opus 5.6 (1M context)",
+		Provider:        ProviderClaudeAI,
+		ContextWindow:   1000000,
+		MaxOutputTokens: 128000,
+		PreferredAPI:    APIAnthropicMessages,
+		APIVersion:      config.ClaudeAIAPIVersionDefault,
+		Capabilities: []string{
+			"vision",
+			"json_mode", "tools",
+			"adaptive_thinking", "output_effort", "task_budget",
+			"mid_conversation_system",
+		},
+	},
+	{
 		// Opus 5.5 (claude-opus-5-5, Sep 22 2026): successor to Opus 5 in the
 		// Opus line at a LOWER price — $4/$20 per MTok, cache reads at
 		// $0.20 (5% of input, not the usual 10%; see cli/cost_tracker.go
@@ -893,6 +961,28 @@ var registry = []ModelMeta{
 	// (kept only as an alias). The whole generation shares the uniform
 	// 1,048,576 / 65,536 profile. Newest first so generic alias prefixes
 	// don't shadow the more specific ids.
+	{
+		// gemini-helium (Stable, Dec 18 2026, aistudio.google.com/docs/
+		// models/gemini-helium + whats-new-gemini-helium): the fast,
+		// high-volume Gemini 4 tier, successor to Hydrogen at the same
+		// $1.50/$7.50 per MTok with cached input at $0.075 (5%), and the
+		// model Google now recommends over the 3.x Flash line (3.8 Flash
+		// moves to the same price on Jan 1 2027). Text, image, video,
+		// audio and documents in; text out. The models API reports
+		// inputTokenLimit 1,048,576 and outputTokenLimit 65,536 (Dec 22
+		// 2026) and lists the same model as gemini-4-helium, a spelling
+		// the docs do not mention — kept as an alias. Thinking levels
+		// minimal|low|medium|high|xhigh, default high; "minimal" exists on
+		// Helium only. Implicit caching only. Answered live on Dec 22 2026.
+		ID:              "gemini-helium",
+		Aliases:         []string{"gemini-helium", "gemini-4-helium"},
+		DisplayName:     "Gemini Helium",
+		Provider:        ProviderGoogleAI,
+		ContextWindow:   1048576,
+		MaxOutputTokens: 65536,
+		PreferredAPI:    "gemini_api",
+		Capabilities:    []string{"vision", "tools", "json_mode", "code_execution", CapabilityNoExplicitCache},
+	},
 	{
 		// gemini-4-neon (Stable, Nov 18 2026, aistudio.google.com/docs/
 		// models/gemini-4-neon): the top Gemini 4 tier — $3/$15 per MTok,
@@ -1147,6 +1237,56 @@ var registry = []ModelMeta{
 	// so the slugs follow the vendor-slug convention of the rows below.
 	// On Dec 14 2026 GitHub retires Gemini 4 Argon (→ Carbon), Gemini 3.8
 	// Flash (→ Hydrogen), Fable 5, Haiku 4.5, Grok 4.6 and Kimi K3.
+	// GA in Copilot since Dec 15 2026 (github.blog/changelog 2026-12-15
+	// kimi-k3-1-pro, 2026-12-18 gemini-helium, 2026-12-21 claude-opus-5-6-
+	// and-claude-sonnet-5-6; docs.github.com supported-models, checked Dec
+	// 22 2026): Claude Opus 5.6 (Pro+ and up) and Sonnet 5.6, Gemini
+	// Helium and Kimi K3.1 Pro (Pro and up), every client, billed at the
+	// provider's list price. GitHub still publishes display names only, so
+	// the slugs follow the vendor-slug convention of the rows below.
+	// The Dec 14 retirements were carried out (Gemini 4 Argon → Carbon,
+	// Gemini 3.8 Flash → Hydrogen, Fable 5, Grok 4.6) and Kimi K3 followed
+	// on Dec 18, so the Argon row is gone.
+	{
+		ID:              "claude-opus-5.6",
+		Aliases:         []string{"copilot-claude-opus-5.6", "copilot-claude-opus-5-6", "claude-opus-5-6"},
+		DisplayName:     "Claude Opus 5.6 (Copilot)",
+		Provider:        ProviderCopilot,
+		ContextWindow:   1000000,
+		MaxOutputTokens: 128000,
+		PreferredAPI:    APIChatCompletions,
+		Capabilities:    []string{"vision", "tools", "json_mode", "adaptive_thinking"},
+	},
+	{
+		ID:              "claude-sonnet-5.6",
+		Aliases:         []string{"copilot-claude-sonnet-5.6", "copilot-claude-sonnet-5-6", "claude-sonnet-5-6"},
+		DisplayName:     "Claude Sonnet 5.6 (Copilot)",
+		Provider:        ProviderCopilot,
+		ContextWindow:   1000000,
+		MaxOutputTokens: 128000,
+		PreferredAPI:    APIChatCompletions,
+		Capabilities:    []string{"vision", "tools", "json_mode", "adaptive_thinking"},
+	},
+	{
+		ID:              "gemini-helium",
+		Aliases:         []string{"copilot-gemini-helium", "gemini-4-helium"},
+		DisplayName:     "Gemini Helium (Copilot)",
+		Provider:        ProviderCopilot,
+		ContextWindow:   1048576,
+		MaxOutputTokens: 65536,
+		PreferredAPI:    APIChatCompletions,
+		Capabilities:    []string{"vision", "tools", "json_mode"},
+	},
+	{
+		ID:              "kimi-k3.1-pro",
+		Aliases:         []string{"copilot-kimi-k3.1-pro", "copilot-kimi-k3-1-pro", "kimi-k3-1-pro"},
+		DisplayName:     "Kimi K3.1 Pro (Copilot)",
+		Provider:        ProviderCopilot,
+		ContextWindow:   1048576,
+		MaxOutputTokens: 65536,
+		PreferredAPI:    APIChatCompletions,
+		Capabilities:    []string{"vision", "tools", "json_mode"},
+	},
 	{
 		// GPT-6.3 Astra (GA in Copilot Dec 11 2026, github.blog/changelog/
 		// 2026-12-11-gpt-6-3-astra-in-github-copilot): Pro+, Max, Business
@@ -1236,16 +1376,6 @@ var registry = []ModelMeta{
 		Provider:        ProviderCopilot,
 		ContextWindow:   1050000,
 		MaxOutputTokens: 128000,
-		PreferredAPI:    APIChatCompletions,
-		Capabilities:    []string{"vision", "tools", "json_mode"},
-	},
-	{
-		ID:              "gemini-4-argon",
-		Aliases:         []string{"copilot-gemini-4-argon"},
-		DisplayName:     "Gemini 4 Argon (Copilot)",
-		Provider:        ProviderCopilot,
-		ContextWindow:   1048576,
-		MaxOutputTokens: 65536,
 		PreferredAPI:    APIChatCompletions,
 		Capabilities:    []string{"vision", "tools", "json_mode"},
 	},
@@ -1824,16 +1954,20 @@ var registry = []ModelMeta{
 		PreferredAPI:    APIChatCompletions,
 		Capabilities:    []string{"tools", "vision"},
 	},
+	// mistralai/mistral-large-4-1t-a52b is gone: the endpoint answers 410
+	// "reached its end of life on 2026-12-15T09:00:00Z" and /v1/models no
+	// longer lists it (probed Dec 22 2026).
 	{
-		// The card's specification table says 262,144 and its prose "up to
-		// 1M" combined: the smaller figure is used. The schema lets max_tokens
-		// reach the whole window, which is no output cap, so none is declared.
-		// Reasoning is set by reasoning_effort, not by enable_thinking.
-		ID:            "mistralai/mistral-large-4-1t-a52b",
-		Aliases:       []string{"mistralai/mistral-large-4-1t-a52b", "mistral-large-4-1t-a52b", "mistral-large-4"},
-		DisplayName:   "Mistral Large 4",
+		// qwen/qwen4-35b-a3b (build.nvidia.com/qwen/qwen4-35b-a3b, listed
+		// by /v1/models): 1,048,576 context shared by input, reasoning and
+		// output; the card states no separate output cap, so none is
+		// declared. Text and image in. A tool call came back as
+		// finish_reason "tool_calls" on Dec 22 2026.
+		ID:            "qwen/qwen4-35b-a3b",
+		Aliases:       []string{"qwen/qwen4-35b-a3b", "qwen4-35b-a3b", "qwen4-35b"},
+		DisplayName:   "Qwen4 35B",
 		Provider:      ProviderNvidia,
-		ContextWindow: 262144,
+		ContextWindow: 1048576,
 		PreferredAPI:  APIChatCompletions,
 		Capabilities:  []string{"tools", "vision"},
 	},
@@ -2094,6 +2228,18 @@ var registry = []ModelMeta{
 		Capabilities:    []string{"vision", "tools", "json_mode"},
 	},
 	{
+		// google/gemini-helium (listed Dec 18 2026): 1,048,576 ctx, 65,536
+		// out, $1.50/$7.50 with cache read $0.075. Reasoning is mandatory.
+		ID:              "google/gemini-helium",
+		Aliases:         []string{"openrouter-gemini-helium", "google/gemini-4-helium"},
+		DisplayName:     "Gemini Helium (OpenRouter)",
+		Provider:        ProviderOpenRouter,
+		ContextWindow:   1048576,
+		MaxOutputTokens: 65536,
+		PreferredAPI:    APIChatCompletions,
+		Capabilities:    []string{"vision", "tools", "json_mode"},
+	},
+	{
 		// google/gemini-4-neon (Nov 18 2026) and google/gemini-4-hydrogen
 		// (Nov 12 2026): 1,048,576 ctx; Neon $3/$15 with cache read $0.15,
 		// Hydrogen $1.50/$7.50 with $0.075. Reasoning is mandatory on both.
@@ -2263,6 +2409,29 @@ var registry = []ModelMeta{
 	// here so context-window sizing is right even before the dynamic
 	// ListModels catalog loads — an uncataloged model falls back to the
 	// 50K default and compacts constantly.
+	{
+		// Opus 5.6 and Sonnet 5.6 (both listed Dec 21 2026: 1M ctx, 128K
+		// out; Opus $4/$20, Sonnet $2/$10 — the 5.5 prices). Dotted slugs,
+		// ahead of the 5.5 and 5 slugs that share their stem.
+		ID:              "anthropic/claude-opus-5.6",
+		Aliases:         []string{"openrouter-claude-opus-5.6", "openrouter-claude-opus-5-6", "anthropic/claude-opus-5-6"},
+		DisplayName:     "Claude Opus 5.6 (OpenRouter)",
+		Provider:        ProviderOpenRouter,
+		ContextWindow:   1000000,
+		MaxOutputTokens: 128000,
+		PreferredAPI:    APIChatCompletions,
+		Capabilities:    []string{"vision", "tools", "json_mode"},
+	},
+	{
+		ID:              "anthropic/claude-sonnet-5.6",
+		Aliases:         []string{"openrouter-claude-sonnet-5.6", "openrouter-claude-sonnet-5-6", "anthropic/claude-sonnet-5-6"},
+		DisplayName:     "Claude Sonnet 5.6 (OpenRouter)",
+		Provider:        ProviderOpenRouter,
+		ContextWindow:   1000000,
+		MaxOutputTokens: 128000,
+		PreferredAPI:    APIChatCompletions,
+		Capabilities:    []string{"vision", "tools", "json_mode"},
+	},
 	{
 		// Sonnet 5.5 (listed Sep 28 2026: 1M ctx, 128K out, $2/$10, cache
 		// read $0.10) and Haiku 5.5 (Oct 7 2026: 1M/128K, $0.10/$0.50 up
@@ -2489,6 +2658,39 @@ var registry = []ModelMeta{
 		MaxOutputTokens: 128000,
 		PreferredAPI:    APIAnthropicMessages,
 		Capabilities:    []string{"tools", "vision", "json_mode", "adaptive_thinking", "output_effort", "bedrock_mantle_only", "mid_conversation_system"},
+	},
+	// Opus 5.6 and Sonnet 5.6 (Bedrock Dec 21 2026, model cards
+	// model-card-anthropic-claude-opus-5-6 / -sonnet-5-6 + AWS what's-new
+	// 2026/12 claude-sonnet-opus-5-6-aws). Both are bedrock-runtime only
+	// (Messages via Invoke, Converse) — no Mantle row, so no
+	// bedrock_mantle_only, unlike Opus 5.5. No In-Region option and no
+	// eu. profile: Opus 5.6 has us. and global., Sonnet 5.6 us., in. and
+	// global., which is why the canonical id is the global. profile. 1M /
+	// 128K, adaptive thinking always on, effort default medium,
+	// tool_choice auto or none only, 512-token cache minimum, TTL 5m and
+	// 1h. Opus 5.6 needs the account's 30-day data-retention mode. Not
+	// invoked from here: no AWS session on Dec 22 2026. MUST precede the
+	// 5.5 and 5 entries that share the "claude-opus-5" / "claude-sonnet-5"
+	// stem, both Mantle-routed.
+	{
+		ID:              "global.anthropic.claude-opus-5-6",
+		Aliases:         []string{"bedrock-opus-5-6", "bedrock-opus-5.6", "anthropic.claude-opus-5-6", "us.anthropic.claude-opus-5-6", "claude-opus-5-6", "opus-5-6", "claude-opus-5.6", "opus-5.6"},
+		DisplayName:     "Claude Opus 5.6 (Bedrock, 1M ctx)",
+		Provider:        ProviderBedrock,
+		ContextWindow:   1000000,
+		MaxOutputTokens: 128000,
+		PreferredAPI:    APIAnthropicMessages,
+		Capabilities:    []string{"tools", "vision", "json_mode", "adaptive_thinking", "output_effort", "mid_conversation_system"},
+	},
+	{
+		ID:              "global.anthropic.claude-sonnet-5-6",
+		Aliases:         []string{"bedrock-sonnet-5-6", "bedrock-sonnet-5.6", "anthropic.claude-sonnet-5-6", "us.anthropic.claude-sonnet-5-6", "in.anthropic.claude-sonnet-5-6", "claude-sonnet-5-6", "sonnet-5-6", "claude-sonnet-5.6", "sonnet-5.6"},
+		DisplayName:     "Claude Sonnet 5.6 (Bedrock, 1M ctx)",
+		Provider:        ProviderBedrock,
+		ContextWindow:   1000000,
+		MaxOutputTokens: 128000,
+		PreferredAPI:    APIAnthropicMessages,
+		Capabilities:    []string{"tools", "vision", "json_mode", "adaptive_thinking", "output_effort", "mid_conversation_system"},
 	},
 	// Sonnet 5.5 (Sep 28 2026) and Haiku 5.5 (Oct 7 2026), Bedrock model
 	// cards model-card-anthropic-claude-sonnet-5-5 / -haiku-5-5. Unlike

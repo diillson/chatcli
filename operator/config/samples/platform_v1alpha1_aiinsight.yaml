@@ -7,4 +7,4 @@ spec:
   issueRef:
     name: payments-api-high-error-rate
   provider: CLAUDEAI
-  model: claude-sonnet-4-5
+  model: claude-sonnet-5-6

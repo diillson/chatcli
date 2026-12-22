@@ -131,7 +131,9 @@ func claudePricing(model string) (float64, float64, bool) {
 		// Mythos 5 and 5.1: $10/$50, as their Fable siblings. Without the
 		// case the id fell through to the family default.
 		return 10.0, 50.0, true
-	case strings.Contains(model, "opus-5-5"), strings.Contains(model, "opus-5.5"):
+	case strings.Contains(model, "opus-5-5"), strings.Contains(model, "opus-5.5"),
+		strings.Contains(model, "opus-5-6"), strings.Contains(model, "opus-5.6"):
+		// Opus 5.6 (Dec 21 2026) keeps the Opus 5.5 price.
 		// Opus 5.5 (Sep 22 2026): $4/$20 per MTok — the first Opus cheaper
 		// than its predecessor (platform.claude.com/docs/en/about-claude/
 		// pricing). Must match BEFORE "opus-5", which is its substring and
@@ -154,7 +156,9 @@ func claudePricing(model string) (float64, float64, bool) {
 	case strings.Contains(model, "opus"):
 		// Opus 3 / 4.0 / 4.1 legacy pricing.
 		return 15.0, 75.0, true
-	case strings.Contains(model, "sonnet-5-5"), strings.Contains(model, "sonnet-5.5"):
+	case strings.Contains(model, "sonnet-5-5"), strings.Contains(model, "sonnet-5.5"),
+		strings.Contains(model, "sonnet-5-6"), strings.Contains(model, "sonnet-5.6"):
+		// Sonnet 5.6 (Dec 21 2026) keeps the Sonnet 5.5 price.
 		// Sonnet 5.5 (Sep 28 2026): same $2/$10 as Sonnet 5 — the case is
 		// explicit so the price does not depend on the "sonnet-5"
 		// substring below; its 5% cache read lives in getCachePricing.
@@ -325,7 +329,10 @@ func googlePricing(model string) (float64, float64, bool) {
 		// thinking; no dated step and no >200K tier (aistudio.google.com/
 		// docs/pricing, Nov 2026).
 		return 3.0, 15.0, true
-	case strings.Contains(model, "gemini-4-hydrogen"):
+	case strings.Contains(model, "gemini-4-hydrogen"), strings.Contains(model, "gemini-helium"),
+		strings.Contains(model, "gemini-4-helium"):
+		// Gemini Helium (GA Dec 18 2026) is listed at Hydrogen's price in
+		// every tier (aistudio.google.com/docs/pricing, Dec 2026).
 		// Gemini 4 Hydrogen (GA Nov 12 2026): $1.50/$7.50, same page.
 		return 1.50, 7.50, true
 	case strings.Contains(model, "gemini-4-argon"), strings.Contains(model, "gemini-4-carbon"):
@@ -650,7 +657,10 @@ func getCachePricing(provider, model string) (cacheWriteCost, cacheReadCost floa
 		// Claude case, which would bill reads at 10% ($1).
 		return inputCost * 1.25, inputCost * 0.025
 	case strings.Contains(model, "opus-5-5"), strings.Contains(model, "opus-5.5"),
-		strings.Contains(model, "sonnet-5-5"), strings.Contains(model, "sonnet-5.5"):
+		strings.Contains(model, "sonnet-5-5"), strings.Contains(model, "sonnet-5.5"),
+		strings.Contains(model, "opus-5-6"), strings.Contains(model, "opus-5.6"),
+		strings.Contains(model, "sonnet-5-6"), strings.Contains(model, "sonnet-5.6"):
+		// Opus 5.6 and Sonnet 5.6 (Dec 21 2026) keep the same 5%.
 		// Opus 5.5 and Sonnet 5.5: cache reads at 5% of input — $0.20 on
 		// the $4 Opus, $0.10 on the $2 Sonnet (platform.claude.com/docs/en/
 		// about-claude/pricing, footnote 2); writes keep the 1.25x rule.
@@ -672,7 +682,9 @@ func getCachePricing(provider, model string) (cacheWriteCost, cacheReadCost floa
 		}
 		return 0, inputCost * 0.16
 	case strings.Contains(model, "gemini-4-argon"), strings.Contains(model, "gemini-4-carbon"),
-		strings.Contains(model, "gemini-4-hydrogen"), strings.Contains(model, "gemini-4-neon"):
+		strings.Contains(model, "gemini-4-hydrogen"), strings.Contains(model, "gemini-4-neon"),
+		strings.Contains(model, "gemini-helium"), strings.Contains(model, "gemini-4-helium"):
+		// Helium bills cached input at Hydrogen's 5% ($0.075).
 		// Hydrogen and Neon bill cached input at the same 5% — $0.075 on
 		// $1.50, $0.15 on $3.
 		// Gemini 4 Argon and Carbon: implicit caching only, cached input at 5% of

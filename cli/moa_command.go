@@ -16,7 +16,7 @@
  * the chat-sanctioned read-only tool exceptions (knowledge retrieval, CCR
  * recall) — see moa_turn.go.
  *
- *   CHATCLI_MOA_MODELS="openai:gpt-6.2-sol,claudeai:claude-opus-5-5,googleai:gemini-4-neon"
+ *   CHATCLI_MOA_MODELS="openai:gpt-6.2-sol,claudeai:claude-opus-5-6,googleai:gemini-4-neon"
  *   CHATCLI_MOA_AGGREGATOR="claudeai:claude-opus-4-8"   (defaults to current model)
  *   CHATCLI_MOA_PANEL=lead|full|off   (each member's position, see moa_panel.go)
  *   CHATCLI_MOA_LAYERS=1..4           (cross-review rounds; /moa --layers N per run)

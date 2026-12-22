@@ -65,7 +65,7 @@ func TestNvidiaPartnerCatalog(t *testing.T) {
 	}{
 		{"moonshotai/kimi-k3.1-pro", "kimi-k3.1-pro", "Kimi K3.1 Pro", 1048576, 65536, true, true},
 		{"minimaxai/minimax-m3.1-flash", "minimax-m3.1", "MiniMax M3.1 Flash", 262144, 65536, true, true},
-		{"mistralai/mistral-large-4-1t-a52b", "mistral-large-4", "Mistral Large 4", 262144, 16384, true, true},
+		{"qwen/qwen4-35b-a3b", "qwen4-35b", "Qwen4 35B", 1048576, 16384, true, true},
 		{"stepfun-ai/step-5-preview", "step-5", "Step 5 Preview", 1048576, 16384, true, true},
 		{"thinkingmachines/inkling-2-small", "inkling-2-small", "Inkling 2 Small", 1048576, 131072, true, true},
 		{"thinkingmachines/inkling-2-mini", "inkling-2-mini", "Inkling 2 Mini", 1048576, 16384, true, true},
