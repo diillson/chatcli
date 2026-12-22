@@ -34,7 +34,7 @@ func TestGeminiArgon_DatedPrice(t *testing.T) {
 		{"introductory", time.Date(2026, time.October, 30, 12, 0, 0, 0, time.UTC), 2, 10, 0.10},
 		{"last intro minute (Pacific)", time.Date(2026, time.November, 30, 23, 59, 0, 0, pt), 2, 10, 0.10},
 		{"standard from Dec 1 (Pacific)", time.Date(2026, time.December, 1, 0, 0, 0, 0, pt), 4, 20, 0.20},
-		{"standard later", time.Date(2027, time.March, 1, 0, 0, 0, 0, time.UTC), 4, 20, 0.20},
+		{"standard, before the cache write fee", time.Date(2027, time.January, 11, 23, 59, 0, 0, pt), 4, 20, 0.20},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			withClock(t, tc.at)

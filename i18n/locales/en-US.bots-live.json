@@ -10,7 +10,7 @@
   "bot.field.ran_on": "Ran on",
   "bot.logs.transcript": "what the tools printed:",
   "bot.logs.answer": "answer:",
-  "scheduler.jobs.edit_provider_needs_model": "%s: --provider goes with --model (the model name alone, e.g. --provider CLAUDEAI --model claude-sonnet-5-5).",
+  "scheduler.jobs.edit_provider_needs_model": "%s: --provider goes with --model (the model name alone, e.g. --provider CLAUDEAI --model claude-sonnet-5-6).",
   "scheduler.jobs.model_prefix": "model: ",
   "scheduler.render.model": "Model",
   "scheduler.render.fallback": "Fallback models",

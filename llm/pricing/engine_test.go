@@ -238,7 +238,8 @@ func TestLongContextMultipliers(t *testing.T) {
 		{"OPENROUTER", "anthropic/claude-haiku-5.5", 150_000, 5, 5},
 		{"CLAUDEAI", "claude-haiku-4-5-20251001", 150_000, 1, 1},
 		// Google: 2.5 Pro and 3.1 Pro split at 200K; Flash lines do not.
-		{"GOOGLEAI", "gemini-2.5-pro", 250_000, 2, 1.5},
+		{"GOOGLEAI", "gemini-3.1-pro-preview", 250_000, 2, 1.5},
+		{"GOOGLEAI", "gemini-2.5-pro", 250_000, 1, 1}, // routed to 3.8 Flash: no tier
 		{"GOOGLEAI", "gemini-3.1-pro-preview", 200_000, 1, 1},
 		{"GOOGLEAI", "gemini-3.1-pro-preview", 200_001, 2, 1.5},
 		{"GOOGLEAI", "gemini-3.8-flash", 900_000, 1, 1},

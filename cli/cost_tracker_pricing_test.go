@@ -81,9 +81,9 @@ func TestGetModelPricing(t *testing.T) {
 		{"gpt-5.6-luna before gpt-5.6", "OPENAI", "gpt-5.6-luna", 0.20, 1.20},
 		// Sol dropped to $4/$20 on Aug 21 2026 (promotional "at least
 		// through Nov 21 2026").
-		{"gpt-5.6 generic is sol", "OPENAI", "gpt-5.6-sol", 4.0, 20.0},
-		{"gpt-5.6 bare alias", "OPENAI", "gpt-5.6", 4.0, 20.0},
-		{"gpt-5.6 sol bedrock id", "BEDROCK", "global.openai.gpt-5.6-sol", 4.0, 20.0},
+		{"gpt-5.6 generic is sol", "OPENAI", "gpt-5.6-sol", 5.0, 30.0},
+		{"gpt-5.6 bare alias", "OPENAI", "gpt-5.6", 5.0, 30.0},
+		{"gpt-5.6 sol bedrock id", "BEDROCK", "global.openai.gpt-5.6-sol", 5.0, 30.0},
 		// gpt-5.5 … gpt-5: every id below 5.6 used to fall through to
 		// "unknown" (zero). Pro/mini/nano before the base of each
 		// generation.
@@ -121,12 +121,12 @@ func TestGetModelPricing(t *testing.T) {
 		{"gemini 3.7 flash", "GOOGLEAI", "gemini-3.7-flash", flashIn, flashOut},
 		{"gemini 3.6 flash", "GOOGLEAI", "gemini-3.6-flash", flashIn, flashOut},
 		{"gemini 3.5 flash-lite before flash", "GOOGLEAI", "gemini-3.5-flash-lite", 0.30, 2.50},
-		{"gemini 3.5 flash", "GOOGLEAI", "gemini-3.5-flash", 1.50, 9.0},
+		{"gemini 3.5 flash", "GOOGLEAI", "gemini-3.5-flash", flashIn, flashOut},
 		{"gemini 3.1 pro preview", "GOOGLEAI", "gemini-3.1-pro-preview", 2.0, 12.0},
 		{"gemini 3.1 flash-lite", "GOOGLEAI", "gemini-3.1-flash-lite", 0.25, 1.50},
 		{"gemini 3 flash preview", "GOOGLEAI", "gemini-3-flash-preview", 0.50, 3.0},
 		{"gemini 3 pro generic last", "GOOGLEAI", "gemini-3-pro-preview", 2.0, 12.0},
-		{"gemini 2.5 pro", "GOOGLEAI", "gemini-2.5-pro", 1.25, 10.0},
+		{"gemini 2.5 pro", "GOOGLEAI", "gemini-2.5-pro", flashIn, flashOut},
 		{"gemini 2.5 flash-lite before flash", "GOOGLEAI", "gemini-2.5-flash-lite", 0.10, 0.40},
 		{"gemini 2.5 flash", "GOOGLEAI", "gemini-2.5-flash", 0.30, 2.50},
 		{"gemini 2.0", "GOOGLEAI", "gemini-2.0-flash", 0.075, 0.30},

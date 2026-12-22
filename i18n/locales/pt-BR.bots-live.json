@@ -10,7 +10,7 @@
   "bot.field.ran_on": "Rodou em",
   "bot.logs.transcript": "o que as ferramentas imprimiram:",
   "bot.logs.answer": "resposta:",
-  "scheduler.jobs.edit_provider_needs_model": "%s: --provider vai junto com --model (só o nome do modelo, ex.: --provider CLAUDEAI --model claude-sonnet-5-5).",
+  "scheduler.jobs.edit_provider_needs_model": "%s: --provider vai junto com --model (só o nome do modelo, ex.: --provider CLAUDEAI --model claude-sonnet-5-6).",
   "scheduler.jobs.model_prefix": "modelo: ",
   "scheduler.render.model": "Modelo",
   "scheduler.render.fallback": "Modelos de reserva",

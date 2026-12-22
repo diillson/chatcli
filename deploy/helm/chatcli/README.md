@@ -267,7 +267,7 @@ When the primary provider fails (rate limit, timeout, auth error, context overfl
 ```yaml
 llm:
   provider: CLAUDEAI
-  model: claude-sonnet-5-5
+  model: claude-sonnet-5-6
 secrets:
   anthropicApiKey: <your-anthropic-api-key>
   openaiApiKey: <your-openai-api-key>
@@ -278,7 +278,7 @@ fallback:
     - name: OPENAI
       model: gpt-6.2-sol
     - name: GOOGLEAI
-      model: gemini-3.8-flash
+      model: gemini-helium
 ```
 
 ### MCP (Model Context Protocol)

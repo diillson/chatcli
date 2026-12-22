@@ -277,5 +277,5 @@ Examples:
   chatcli watch --deployment myapp --interval 10s --window 30m
 
   # With specific LLM provider
-  chatcli watch --deployment myapp --provider CLAUDEAI --model claude-sonnet-4-5-20250929`)
+  chatcli watch --deployment myapp --provider CLAUDEAI --model claude-sonnet-5-6`)
 }

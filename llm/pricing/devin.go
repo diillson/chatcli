@@ -49,10 +49,14 @@ var devinStaticRates = map[string]devinRate{
 	// Rows added from Cognition's public table (docs.devin.ai/desktop/
 	// models, "as of November 9, 2026", Enterprise tier): Fable 5.2 /
 	// 5.1 / 5 (listed as claude-5-fable), Sonnet 5.5 and Haiku 5.5.
-	"claude-fable-5.2":  {8, 40, 16, 80},
-	"claude-fable-5.1":  {10, 50, 0, 0},
-	"claude-fable-5":    {10, 50, 0, 0},
-	"claude-5-fable":    {10, 50, 0, 0},
+	"claude-fable-5.2": {8, 40, 16, 80},
+	"claude-fable-5.1": {10, 50, 0, 0},
+	"claude-fable-5":   {10, 50, 0, 0},
+	"claude-5-fable":   {10, 50, 0, 0},
+	// Opus 5.6 and Sonnet 5.6 (Devin Desktop and CLI since Dec 21 2026):
+	// the vendor list price until Cognition's table carries them.
+	"claude-opus-5.6":   {4, 20, 0, 0},
+	"claude-sonnet-5.6": {2, 10, 0, 0},
 	"claude-sonnet-5.5": {2, 10, 0, 0},
 	"claude-haiku-5.5":  {0.1, 0.5, 0, 0},
 	"claude-opus-5.5":   {4, 20, 8, 40},

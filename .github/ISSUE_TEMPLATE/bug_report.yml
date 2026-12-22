@@ -40,7 +40,7 @@ body:
     attributes:
       label: Provider and model
       description: The `LLM_PROVIDER` and model in use, if it matters.
-      placeholder: "CLAUDEAI / claude-sonnet-5-5"
+      placeholder: "CLAUDEAI / claude-sonnet-5-6"
   - type: input
     id: environment
     attributes:
