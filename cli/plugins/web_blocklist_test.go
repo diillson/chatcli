@@ -329,7 +329,11 @@ func TestWebFetch_Blocklist(t *testing.T) {
 }
 
 func TestWebSearch_Blocklist(t *testing.T) {
-	useBlocklist(t, testBlocklist)
+	// The backend's own host is on the list: chatcli still reaches it,
+	// the model cannot.
+	withBackendBlocked := testBlocklist
+	withBackendBlocked.Domains = append([]string{"127.0.0.1"}, testBlocklist.Domains...)
+	useBlocklist(t, withBackendBlocked)
 	t.Setenv("CHATCLI_WEBFETCH_BLOCK_PRIVATE", "")
 	t.Setenv("CHATCLI_WEBSEARCH_PROVIDER", "searxng")
 
@@ -409,5 +413,38 @@ func TestWebBlocklist_TransportBackstop(t *testing.T) {
 		if err := get(withTrustedBackend(context.Background()), client); err != nil {
 			t.Errorf("%s client, trusted backend: %v", name, err)
 		}
+	}
+}
+
+// Every search backend goes through searchBackendGet; a backend that
+// called webGet directly would be refused by its own operator's list of
+// search-engine result pages and silently fall through the chain.
+func TestWebSearch_BackendsUseTheTrustedPath(t *testing.T) {
+	for _, file := range []string{"builtin_websearch.go", "websearch_keyless_providers.go"} {
+		src, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body := strings.Replace(string(src), "return webGet(withTrustedBackend(ctx), safeURL, headers)", "", 1)
+		if strings.Contains(body, "webGet(") || strings.Contains(body, "webHTTPClient()") {
+			t.Errorf("%s reaches a backend outside searchBackendGet", file)
+		}
+		if strings.Contains(body, "validateWebTarget(") {
+			t.Errorf("%s applies the model-facing address policy to a backend", file)
+		}
+	}
+	t.Setenv("CHATCLI_WEBFETCH_BLOCK_PRIVATE", "")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, "ok")
+	}))
+	defer srv.Close()
+	useBlocklist(t, webBlocklistFile{Domains: []string{"127.0.0.1"}})
+	resp, err := searchBackendGet(context.Background(), srv.URL, nil)
+	if err != nil {
+		t.Fatalf("backend request refused: %v", err)
+	}
+	_ = resp.Body.Close()
+	if _, err := webGet(context.Background(), srv.URL, nil); err == nil {
+		t.Error("the same host is reachable outside the backend path")
 	}
 }

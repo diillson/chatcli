@@ -378,11 +378,21 @@ type searxngResponse struct {
 	} `json:"results"`
 }
 
+// searchBackendGet is the one way a search backend is called. The request
+// carries the trusted-backend mark: a backend is a search-engine results
+// page, which an operator blocklist forbids the model from opening, while
+// chatcli itself has to reach it. The query was checked before this point
+// and the results are filtered after it. Callers validate the address
+// with validateWebTargetAddress first.
+func searchBackendGet(ctx context.Context, safeURL string, headers map[string]string) (*http.Response, error) {
+	return webGet(withTrustedBackend(ctx), safeURL, headers)
+}
+
 // searchSearxNG queries a self-hosted SearxNG instance using its JSON API.
 // baseURL must point to the instance root (e.g. https://searx.internal.corp).
 // The function trims trailing slashes so either form is accepted.
 func searchSearxNG(ctx context.Context, query string, maxResults int, baseURL string) ([]searchResult, error) {
-	reqCtx, cancel := context.WithTimeout(withTrustedBackend(ctx), 15*time.Second)
+	reqCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 
 	baseURL = strings.TrimRight(baseURL, "/")
@@ -399,7 +409,7 @@ func searchSearxNG(ctx context.Context, query string, maxResults int, baseURL st
 		return nil, fmt.Errorf("refusing to query SearxNG endpoint: %w", err)
 	}
 
-	resp, err := webGet(reqCtx, safeEndpoint, map[string]string{
+	resp, err := searchBackendGet(reqCtx, safeEndpoint, map[string]string{
 		"Accept": "application/json",
 	})
 	if err != nil {
@@ -461,7 +471,7 @@ func searchDuckDuckGo(ctx context.Context, query string, maxResults int) ([]sear
 		return nil, fmt.Errorf("refusing to query DuckDuckGo: %w", err)
 	}
 
-	resp, err := webGet(reqCtx, safeURL, map[string]string{
+	resp, err := searchBackendGet(reqCtx, safeURL, map[string]string{
 		"Accept":          "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
 		"Accept-Language": "en-US,en;q=0.9",
 	})

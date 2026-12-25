@@ -48,14 +48,14 @@ const (
 // fetchSearchHTML centralizes the request path shared by the keyless
 // scraping providers: SSRF validation, browser-like headers, body cap.
 func fetchSearchHTML(ctx context.Context, endpoint, query string) (string, error) {
-	reqCtx, cancel := context.WithTimeout(withTrustedBackend(ctx), keylessSearchTimeout)
+	reqCtx, cancel := context.WithTimeout(ctx, keylessSearchTimeout)
 	defer cancel()
 
 	safeURL, err := validateWebTargetAddress(endpoint + url.QueryEscape(query))
 	if err != nil {
 		return "", fmt.Errorf("refusing search request: %w", err)
 	}
-	resp, err := webGet(reqCtx, safeURL, map[string]string{
+	resp, err := searchBackendGet(reqCtx, safeURL, map[string]string{
 		"Accept":          "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
 		"Accept-Language": "en-US,en;q=0.9",
 	})
