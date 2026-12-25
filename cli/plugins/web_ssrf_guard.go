@@ -6,6 +6,7 @@
 package plugins
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"net/http"
@@ -64,11 +65,38 @@ var metadataHostnames = []string{
 	"instance-data",
 }
 
-// validateWebTarget validates rawURL against the SSRF policy and returns a
-// canonical, re-encoded URL string safe to hand to the HTTP client. Hostname
-// targets are only checked for scheme/metadata here; their resolved IP is
-// enforced at dial time by ssrfDialControl (rebinding-proof).
+// validateWebTarget validates rawURL against the SSRF policy and the
+// operator's web blocklist (CHATCLI_WEB_BLOCKLIST, when set) and returns a
+// canonical, re-encoded URL string safe to hand to the HTTP client. It is
+// the gate for every address that comes from the model or a tool argument.
 func validateWebTarget(rawURL string) (string, error) {
+	safe, err := validateWebTargetAddress(rawURL)
+	if err != nil {
+		return "", err
+	}
+	if err := checkWebBlocklistURL("url", safe); err != nil {
+		return "", err
+	}
+	return safe, nil
+}
+
+// trustedBackendKey marks a request context as a call to a search backend
+// chosen by chatcli or the operator, not an address the model supplied.
+type trustedBackendKey struct{}
+
+// withTrustedBackend returns a context whose requests (and their redirect
+// hops) are held to the SSRF policy only. A search backend is by nature a
+// search-engine results page, which the blocklist forbids the model from
+// opening directly; the query sent to it and the results it returns are
+// filtered by @websearch itself.
+func withTrustedBackend(ctx context.Context) context.Context {
+	return context.WithValue(ctx, trustedBackendKey{}, true)
+}
+
+// validateWebTargetAddress validates rawURL against the SSRF policy only.
+// Hostname targets are only checked for scheme/metadata here; their
+// resolved IP is enforced at dial time by ssrfDialControl (rebinding-proof).
+func validateWebTargetAddress(rawURL string) (string, error) {
 	parsed, err := url.Parse(strings.TrimSpace(rawURL))
 	if err != nil {
 		return "", fmt.Errorf("invalid URL: %w", err)
@@ -125,7 +153,11 @@ func validateRedirect(req *http.Request, via []*http.Request) error {
 	if len(via) >= maxWebRedirects {
 		return fmt.Errorf("stopped after %d redirects", maxWebRedirects)
 	}
-	if _, err := validateWebTarget(req.URL.String()); err != nil {
+	validate := validateWebTarget
+	if req.Context().Value(trustedBackendKey{}) != nil {
+		validate = validateWebTargetAddress
+	}
+	if _, err := validate(req.URL.String()); err != nil {
 		return fmt.Errorf("refusing redirect to %q: %w", req.URL.Redacted(), err)
 	}
 	if len(via) == 0 {

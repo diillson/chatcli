@@ -1000,6 +1000,10 @@ func (cli *ChatCLI) showConfigResilience() {
 	// SSRF guard: metadata/link-local is always blocked; private/loopback only
 	// when this is enabled (web tools legitimately fetch internal services).
 	kv(p, "CHATCLI_WEBFETCH_BLOCK_PRIVATE", envBool("CHATCLI_WEBFETCH_BLOCK_PRIVATE"))
+	// Operator blocklist for the web tools (sites, URL prefixes, content
+	// patterns) and the JSONL file that records each refused call.
+	kv(p, "CHATCLI_WEB_BLOCKLIST", envOr("CHATCLI_WEB_BLOCKLIST"))
+	kv(p, "CHATCLI_WEB_BLOCKLIST_LOG", envOr("CHATCLI_WEB_BLOCKLIST_LOG"))
 
 	fmt.Println(p)
 	subheader(p, "cfg.sub.resil.session_state")
