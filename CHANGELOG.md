@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.248.0](https://github.com/diillson/chatcli/compare/v1.247.0...v1.248.0) (2026-12-25)
+
+
+### Features
+
+* **web:** operator blocklist for the web tools ([#2130](https://github.com/diillson/chatcli/issues/2130)) ([1472685](https://github.com/diillson/chatcli/commit/14726859b761f247fb58a9d4784bab55d5a8c9e6))
+
+
+### Bug Fixes
+
+* **agent:** read-only actions of a batch run after an earlier action fails ([#2129](https://github.com/diillson/chatcli/issues/2129)) ([17a180c](https://github.com/diillson/chatcli/commit/17a180c4817b3a9833019ddc44f3a93c723c413f))
+* **context:** embedding warm-up no longer races with a context refresh ([#2131](https://github.com/diillson/chatcli/issues/2131)) ([366fc37](https://github.com/diillson/chatcli/commit/366fc3776d21a653da6125844180a9f3f0cf451a))
+
 ## [1.247.0](https://github.com/diillson/chatcli/compare/v1.246.0...v1.247.0) (2026-12-22)
 
 
