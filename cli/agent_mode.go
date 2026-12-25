@@ -4003,79 +4003,16 @@ func (a *AgentMode) processAIResponseAndAct(ctx context.Context, maxTurns int) e
 							batchHasError = true
 						}
 					} else {
-						// Guard-rail do /coder (@coder) - Argumentos obrigatórios
-						if a.isCoderMode && strings.EqualFold(strings.TrimSpace(toolName), "@coder") {
-							if missing, which := isCoderArgsMissingRequiredValue(toolArgs); missing {
-								msg := buildCoderToolCallFixPrompt(which)
-								renderError("Args inválido: falta " + which)
-
-								a.cli.history = append(a.cli.history, models.Message{Role: "user", Content: msg})
-								batchHasError = true
-								// Marca erro para parar o loop
-								execErr = fmt.Errorf("argumento obrigatório faltando: %s", which)
-							}
+						// The guards answer for this action alone. batchHasError cannot
+						// stand in for their verdict: it is already true when an earlier
+						// action of the batch failed, and a read-only sibling that
+						// reaches this point must still run.
+						execErr = a.preExecGuards(ctx, eventTC, toolName, toolArgs, normalizedArgsStr, renderError, refused)
+						if execErr != nil {
+							batchHasError = true
 						}
 
-						// --- DANGEROUS EXEC GUARD ---
-						// Even if policy says "allow", NEVER auto-execute dangerous commands.
-						// This catches cases where user clicked "Allow Always" for @coder exec.
-						// When a structured sink provides a PermissionRequester (ACP), the
-						// human decides through the client's native dialog instead — an
-						// explicit approval there runs the command; anything else keeps
-						// the block exactly as before.
-						if a.isCoderMode && !batchHasError {
-							if dangerous, shellCmd := a.isCoderExecDangerous(toolArgs); dangerous {
-								allowed, asked := a.requestActionPermission(eventTC,
-									i18n.T("agent.permission.dangerous_exec", shellCmd))
-								if !asked || !allowed {
-									msg := fmt.Sprintf(
-										"BLOCKED: Dangerous command detected in @coder exec: %q. "+
-											"This command is forbidden regardless of policy rules. "+
-											"DO NOT retry this command.", shellCmd)
-									outcome := agent.FlatBlocked
-									if asked {
-										outcome = agent.FlatDenied
-										msg = fmt.Sprintf(
-											"BLOCKED: Dangerous command %q was DENIED by the user. "+
-												"DO NOT retry this command.", shellCmd)
-									}
-									refused(outcome)(msg)
-									a.cli.history = append(a.cli.history, models.Message{
-										Role: "user", Content: "SECURITY BLOCK: " + msg,
-									})
-									batchHasError = true
-									execErr = fmt.Errorf("dangerous command blocked: %s", shellCmd)
-								}
-							}
-						}
-						// --- END DANGEROUS EXEC GUARD ---
-
-						// Se não houve erro de validação, EXECUTA
-						if !batchHasError {
-							// Fire PreToolUse hook — may block the action
-							if a.cli.hookManager != nil {
-								wd, _ := os.Getwd()
-								hookResult := a.cli.hookManager.Fire(ctx, hooks.HookEvent{
-									Type:       hooks.EventPreToolUse,
-									Timestamp:  time.Now(),
-									ToolName:   toolName,
-									ToolArgs:   normalizedArgsStr,
-									SessionID:  a.cli.currentSessionName,
-									WorkingDir: wd,
-								})
-								if hookResult != nil && hookResult.Blocked {
-									msg := fmt.Sprintf("BLOCKED by hook: %s", hookResult.BlockReason)
-									refused(agent.FlatBlocked)(msg)
-									a.cli.history = append(a.cli.history, models.Message{
-										Role: "user", Content: "HOOK BLOCK: " + msg,
-									})
-									batchHasError = true
-									execErr = fmt.Errorf("blocked by hook: %s", hookResult.BlockReason)
-								}
-							}
-						}
-
-						if !batchHasError {
+						if execErr == nil {
 							// Per-call spinner label (Item 7): use the
 							// plugin's DescribeCall to surface the actual
 							// target (file, URL, regex, …) instead of the
