@@ -444,7 +444,9 @@ func TestWebSearch_BackendsUseTheTrustedPath(t *testing.T) {
 		t.Fatalf("backend request refused: %v", err)
 	}
 	_ = resp.Body.Close()
-	if _, err := webGet(context.Background(), srv.URL, nil); err == nil {
+	direct, err := webGet(context.Background(), srv.URL, nil)
+	if err == nil {
+		_ = direct.Body.Close()
 		t.Error("the same host is reachable outside the backend path")
 	}
 }
