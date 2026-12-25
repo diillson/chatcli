@@ -55,7 +55,7 @@ func (p *BuiltinWebFetchPlugin) Description() string {
 	return "Fetches content from a URL and returns the text (filtering + save-to-file supported)"
 }
 func (p *BuiltinWebFetchPlugin) Usage() string   { return "@webfetch <url>" }
-func (p *BuiltinWebFetchPlugin) Version() string { return "1.3.0" }
+func (p *BuiltinWebFetchPlugin) Version() string { return "1.4.0" }
 func (p *BuiltinWebFetchPlugin) Path() string    { return "[builtin]" }
 
 func (p *BuiltinWebFetchPlugin) Schema() string {
@@ -160,13 +160,24 @@ func (p *BuiltinWebFetchPlugin) ExecuteWithStream(ctx context.Context, args []st
 	}
 
 	fullContent := string(body)
+	pageTitle := htmlTitle(fullContent)
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		// The excerpt of an error page is page content too.
+		if err := checkWebBlocklistContent(p.Name(), parsed.URL, pageTitle, extractText(fullContent)); err != nil {
+			return "", err
+		}
 		// A 404 page, a 403 block page or a 500 error page still says
 		// something — the model reads it instead of a bare status.
 		return "", fmt.Errorf(fetchMsgStatusFmt, resp.StatusCode, resp.Status, fetchErrorBodyNote(resp.StatusCode, fullContent))
 	}
 	if !parsed.Raw {
 		fullContent = p.extractWithRenderEscalation(reqCtx, parsed, safeURL, fullContent, onOutput)
+	}
+
+	// Operator blocklist: a page whose title or text matches a content
+	// rule is refused whole, before any of it is returned or saved.
+	if err := checkWebBlocklistContent(p.Name(), parsed.URL, pageTitle, fullContent); err != nil {
+		return "", err
 	}
 
 	// Apply line-level filters before truncation so the final output keeps

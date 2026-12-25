@@ -154,6 +154,7 @@ ChatCLI applies defense in depth across its components. The [security overview](
 - Blocking of reads of sensitive paths.
 - Redaction of secrets in command output.
 - Unattended surfaces turn `ask` into a refusal rather than an approval.
+- An operator web blocklist (`CHATCLI_WEB_BLOCKLIST`) keeps the web tools away from named sites and content: addresses, redirect hops, search queries, search results and fetched page text. It fails closed, and refused calls can be logged with the rule that matched (`CHATCLI_WEB_BLOCKLIST_LOG`).
 
 **Server**
 - Bearer tokens or JWT with roles, compared in constant time. JWT algorithms: ML-DSA-87 (post-quantum, FIPS 204) and RS256 with public keys, HS512 and HS256 with a shared secret. The configured material decides what is accepted, never the token. `chatcli jwt keygen` and `chatcli jwt sign` create an ML-DSA-87 key pair and issue tokens with it.

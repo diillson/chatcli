@@ -84,7 +84,7 @@ func NewGuardedHTTPClient(timeout time.Duration, insecureSkipVerify bool) *http.
 	}
 	return &http.Client{
 		Timeout:       timeout,
-		Transport:     utils.MeterTransport(&proxyAuthTransport{base: tr}),
+		Transport:     utils.MeterTransport(&blocklistTransport{base: &proxyAuthTransport{base: tr}}),
 		CheckRedirect: validateRedirect,
 	}
 }
@@ -144,7 +144,26 @@ func webGetWithUA(ctx context.Context, url, userAgent string, extraHeaders map[s
 // tools reach show on the live dashboard. These clients are built outside
 // utils.NewHTTPClient*, so nothing else would see them.
 func newWebRoundTripper() http.RoundTripper {
-	return utils.MeterTransport(&proxyAuthTransport{base: newWebTransport()})
+	return utils.MeterTransport(&blocklistTransport{base: &proxyAuthTransport{base: newWebTransport()}})
+}
+
+// blocklistTransport applies the operator's web blocklist to every request
+// on the web tools' transport. validateWebTarget already refuses a blocked
+// address up front with a clearer message; this is the backstop for tools
+// that build their own request (a fixed API host, a constructed URL), so a
+// blocked site stays blocked whichever tool is asked to reach it. Requests
+// to a search backend carry the trusted-backend mark and are exempt.
+type blocklistTransport struct {
+	base http.RoundTripper
+}
+
+func (t *blocklistTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.Context().Value(trustedBackendKey{}) == nil {
+		if err := checkWebBlocklistURL("request", req.URL.String()); err != nil {
+			return nil, err
+		}
+	}
+	return t.base.RoundTrip(req)
 }
 
 // newWebTransport builds the proxy-aware transport. The connection settings

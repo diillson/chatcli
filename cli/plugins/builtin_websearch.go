@@ -56,7 +56,7 @@ func NewBuiltinWebSearchPlugin() *BuiltinWebSearchPlugin {
 func (p *BuiltinWebSearchPlugin) Name() string        { return "@websearch" }
 func (p *BuiltinWebSearchPlugin) Description() string { return "Searches the web and returns results" }
 func (p *BuiltinWebSearchPlugin) Usage() string       { return "@websearch <query>" }
-func (p *BuiltinWebSearchPlugin) Version() string     { return "2.2.1" }
+func (p *BuiltinWebSearchPlugin) Version() string     { return "2.3.0" }
 func (p *BuiltinWebSearchPlugin) Path() string        { return "[builtin]" }
 
 func (p *BuiltinWebSearchPlugin) Schema() string {
@@ -95,6 +95,11 @@ func (p *BuiltinWebSearchPlugin) ExecuteWithStream(ctx context.Context, args []s
 		return "", fmt.Errorf(`query required: {"cmd":"search","args":{"query":"<terms>","maxResults":10}} (q, term or text are accepted names)`)
 	}
 
+	// Operator blocklist: the query is checked before any backend sees it.
+	if err := checkWebBlocklistQuery(p.Name(), query); err != nil {
+		return "", err
+	}
+
 	results, provider, lastErr := runSearchChain(ctx, query, maxResults, onOutput)
 	if len(results) == 0 {
 		if lastErr != nil {
@@ -103,7 +108,19 @@ func (p *BuiltinWebSearchPlugin) ExecuteWithStream(ctx context.Context, args []s
 		return "No results found.", nil
 	}
 
-	return formatSearchResults(query, provider, results, onOutput), nil
+	results, withheld, err := filterWebBlocklistResults(p.Name(), results)
+	if err != nil {
+		return "", err
+	}
+	note := ""
+	if withheld > 0 {
+		note = fmt.Sprintf("(%d result(s) withheld by the operator's web blocklist)\n", withheld)
+	}
+	if len(results) == 0 {
+		return "No results found.\n" + note, nil
+	}
+
+	return formatSearchResults(query, provider, results, onOutput) + note, nil
 }
 
 // parseSearchArgs extracts the query and max-results from either a single
@@ -361,6 +378,16 @@ type searxngResponse struct {
 	} `json:"results"`
 }
 
+// searchBackendGet is the one way a search backend is called. The request
+// carries the trusted-backend mark: a backend is a search-engine results
+// page, which an operator blocklist forbids the model from opening, while
+// chatcli itself has to reach it. The query was checked before this point
+// and the results are filtered after it. Callers validate the address
+// with validateWebTargetAddress first.
+func searchBackendGet(ctx context.Context, safeURL string, headers map[string]string) (*http.Response, error) {
+	return webGet(withTrustedBackend(ctx), safeURL, headers)
+}
+
 // searchSearxNG queries a self-hosted SearxNG instance using its JSON API.
 // baseURL must point to the instance root (e.g. https://searx.internal.corp).
 // The function trims trailing slashes so either form is accepted.
@@ -377,12 +404,12 @@ func searchSearxNG(ctx context.Context, query string, maxResults int, baseURL st
 
 	// SSRF guard: the SearxNG base URL is operator-supplied; validate and
 	// canonicalize it before it reaches the HTTP client.
-	safeEndpoint, err := validateWebTarget(endpoint)
+	safeEndpoint, err := validateWebTargetAddress(endpoint)
 	if err != nil {
 		return nil, fmt.Errorf("refusing to query SearxNG endpoint: %w", err)
 	}
 
-	resp, err := webGet(reqCtx, safeEndpoint, map[string]string{
+	resp, err := searchBackendGet(reqCtx, safeEndpoint, map[string]string{
 		"Accept": "application/json",
 	})
 	if err != nil {
@@ -439,12 +466,12 @@ func searchDuckDuckGo(ctx context.Context, query string, maxResults int) ([]sear
 	searchURL := "https://html.duckduckgo.com/html/?q=" + url.QueryEscape(query)
 
 	// SSRF guard (defense in depth — host is a fixed public endpoint).
-	safeURL, err := validateWebTarget(searchURL)
+	safeURL, err := validateWebTargetAddress(searchURL)
 	if err != nil {
 		return nil, fmt.Errorf("refusing to query DuckDuckGo: %w", err)
 	}
 
-	resp, err := webGet(reqCtx, safeURL, map[string]string{
+	resp, err := searchBackendGet(reqCtx, safeURL, map[string]string{
 		"Accept":          "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
 		"Accept-Language": "en-US,en;q=0.9",
 	})
