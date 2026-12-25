@@ -4003,6 +4003,12 @@ func (a *AgentMode) processAIResponseAndAct(ctx context.Context, maxTurns int) e
 							batchHasError = true
 						}
 					} else {
+						// actionFailed is this action's own verdict from the
+						// guards below. batchHasError cannot stand in for it:
+						// it is already true when an earlier action of the
+						// batch failed, and a read-only sibling that reaches
+						// this point must still run.
+						actionFailed := false
 						// Guard-rail do /coder (@coder) - Argumentos obrigatórios
 						if a.isCoderMode && strings.EqualFold(strings.TrimSpace(toolName), "@coder") {
 							if missing, which := isCoderArgsMissingRequiredValue(toolArgs); missing {
@@ -4011,6 +4017,7 @@ func (a *AgentMode) processAIResponseAndAct(ctx context.Context, maxTurns int) e
 
 								a.cli.history = append(a.cli.history, models.Message{Role: "user", Content: msg})
 								batchHasError = true
+								actionFailed = true
 								// Marca erro para parar o loop
 								execErr = fmt.Errorf("argumento obrigatório faltando: %s", which)
 							}
@@ -4023,7 +4030,7 @@ func (a *AgentMode) processAIResponseAndAct(ctx context.Context, maxTurns int) e
 						// human decides through the client's native dialog instead — an
 						// explicit approval there runs the command; anything else keeps
 						// the block exactly as before.
-						if a.isCoderMode && !batchHasError {
+						if a.isCoderMode && !actionFailed {
 							if dangerous, shellCmd := a.isCoderExecDangerous(toolArgs); dangerous {
 								allowed, asked := a.requestActionPermission(eventTC,
 									i18n.T("agent.permission.dangerous_exec", shellCmd))
@@ -4044,6 +4051,7 @@ func (a *AgentMode) processAIResponseAndAct(ctx context.Context, maxTurns int) e
 										Role: "user", Content: "SECURITY BLOCK: " + msg,
 									})
 									batchHasError = true
+									actionFailed = true
 									execErr = fmt.Errorf("dangerous command blocked: %s", shellCmd)
 								}
 							}
@@ -4051,7 +4059,7 @@ func (a *AgentMode) processAIResponseAndAct(ctx context.Context, maxTurns int) e
 						// --- END DANGEROUS EXEC GUARD ---
 
 						// Se não houve erro de validação, EXECUTA
-						if !batchHasError {
+						if !actionFailed {
 							// Fire PreToolUse hook — may block the action
 							if a.cli.hookManager != nil {
 								wd, _ := os.Getwd()
@@ -4070,12 +4078,13 @@ func (a *AgentMode) processAIResponseAndAct(ctx context.Context, maxTurns int) e
 										Role: "user", Content: "HOOK BLOCK: " + msg,
 									})
 									batchHasError = true
+									actionFailed = true
 									execErr = fmt.Errorf("blocked by hook: %s", hookResult.BlockReason)
 								}
 							}
 						}
 
-						if !batchHasError {
+						if !actionFailed {
 							// Per-call spinner label (Item 7): use the
 							// plugin's DescribeCall to surface the actual
 							// target (file, URL, regex, …) instead of the
