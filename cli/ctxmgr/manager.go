@@ -8,6 +8,7 @@ package ctxmgr
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"regexp"
 	"sort"
@@ -1143,12 +1144,29 @@ func (m *Manager) WarmContext(contextID string) {
 	m.warmContextCtx(ctx, contextID)
 }
 
+// warmSnapshot copies the parts of a context the background warm-up
+// reads, so the warm-up never shares memory with a refresh that rewrites
+// the stored context in place while it runs. A refresh replaces the
+// slices wholesale and edits the maps, so the maps are cloned and the
+// slice headers copied. The caller holds the manager lock. A context
+// refreshed mid-warm gets a new fingerprint, and the next warm-up covers
+// what changed.
+func warmSnapshot(fc *FileContext) *FileContext {
+	if fc == nil {
+		return nil
+	}
+	snap := *fc
+	snap.Metadata = maps.Clone(fc.Metadata)
+	snap.FileStamps = maps.Clone(fc.FileStamps)
+	return &snap
+}
+
 // warmContextCtx is WarmContext bounded by ctx (refresh passes a
 // cancellation-free derivative of its own).
 func (m *Manager) warmContextCtx(ctx context.Context, contextID string) {
 	m.mu.RLock()
 	engine := m.retrieval
-	fc := m.contexts[contextID]
+	fc := warmSnapshot(m.contexts[contextID])
 	m.mu.RUnlock()
 	if engine == nil || !engine.Enabled() || fc == nil {
 		return
