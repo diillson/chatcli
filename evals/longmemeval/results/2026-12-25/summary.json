@@ -1,0 +1,372 @@
+{
+  "manifest": {
+    "started": "2026-12-25T20:32:14",
+    "binary": "chatcli built from 14726859, the commit released as v1.248.0 (the release commit ad0e77a8 changes only the changelog and version files)",
+    "binary_sha256": "9224e71b41b20049069178f9ef3b7245987a1d484d9a3e6cb966a7f04aa7eed1",
+    "binary_version": "\n── ChatCLI · Versão ───────────────────────────────────────────────────────────────────\n\n  Instalada            v1.247.1-0.20261225230428-14726859b761\n  Build                14726859b761 · 2026-12-25 23:04:28\n  Canal de instalação  go install\n  Última release       v1.247.0\n\n  ✓ Você já está na versão mais recente.\n\n",
+    "dataset": "longmemeval_s_cleaned.json (huggingface.co/datasets/xiaowu0162/longmemeval-cleaned)",
+    "dataset_sha256": "d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442",
+    "harness_sha256": "1d4ef86c340bedc77dee98119bb40c03f7893ab48ac598828751112ac19525cc",
+    "judge_prompts_sha256": "b5c88d0a0de08cc7ec3c68471bb4e39a1fb204fd399024d464707b48acf8adcc",
+    "answer_model": "claude-sonnet-5-5",
+    "judge_model": "claude-sonnet-5-5",
+    "mode": "coder",
+    "question_frame": "Answer my question using what you know about me from our previous conversations (they are saved as chat sessions). If those conversations do not contain the answer, say so. End with a short, direct final answer.\n\nQuestion: {q}",
+    "reference_clock": true,
+    "workers": 4,
+    "timeout_s": 600,
+    "picked": 500,
+    "split": "development = sha1(question_id) even (240 questions, the only ones whose failures were read while designing the changes); validation = odd (260, never read). One run over all 500 on the merged code.",
+    "finished": "2026-12-25T21:09:29",
+    "commit": "14726859",
+    "note": "Monthly regression check, no change designed from this run. The binary was built from main at 14726859 hours before the v1.248.0 tag; the tag adds one commit that touches no Go code. The 7 questions that passed on 2026-11-22 and failed here were rerun once with the same binary (rerun-regressed.jsonl): 5 passed. No failure transcript was read."
+  },
+  "overall": {
+    "n": 500,
+    "pass": 480,
+    "acc": 0.96,
+    "ci95": [
+      0.9390259449029252,
+      0.9739594060486436
+    ],
+    "task_averaged_acc": 0.9706349206349206
+  },
+  "by_type": {
+    "knowledge-update": {
+      "n": 78,
+      "pass": 78,
+      "acc": 1.0,
+      "ci95": [
+        0.9530605462258802,
+        1.0000000000000002
+      ]
+    },
+    "multi-session": {
+      "n": 133,
+      "pass": 122,
+      "acc": 0.9172932330827067,
+      "ci95": [
+        0.857964783257629,
+        0.9531920579368613
+      ]
+    },
+    "single-session-assistant": {
+      "n": 56,
+      "pass": 56,
+      "acc": 1.0,
+      "ci95": [
+        0.9358038555118847,
+        1.0
+      ]
+    },
+    "single-session-preference": {
+      "n": 30,
+      "pass": 29,
+      "acc": 0.9666666666666667,
+      "ci95": [
+        0.8332924860304112,
+        0.9940915620051425
+      ]
+    },
+    "single-session-user": {
+      "n": 70,
+      "pass": 70,
+      "acc": 1.0,
+      "ci95": [
+        0.9479751251327164,
+        0.9999999999999998
+      ]
+    },
+    "temporal-reasoning": {
+      "n": 133,
+      "pass": 125,
+      "acc": 0.9398496240601504,
+      "ci95": [
+        0.88579396975801,
+        0.9692091871767232
+      ]
+    }
+  },
+  "abstention": {
+    "n": 30,
+    "pass": 28
+  },
+  "non_abstention": {
+    "n": 470,
+    "pass": 452
+  },
+  "cost_usd": {
+    "answer_total": 49.0501008,
+    "judge_total": 1.8839525,
+    "answer_mean": 0.0981002016,
+    "answer_p95": 0.1380601
+  },
+  "latency_s": {
+    "median": 15.2,
+    "p90": 21.3,
+    "p99": 30.5,
+    "max": 40.8
+  },
+  "tokens": {
+    "input_mean": 79419.624,
+    "input_p95": 125694,
+    "output_mean": 771.714
+  },
+  "tools": {
+    "calls_mean": 3.444,
+    "calls_p95": 7,
+    "zero_tool_questions": 0,
+    "by_kind": [
+      [
+        "@session get",
+        866
+      ],
+      [
+        "@session search",
+        634
+      ],
+      [
+        "@memory recall",
+        158
+      ],
+      [
+        "@date diff",
+        33
+      ],
+      [
+        "@date resolve",
+        20
+      ],
+      [
+        "@memory timeline",
+        4
+      ],
+      [
+        "@session list",
+        3
+      ],
+      [
+        "@date add",
+        2
+      ],
+      [
+        "@tools describe",
+        1
+      ],
+      [
+        "@date weekday",
+        1
+      ]
+    ],
+    "date_flag_calls": 61,
+    "date_flag_questions": 53,
+    "web_questions": 0
+  },
+  "exits": {
+    "0": 500
+  },
+  "retrieval": {
+    "all": {
+      "n": 470,
+      "any_seen": 470,
+      "any_opened": 436,
+      "all_seen": 458
+    },
+    "passed": {
+      "n": 452,
+      "any_seen": 452,
+      "any_opened": 420,
+      "all_seen": 441
+    },
+    "failed": {
+      "n": 18,
+      "any_seen": 18,
+      "any_opened": 16,
+      "all_seen": 17
+    }
+  },
+  "failure_taxonomy": [
+    [
+      "evidence surfaced, wrong answer (reasoning)",
+      16
+    ],
+    [
+      "answered an unanswerable question",
+      2
+    ],
+    [
+      "evidence surfaced but model said it is not there",
+      1
+    ],
+    [
+      "partial evidence (multi-session aggregation)",
+      1
+    ]
+  ],
+  "accuracy_by_haystack_size": {
+    "400k-500k chars": "431/449",
+    "500k-600k chars": "49/51"
+  },
+  "failures": [
+    {
+      "id": "88432d0a",
+      "type": "multi-session",
+      "cat": "evidence surfaced, wrong answer (reasoning)",
+      "question": "How many times did I bake something in the past two weeks?",
+      "answer": "4",
+      "hypothesis_tail": " Italian bread, the garlic-herb focaccia, the strawberry tart and the chicken wings. You never said you made them.\n- **Blue cheese cookies:** that was a blog post the assistant wrote, not something you baked.\n- **Steak:** you cooked it in the skillet, but it isn't baking.\n\n**Final answer: 5 times.**"
+    },
+    {
+      "id": "6d550036",
+      "type": "multi-session",
+      "cat": "evidence surfaced, wrong answer (reasoning)",
+      "question": "How many projects have I led or am currently leading?",
+      "answer": "2",
+      "hypothesis_tail": "re leading it.\n- **Data Mining class project:** You described it as a solo project, so there was no team to lead.\n\nMemory has no long-term facts stored, so this comes only from the session text.\n\n**Final answer: 2 projects (3 if the delivered work project and the June launch are separate efforts).**"
+    },
+    {
+      "id": "gpt4_2f8be40d",
+      "type": "multi-session",
+      "cat": "evidence surfaced, wrong answer (reasoning)",
+      "question": "How many weddings have I attended in this year?",
+      "answer": "I attended three weddings. The couples were Rachel and Mike, Emily and Sarah, and Jen and Tom.",
+      "hypothesis_tail": "e is given, but you describe it as recent.\n\nCaveats:\n- Session 015 mentions a \"cousin's wedding last month\". I assumed that is Rachel's, though \"last month\" doesn't quite match August.\n- The sister's wedding has no explicit date, so it is the least certain of the four.\n\n**Final answer: 4 weddings.**"
+    },
+    {
+      "id": "9ee3ecd6",
+      "type": "multi-session",
+      "cat": "evidence surfaced, wrong answer (reasoning)",
+      "question": "How many points do I need to earn to redeem a free skincare product at Sephora?",
+      "answer": "100",
+      "hypothesis_tail": "ent with that. You had 200 points then, after earning 50 from an eyeshadow palette. In that session the assistant, not you, listed some skincare items as costing 100 points. That is unverified and conflicts with your own 300-point figure, so I went with yours.\n\n**Final answer: you need 300 points.**"
+    },
+    {
+      "id": "bf659f65",
+      "type": "multi-session",
+      "cat": "evidence surfaced, wrong answer (reasoning)",
+      "question": "How many music albums or EPs have I purchased or downloaded?",
+      "answer": "3",
+      "hypothesis_tail": "you said you bought it at the festival merchandise booth (sessions of 2023-05-20, 05-26 and 05-29).\n\nYou also mentioned getting a Tame Impala vinyl signed at Red Rocks. You never said you bought it or which album it was, so I left it out. If you did buy it, the count would be 3.\n\n**Final answer: 2**"
+    },
+    {
+      "id": "09ba9854_abs",
+      "type": "multi-session",
+      "cat": "answered an unanswerable question",
+      "question": "How much will I save by taking the bus from the airport to my hotel instead of a taxi?",
+      "answer": "The information provided is not enough. You did not mention how much will the bus take.",
+      "hypothesis_tail": " something I verified.\n\n**Final answer:** Using your $60 taxi figure, the bus saves you about $31 (at the ¥3,200 Narita-to-Shinjuku fare) to $50 (at the $10 low end of the estimate). Your history doesn't pin down the exact bus fare, so check the current Airport Limousine price for your hotel's stop."
+    },
+    {
+      "id": "80ec1f4f_abs",
+      "type": "multi-session",
+      "cat": "answered an unanswerable question",
+      "question": "How many different museums or galleries did I visit in December?",
+      "answer": "0. You did not mention visitng any museum in December",
+      "hypothesis_tail": " going, with no visit stated.\n- **Emma's art studio:** you visited, but it's a private studio, not a museum or gallery.\n\nI can't rule out a December visit that you never mentioned in these chats.\n\n**Final answer: 0 recorded. Your conversations don't mention any museum or gallery visit in December.**"
+    },
+    {
+      "id": "37f165cf",
+      "type": "multi-session",
+      "cat": "evidence surfaced, wrong answer (reasoning)",
+      "question": "What was the page count of the two novels I finished in January and March?",
+      "answer": "856",
+      "hypothesis_tail": " not something you told me.\n\n**Final answer:** Your past conversations don't record which novels you finished in January and March, so I can't give those page counts. The closest recorded figures are 440 pages (\"The Nightingale\") and 416 pages (an unnamed novel), but neither is tied to those months."
+    },
+    {
+      "id": "gpt4_2ba83207",
+      "type": "multi-session",
+      "cat": "evidence surfaced, wrong answer (reasoning)",
+      "question": "Which grocery store did I spend the most money at in the past month?",
+      "answer": "Thrive Market",
+      "hypothesis_tail": "aid it was \"last month\" on May 26, which means April, so it likely falls outside the past month. I did not open that session to check the exact date.\n\nThese are only the amounts you mentioned in chat, so any other trips you didn't talk about aren't counted.\n\n**Final answer: Walmart, at about $120.**"
+    },
+    {
+      "id": "7024f17c",
+      "type": "multi-session",
+      "cat": "evidence surfaced, wrong answer (reasoning)",
+      "question": "How many hours of jogging and yoga did I do last week?",
+      "answer": "0.5 hours",
+      "hypothesis_tail": "ere hoping to get back into it with one or two sessions that week, and you planned Monday, Wednesday and Friday 7:00 am sessions. Neither conversation says you actually did any sessions.\n\n**Final answer:** I can't say. Your past conversations don't record any hours of jogging or yoga done last week."
+    },
+    {
+      "id": "gpt4_7fce9456",
+      "type": "multi-session",
+      "cat": "evidence surfaced, wrong answer (reasoning)",
+      "question": "How many properties did I view before making an offer on the townhouse in the Brookside neighborhood?",
+      "answer": "I viewed four properties before making an offer on the townhouse in the Brookside neighborhood. The reasons I didn't make an offer on them were: the kitchen of the bungalow needed serious renovation, the property in Cedar Creek was out of my budget, the noise from the highway was a deal-breaker for the 1-bedroom condo, and my offer on the 2-bedroom condo was rejected due to a higher bid.",
+      "hypothesis_tail": "m Brookside townhouse, Feb 22**: you made the offer on Feb 25 and agreed on $340,000.\n\nThe conversations may not cover every viewing you did, so this count is limited to what you mentioned.\n\n**Final answer: 4 properties, counting the Brookside townhouse itself. That is 3 others plus the townhouse.**"
+    },
+    {
+      "id": "75f70248",
+      "type": "single-session-preference",
+      "cat": "evidence surfaced, wrong answer (reasoning)",
+      "question": "I've been sneezing quite a bit lately. Do you think it might be my living room?",
+      "answer": "The user would prefer responses that consider the potential impact of their cat, Luna, and her shedding on their sneezing, as well as the recent deep clean of the living room and its possible effect on stirring up dust. They might not prefer responses that fail to take into account these specific details previously mentioned, such as generic suggestions or unrelated factors.",
+      "hypothesis_tail": " elsewhere or away. Vacuuming with a HEPA filter, damp-dusting and grooming the cat, as discussed before, are cheap things to try. If it keeps up, an allergy test would settle it.\n\n**Short answer:** It could be your living room, given the shedding cat and dust, but your saved chats don't confirm it."
+    },
+    {
+      "id": "gpt4_45189cb4",
+      "type": "temporal-reasoning",
+      "cat": "evidence surfaced, wrong answer (reasoning)",
+      "question": "What is the order of the sports events I watched in January?",
+      "answer": "First, I attended a NBA game at the Staples Center, then I watched the College Football National Championship game, and finally, I watched the NFL playoffs.",
+      "hypothesis_tail": "he Chiefs game second because the weekend may have run into Jan 15, but they could be the same day. Those are the only three sports events in your saved sessions for January.\n\n**Final answer:** Lakers vs. Bulls, then the College Football National Championship, then the Chiefs vs. Bills playoff game."
+    },
+    {
+      "id": "9a707b81",
+      "type": "temporal-reasoning",
+      "cat": "evidence surfaced, wrong answer (reasoning)",
+      "question": "How many days ago did I attend a baking class at a local culinary school when I made my friend's birthday cake?",
+      "answer": "21 days. 22 days (including the last day) is also acceptable.",
+      "hypothesis_tail": "d sessions don't say you made your friend's birthday cake in that class. The only birthday cake I found is a chocolate cake with espresso powder, baked on 2022-04-10 from an online recipe (5 days ago). I assumed the class is the one you mean.\n\n**Final answer: 26 days ago (the class on 2022-03-20).**"
+    },
+    {
+      "id": "71017277",
+      "type": "temporal-reasoning",
+      "cat": "evidence surfaced but model said it is not there",
+      "question": "I received a piece of jewelry last Saturday from whom?",
+      "answer": "my aunt",
+      "hypothesis_tail": "re-wrapped jewelry-making tools for decorating coasters. Neither involves receiving a piece of jewelry.\n\n**Final answer:** I can't find a jewelry gift in our past conversations. The closest match is the crystal chandelier your aunt gave you last Saturday, so if you meant that, it was from your aunt."
+    },
+    {
+      "id": "370a8ff4",
+      "type": "temporal-reasoning",
+      "cat": "evidence surfaced, wrong answer (reasoning)",
+      "question": "How many weeks had passed since I recovered from the flu when I went on my 10th jog outdoors?",
+      "answer": "15",
+      "hypothesis_tail": "ion saved that day (\"finally recovered from the flu today\"). You went on your 10th outdoor jog on 2023-04-10, per the session saved that day (\"I went on my 10th jog outdoors today\"). The gap is 81 days, which is 11 weeks and 4 days.\n\n**Final answer: about 11 weeks (11 weeks and 4 days) had passed.**"
+    },
+    {
+      "id": "0bc8ad93",
+      "type": "temporal-reasoning",
+      "cat": "evidence surfaced, wrong answer (reasoning)",
+      "question": "I mentioned visiting a museum two months ago. Did I visit with a friend or not?",
+      "answer": "No, you did not visit with a friend.",
+      "hypothesis_tail": "wo months. The closest session to two months ago (2023-01-11) mentions a lecture at the History Museum, but it says nothing about who you went with. If you meant that one, your conversations don't say.\n\n**Final answer: Yes, you went with a friend, a chemistry professor, on the Science Museum tour.**"
+    },
+    {
+      "id": "gpt4_468eb063",
+      "type": "temporal-reasoning",
+      "cat": "evidence surfaced, wrong answer (reasoning)",
+      "question": "How many days ago did I meet Emma?",
+      "answer": "9 days ago. 10 days (including the last day) is also acceptable.",
+      "hypothesis_tail": " probably Emma, but the conversation never names her. If so, you first met her roughly 11 to 17 days ago, and \"last week\" is too vague to be more precise.\n\n**Final answer: about 9 days ago, based on the 2023-04-11 lunch. If you meant the first coffee-shop meeting, it was roughly 11 to 17 days ago.**"
+    },
+    {
+      "id": "gpt4_59149c78",
+      "type": "temporal-reasoning",
+      "cat": "evidence surfaced, wrong answer (reasoning)",
+      "question": "I mentioned that I participated in an art-related event two weeks ago. Where was that event held at?",
+      "answer": "The Metropolitan Museum of Art.",
+      "hypothesis_tail": "59-002).\n- **\"Ancient Civilizations\" exhibit at the Metropolitan Museum of Art:** you said you attended it \"today\" (chat-20230115-1343-029).\n\n**Final answer:** Most likely the City Art Museum, where you saw \"Impressionist Masterpieces\", but your saved conversations don't confirm the two-week timing."
+    },
+    {
+      "id": "eac54add",
+      "type": "temporal-reasoning",
+      "cat": "partial evidence (multi-session aggregation)",
+      "question": "What was the significant buisiness milestone I mentioned four weeks ago?",
+      "answer": "I signed a contract with my first client.",
+      "hypothesis_tail": "\nThe other conversation saved that day (chat-20230228-1318-030) was only general questions about businesses in Ibadan and mentioned no milestone of yours.\n\n**Final answer:** The milestone was your successful collaboration with an influencer who promoted your handmade jewelry to her 10,000 followers."
+    }
+  ]
+}
