@@ -199,6 +199,7 @@ O `chatcli eval` roda suítes YAML contra o binário real num sandbox, avaliadas
 | One-shot e pipes | `chatcli -p "…"` | scripts, CI, `git diff \| chatcli -p …` |
 | UI no navegador | `/web` ou `chatcli web` | a mesma sessão do terminal, mais uma sala do time que mostra os agentes trabalhando e conversando entre si, ao vivo, onde você cria os seus agentes e gerencia o board, e uma aba **Visões** com o dash ao vivo, as decisões do agente, os grafos de tarefas e os grafos da memória e da conversa, cada uma dizendo como ligar |
 | Editores (ACP) | `chatcli acp` | Zed e outros clientes ACP |
+| Terminal Hyper | [`chatcli-plugin`](https://github.com/diillson/chatcli-plugin) | blocos de comando, comandos a partir de uma descrição, correção em um clique de comandos que falharam e o agente em um painel lateral ([docs](https://chatcli.edilsonfreitas.com/pt/terminal/overview)) |
 | Qualquer cliente MCP | `chatcli mcp-server` | todas as tools, os loops de agente, skills como prompts |
 | Apps de chat | `/gateway start` | Telegram, Slack, Discord, WhatsApp, webhooks |
 | Backend compartilhado | `chatcli server` | gRPC com TLS 1.3, JWT e papéis |
