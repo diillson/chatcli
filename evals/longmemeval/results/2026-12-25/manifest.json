@@ -1,0 +1,22 @@
+{
+  "started": "2026-12-25T20:32:14",
+  "binary": "chatcli built from 14726859, the commit released as v1.248.0 (the release commit ad0e77a8 changes only the changelog and version files)",
+  "binary_sha256": "9224e71b41b20049069178f9ef3b7245987a1d484d9a3e6cb966a7f04aa7eed1",
+  "binary_version": "\n── ChatCLI · Versão ───────────────────────────────────────────────────────────────────\n\n  Instalada            v1.247.1-0.20261225230428-14726859b761\n  Build                14726859b761 · 2026-12-25 23:04:28\n  Canal de instalação  go install\n  Última release       v1.247.0\n\n  ✓ Você já está na versão mais recente.\n\n",
+  "dataset": "longmemeval_s_cleaned.json (huggingface.co/datasets/xiaowu0162/longmemeval-cleaned)",
+  "dataset_sha256": "d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442",
+  "harness_sha256": "1d4ef86c340bedc77dee98119bb40c03f7893ab48ac598828751112ac19525cc",
+  "judge_prompts_sha256": "b5c88d0a0de08cc7ec3c68471bb4e39a1fb204fd399024d464707b48acf8adcc",
+  "answer_model": "claude-sonnet-5-5",
+  "judge_model": "claude-sonnet-5-5",
+  "mode": "coder",
+  "question_frame": "Answer my question using what you know about me from our previous conversations (they are saved as chat sessions). If those conversations do not contain the answer, say so. End with a short, direct final answer.\n\nQuestion: {q}",
+  "reference_clock": true,
+  "workers": 4,
+  "timeout_s": 600,
+  "picked": 500,
+  "split": "development = sha1(question_id) even (240 questions, the only ones whose failures were read while designing the changes); validation = odd (260, never read). One run over all 500 on the merged code.",
+  "finished": "2026-12-25T21:09:29",
+  "commit": "14726859",
+  "note": "Monthly regression check, no change designed from this run. The binary was built from main at 14726859 hours before the v1.248.0 tag; the tag adds one commit that touches no Go code. The 7 questions that passed on 2026-11-22 and failed here were rerun once with the same binary (rerun-regressed.jsonl): 5 passed. No failure transcript was read."
+}
