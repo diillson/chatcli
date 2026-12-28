@@ -31,9 +31,11 @@ type Manager struct {
 	// retrievedBudgetChars bounds the retrieved passages per turn (0 = default).
 	retrievedBudgetChars int
 	// warming single-flights WarmContext per context id.
-	warmMu           sync.Mutex
-	warming          map[string]bool
-	warmCtx          context.Context
+	warmMu  sync.Mutex
+	warming map[string]bool
+	warmCtx context.Context
+	// warmWG counts the warm-ups in flight, for WaitWarm.
+	warmWG           sync.WaitGroup
 	contexts         map[string]*FileContext      // ID -> FileContext
 	attachedContexts map[string][]AttachedContext // SessionID -> AttachedContexts
 	Storage          *Storage
@@ -1144,6 +1146,15 @@ func (m *Manager) WarmContext(contextID string) {
 	m.warmContextCtx(ctx, contextID)
 }
 
+// WaitWarm blocks until the warm-ups in flight have finished. A warm-up
+// writes the vector index under the manager's storage directory, so
+// whoever is about to remove that directory — a test's cleanup, most of
+// all — waits here first. The caller must not start a new attach or
+// refresh while it waits.
+func (m *Manager) WaitWarm() {
+	m.warmWG.Wait()
+}
+
 // warmSnapshot copies the parts of a context the background warm-up
 // reads, so the warm-up never shares memory with a refresh that rewrites
 // the stored context in place while it runs. A refresh replaces the
@@ -1180,8 +1191,10 @@ func (m *Manager) warmContextCtx(ctx context.Context, contextID string) {
 		return
 	}
 	m.warming[contextID] = true
+	m.warmWG.Add(1)
 	m.warmMu.Unlock()
 	go func() {
+		defer m.warmWG.Done()
 		defer func() {
 			m.warmMu.Lock()
 			delete(m.warming, contextID)
