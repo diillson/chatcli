@@ -26,6 +26,10 @@ func newContextTestCLI(t *testing.T) (*ChatCLI, string) {
 		t.Fatalf("NewContextHandler: %v", err)
 	}
 	handler.GetManager().AttachEmbeddingProvider(embedding.NewNull())
+	// A warm-up still writing the vector index would race the removal of
+	// the temporary home. Registered after that directory was created, so
+	// it runs before the directory is removed.
+	t.Cleanup(handler.GetManager().WaitWarm)
 
 	corpus := filepath.Join(t.TempDir(), "docs.jsonl")
 	lines := strings.Join([]string{
