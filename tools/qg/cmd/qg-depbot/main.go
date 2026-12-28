@@ -47,8 +47,10 @@ func main() {
 		os.Exit(policyFromStdin())
 	}
 
-	_, err := depbot.Run(&ghForge{base: *base}, depbot.Options{
+	forge := &ghForge{base: *base}
+	_, err := depbot.Run(forge, depbot.Options{
 		Required: lines(os.Getenv("DEPBOT_REQUIRED_CHECKS")),
+		Modules:  forge,
 		DryRun:   *dryRun,
 		Log:      os.Stdout,
 	})

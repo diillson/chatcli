@@ -101,7 +101,7 @@ func TestRunWaitsForACompatibleControllerRuntime(t *testing.T) {
 	f.files = map[string]string{"#1 operator/go.mod": operatorMod("v0.38.0", "v0.25.3")}
 	f.modules = map[string]string{"sigs.k8s.io/controller-runtime@v0.25.3": runtimeMod("v0.37.0")}
 
-	outs, err := Run(f, Options{Required: required})
+	outs, err := Run(f, Options{Required: required, Modules: f})
 	require.NoError(t, err)
 	// Neither labeled nor updated, and it does not hold the lane: #2 merges.
 	assert.Equal(t, []string{"merge #2"}, f.calls)
@@ -124,7 +124,7 @@ func TestRunMergesKubernetesOnceControllerRuntimeCatchesUp(t *testing.T) {
 	f.files = map[string]string{"#1 operator/go.mod": operatorMod("v0.38.0", "v0.26.0")}
 	f.modules = map[string]string{"sigs.k8s.io/controller-runtime@v0.26.0": runtimeMod("v0.38.0")}
 
-	outs, err := Run(f, Options{Required: required})
+	outs, err := Run(f, Options{Required: required, Modules: f})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"merge #1"}, f.calls)
 	assert.Equal(t, ActionMerge, outs[0].Action)
@@ -138,11 +138,20 @@ func TestRunDoesNotGuessWhenCompatibilityCannotBeRead(t *testing.T) {
 	f.diffs[1] = kubeBump
 	f.files = map[string]string{"#1 operator/go.mod": operatorMod("v0.38.0", "v0.25.3")}
 
-	outs, err := Run(f, Options{Required: required})
+	outs, err := Run(f, Options{Required: required, Modules: f})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "kubernetes compatibility")
 	assert.Empty(t, f.calls)
 	assert.Empty(t, outs)
+}
+
+func TestRunNeverSkipsTheRuleForLackOfAReader(t *testing.T) {
+	f := newFake(PR{Number: 1, Labels: []string{DepsLabel}})
+	f.diffs[1] = kubeBump
+	_, err := Run(f, Options{Required: required})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "no module reader configured")
+	assert.Empty(t, f.calls)
 }
 
 func TestReportBodyForIncompatible(t *testing.T) {

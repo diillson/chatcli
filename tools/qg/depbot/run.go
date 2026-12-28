@@ -41,11 +41,6 @@ type Forge interface {
 	Checks(pr PR) ([]Check, error)
 	// BehindBy reports how many base-branch commits the head lacks.
 	BehindBy(pr PR) (int, error)
-	// FileAtHead returns a file of the repository as it is on the head
-	// commit of the pull request.
-	FileAtHead(pr PR, path string) (string, error)
-	// ModuleGoMod returns the go.mod of a published module version.
-	ModuleGoMod(module, version string) (string, error)
 	AddLabel(pr PR, label string) error
 	UpdateBranch(pr PR) error
 	// Merge must refuse when the head is no longer pr.HeadSHA.
@@ -54,6 +49,16 @@ type Forge interface {
 	// every pass with the current text and must not notify when the text
 	// has not changed.
 	Report(pr PR, body string) error
+}
+
+// Modules is what the compatibility rule reads: the repository as a pull
+// request leaves it, and the manifests of published module versions.
+type Modules interface {
+	// FileAtHead returns a file of the repository as it is on the head
+	// commit of the pull request.
+	FileAtHead(pr PR, path string) (string, error)
+	// ModuleGoMod returns the go.mod of a published module version.
+	ModuleGoMod(module, version string) (string, error)
 }
 
 // Action is what the runner does with one pull request.
@@ -117,6 +122,10 @@ type Outcome struct {
 type Options struct {
 	// Required lists checks that must be present and successful.
 	Required []string
+	// Modules feeds the Kubernetes compatibility rule. A pull request
+	// that moves those libraries is an error without it: the rule is
+	// never skipped silently.
+	Modules Modules
 	// DryRun evaluates and logs without labeling, updating, merging or
 	// reporting.
 	DryRun bool
@@ -198,7 +207,7 @@ func evaluate(f Forge, pr PR, opt Options) (Outcome, error) {
 	if policy.TouchesKubernetes() {
 		// Before the label and the branch update: both would start a CI
 		// run whose failure is already known.
-		reasons, err := checkOperatorKubernetes(f, pr)
+		reasons, err := checkOperatorKubernetes(opt.Modules, pr)
 		if err != nil {
 			return out, fmt.Errorf("kubernetes compatibility: %w", err)
 		}
@@ -230,8 +239,11 @@ func evaluate(f Forge, pr PR, opt Options) (Outcome, error) {
 
 // checkOperatorKubernetes applies KubernetesCompat to the operator module as the
 // pull request leaves it.
-func checkOperatorKubernetes(f Forge, pr PR) ([]string, error) {
-	manifest, err := f.FileAtHead(pr, KubeManifest)
+func checkOperatorKubernetes(m Modules, pr PR) ([]string, error) {
+	if m == nil {
+		return nil, errors.New("no module reader configured")
+	}
+	manifest, err := m.FileAtHead(pr, KubeManifest)
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", KubeManifest, err)
 	}
@@ -239,7 +251,7 @@ func checkOperatorKubernetes(f Forge, pr PR) ([]string, error) {
 	if leader == "" {
 		return nil, nil
 	}
-	leaderGoMod, err := f.ModuleGoMod(KubeLeader, leader)
+	leaderGoMod, err := m.ModuleGoMod(KubeLeader, leader)
 	if err != nil {
 		return nil, fmt.Errorf("read go.mod of %s %s: %w", KubeLeader, leader, err)
 	}
