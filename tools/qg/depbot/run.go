@@ -51,12 +51,26 @@ type Forge interface {
 	Report(pr PR, body string) error
 }
 
+// Modules is what the compatibility rule reads: the repository as a pull
+// request leaves it, and the manifests of published module versions.
+type Modules interface {
+	// FileAtHead returns a file of the repository as it is on the head
+	// commit of the pull request.
+	FileAtHead(pr PR, path string) (string, error)
+	// ModuleGoMod returns the go.mod of a published module version.
+	ModuleGoMod(module, version string) (string, error)
+}
+
 // Action is what the runner does with one pull request.
 type Action string
 
 const (
 	// ActionHold: the diff is not a plain bump; a human decides.
 	ActionHold Action = "hold"
+	// ActionIncompatible: the bumps are plain, but the versions do not
+	// work together until an upstream release catches up. Nothing is
+	// spent on the pull request and nobody has anything to fix.
+	ActionIncompatible Action = "incompatible"
 	// ActionLabel: apply deps:approved so Quality Gate Floor 4 accepts
 	// the go.mod change the policy just verified.
 	ActionLabel Action = "label"
@@ -108,6 +122,10 @@ type Outcome struct {
 type Options struct {
 	// Required lists checks that must be present and successful.
 	Required []string
+	// Modules feeds the Kubernetes compatibility rule. A pull request
+	// that moves those libraries is an error without it: the rule is
+	// never skipped silently.
+	Modules Modules
 	// DryRun evaluates and logs without labeling, updating, merging or
 	// reporting.
 	DryRun bool
@@ -186,6 +204,18 @@ func evaluate(f Forge, pr PR, opt Options) (Outcome, error) {
 		out.Action, out.Detail = ActionHold, policy.Reasons
 		return out, nil
 	}
+	if policy.TouchesKubernetes() {
+		// Before the label and the branch update: both would start a CI
+		// run whose failure is already known.
+		reasons, err := checkOperatorKubernetes(opt.Modules, pr)
+		if err != nil {
+			return out, fmt.Errorf("kubernetes compatibility: %w", err)
+		}
+		if len(reasons) > 0 {
+			out.Action, out.Detail = ActionIncompatible, reasons
+			return out, nil
+		}
+	}
 	checks, err := f.Checks(pr)
 	if err != nil {
 		return out, fmt.Errorf("checks: %w", err)
@@ -205,6 +235,27 @@ func evaluate(f Forge, pr PR, opt Options) (Outcome, error) {
 		out.Detail = []string{fmt.Sprintf("%d commit(s) behind the base branch", behind)}
 	}
 	return out, nil
+}
+
+// checkOperatorKubernetes applies KubernetesCompat to the operator module as the
+// pull request leaves it.
+func checkOperatorKubernetes(m Modules, pr PR) ([]string, error) {
+	if m == nil {
+		return nil, errors.New("no module reader configured")
+	}
+	manifest, err := m.FileAtHead(pr, KubeManifest)
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", KubeManifest, err)
+	}
+	leader := LeaderVersion(manifest)
+	if leader == "" {
+		return nil, nil
+	}
+	leaderGoMod, err := m.ModuleGoMod(KubeLeader, leader)
+	if err != nil {
+		return nil, fmt.Errorf("read go.mod of %s %s: %w", KubeLeader, leader, err)
+	}
+	return KubernetesCompat(manifest, leaderGoMod), nil
 }
 
 func prefixed(prefix string, items []string) []string {
@@ -241,8 +292,8 @@ func apply(f Forge, out Outcome, opt Options) error {
 // ReportMarker identifies the runner's comment on a pull request.
 const ReportMarker = "<!-- dependabot-automerge -->"
 
-// ReportBody renders the comment for an outcome. Only the two states that
-// need a human produce text; for every other state it returns "", which
+// ReportBody renders the comment for an outcome. Only the states a person
+// would otherwise have to work out produce text; for every other state it returns "", which
 // tells the forge to leave the pull request without a comment (or to
 // retire the one a previous pass left).
 func ReportBody(out Outcome) string {
@@ -250,6 +301,8 @@ func ReportBody(out Outcome) string {
 	switch out.Action {
 	case ActionHold:
 		headline = "**Held for review.** This pull request is not a plain version bump, so it will not be merged automatically:"
+	case ActionIncompatible:
+		headline = "**Waiting for a compatible release.** These versions do not work together yet, so the branch is not updated and no CI is spent on it. There is nothing to fix by hand: when Dependabot adds the matching release to this pull request, it merges on its own:"
 	case ActionFailed:
 		headline = "**Not merged: checks failed** on an up-to-date branch. Once they pass, the next run merges it:"
 	default:

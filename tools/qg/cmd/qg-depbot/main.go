@@ -30,6 +30,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -46,8 +47,10 @@ func main() {
 		os.Exit(policyFromStdin())
 	}
 
-	_, err := depbot.Run(&ghForge{base: *base}, depbot.Options{
+	forge := &ghForge{base: *base}
+	_, err := depbot.Run(forge, depbot.Options{
 		Required: lines(os.Getenv("DEPBOT_REQUIRED_CHECKS")),
+		Modules:  forge,
 		DryRun:   *dryRun,
 		Log:      os.Stdout,
 	})
@@ -146,6 +149,38 @@ func (f *ghForge) OpenPRs() ([]depbot.PR, error) {
 func (f *ghForge) Diff(pr depbot.PR) (string, error) {
 	out, err := gh("pr", "diff", num(pr))
 	return string(out), err
+}
+
+func (f *ghForge) FileAtHead(pr depbot.PR, path string) (string, error) {
+	out, err := gh("api", "-H", "Accept: application/vnd.github.raw",
+		"repos/{owner}/{repo}/contents/"+path+"?ref="+pr.HeadSHA)
+	return string(out), err
+}
+
+// moduleRE and moduleVersionRE bound what is handed to the go command: a
+// module path and a version as they appear in a go.mod require entry.
+var (
+	moduleRE        = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._~/-]*$`)
+	moduleVersionRE = regexp.MustCompile(`^v[0-9][0-9A-Za-z.+-]*$`)
+)
+
+func (f *ghForge) ModuleGoMod(module, version string) (string, error) {
+	if !moduleRE.MatchString(module) || !moduleVersionRE.MatchString(version) {
+		return "", fmt.Errorf("not a module version: %s@%s", module, version)
+	}
+	cmd := exec.Command("go", "mod", "download", "-json", module+"@"+version) // #nosec G204 -- fixed binary; module and version are matched against the patterns above
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("go mod download %s@%s: %w: %s", module, version, err, strings.TrimSpace(stderr.String()))
+	}
+	var info struct{ GoMod string }
+	if err := json.Unmarshal(out, &info); err != nil {
+		return "", fmt.Errorf("go mod download %s@%s: %w", module, version, err)
+	}
+	content, err := os.ReadFile(info.GoMod) // #nosec G304 -- path reported by the go command, inside the module cache
+	return string(content), err
 }
 
 func (f *ghForge) Checks(pr depbot.PR) ([]depbot.Check, error) {
