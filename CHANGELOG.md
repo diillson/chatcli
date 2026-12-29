@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.248.1](https://github.com/diillson/chatcli/compare/v1.248.0...v1.248.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **context:** let callers wait for the embedding warm-up ([#2140](https://github.com/diillson/chatcli/issues/2140)) ([d313fe8](https://github.com/diillson/chatcli/commit/d313fe872e0e6d2a01d3aab12dd07c5c1918dd3d))
+
 ## [1.248.0](https://github.com/diillson/chatcli/compare/v1.247.0...v1.248.0) (2026-12-25)
 
 
