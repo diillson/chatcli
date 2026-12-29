@@ -110,8 +110,28 @@ type fakeForge struct {
 	behind map[int]int
 	fail   map[string]error
 
+	// files holds repository files at a head commit, keyed "#<pr> <path>";
+	// modules holds published go.mod files, keyed "<module>@<version>".
+	files   map[string]string
+	modules map[string]string
+
 	calls   []string
 	reports map[int]string
+}
+
+func (f *fakeForge) FileAtHead(pr PR, path string) (string, error) {
+	key := fmt.Sprintf("#%d %s", pr.Number, path)
+	if content, ok := f.files[key]; ok {
+		return content, nil
+	}
+	return "", fmt.Errorf("no file %s", key)
+}
+
+func (f *fakeForge) ModuleGoMod(module, version string) (string, error) {
+	if content, ok := f.modules[module+"@"+version]; ok {
+		return content, nil
+	}
+	return "", fmt.Errorf("no module %s@%s", module, version)
 }
 
 func (f *fakeForge) record(op string, pr PR) error {

@@ -228,10 +228,16 @@ arrive on their own.
 
 The Kubernetes libraries have their own pull request because they only work
 as a set: a new `k8s.io` minor does not compile in the operator until
-`sigs.k8s.io/controller-runtime` publishes a release built against it. Until
-then that pull request stays open with failing checks and the other Go bumps
-merge as usual; when the matching controller-runtime release appears,
-Dependabot adds it to the same pull request and it merges on its own.
+`sigs.k8s.io/controller-runtime` publishes a release built against it.
+Dependabot proposes the new minor anyway, so the auto-merge recognizes that
+pull request (`tools/qg/depbot/compat.go`): it reads the `go.mod` of the
+controller-runtime release the operator would be left with and, when a
+`k8s.io` library is a minor ahead of the one that release was built for, it
+leaves the pull request open with a comment saying what it is waiting for.
+The branch is not updated in the meantime, so no CI is spent on it, and the
+other Go bumps merge as usual. When the matching controller-runtime release
+appears, Dependabot adds it to the same pull request and it merges on its
+own.
 
 `.github/workflows/dependabot-automerge.yml` runs `qg-depbot` whenever CI,
 the Quality Gate or the Security Scan finishes on a Dependabot branch, and
@@ -249,8 +255,9 @@ hourly as a safety net. A pull request is merged only when all of these hold:
 3. **The branch is up to date with `main`.**
 
 Pull requests merge one at a time, oldest first; after each merge only the
-next one is updated, so the batch costs one CI run per pull request. A held
-or failing pull request gets a single comment explaining why and stays open.
+next one is updated, so the batch costs one CI run per pull request. A held,
+waiting or failing pull request gets a single comment explaining why and
+stays open.
 
 The workflow needs the `DEPENDABOT_TIDY_TOKEN` secret (fine-grained token
 with Contents, Pull requests and Workflows write access on this repository)
