@@ -32,28 +32,33 @@ const maxLooseCodeCorrections = 2
 // ways out, because the guard cannot tell which one the user wanted, and a
 // correction that only said "use a tool call" turned "give me the command"
 // into the agent running that command.
-const codeInsteadOfActionFeedback = "FORMAT ERROR: your reply announced work (a task list or an execute block) but ran nothing. " +
+const codeInsteadOfActionFeedback = "FORMAT ERROR: your reply announced work (a <plan> or an execute block) but ran nothing. " +
 	"In /coder mode an action runs only through <tool_call>. " +
 	"If you are doing the work, resend it as <plan> followed by <tool_call> tags; for a shell command: " +
 	"<tool_call name=\"@coder\" args='{\"cmd\":\"exec\",\"args\":{\"cmd\":\"your command\"}}' />. " +
-	"If the user asked for the command or the code to run or read themselves, do NOT run it: answer with it in a plain fenced block tagged with its language, with no <plan> and no task list."
+	"If the user asked for the command or the code to run or read themselves, do NOT run it: answer with it in a plain fenced block tagged with its language, with no <plan>."
 
-// pendingPlanSteps counts the numbered steps of a plan block that are not
-// marked done.
-func pendingPlanSteps(plan string) int {
-	n := 0
+// planAnnouncesWork reports whether a plan block still has something to do:
+// a one-line plan, which names the action about to be taken, or a task list
+// with at least one step not marked done. A task list with every step done
+// is the summary of finished work.
+func planAnnouncesWork(plan string) bool {
+	if strings.TrimSpace(plan) == "" {
+		return false
+	}
+	steps, pending := 0, 0
 	for _, line := range strings.Split(plan, "\n") {
 		line = strings.TrimSpace(line)
 		if !planStepRe.MatchString(line) {
 			continue
 		}
+		steps++
 		low := strings.ToLower(line)
-		if strings.Contains(low, "[x]") || strings.Contains(low, "[✓]") || strings.Contains(low, "[✔]") {
-			continue
+		if !strings.Contains(low, "[x]") && !strings.Contains(low, "[✓]") && !strings.Contains(low, "[✔]") {
+			pending++
 		}
-		n++
 	}
-	return n
+	return steps == 0 || pending > 0
 }
 
 // looksLikeCodeInsteadOfAction reports whether a coder-mode response that
@@ -64,9 +69,11 @@ func pendingPlanSteps(plan string) int {
 // block with no tool call; rejecting every fence made the run refuse the
 // request, and the correction then pushed the model into executing the very
 // command the user wanted to run by hand. Two shapes show the model meant to
-// act: an execute block, which is /agent's action syntax, and a plan that
-// lists two or more steps still to do next to a code block, with none of
-// them run.
+// act: an execute block, which is /agent's action syntax, and a plan with
+// work still to do next to a code block, with none of it run. The plan is
+// the declaration of intent: the prompts ask for it before every action and
+// tell the model to leave it out when handing something over, and that is
+// what the models do.
 //
 // Responses carrying <agent_call> tags are exempt: their task attributes
 // legitimately embed code and markdown fences, and the squad dispatch block
@@ -82,7 +89,7 @@ func looksLikeCodeInsteadOfAction(aiResponse string) bool {
 	if executeFenceRe.MatchString(aiResponse) {
 		return true
 	}
-	return pendingPlanSteps(extractPlanBlock(aiResponse)) >= 2
+	return planAnnouncesWork(extractPlanBlock(aiResponse))
 }
 
 // looseCodeGuard counts, within one run, the consecutive responses sent back
