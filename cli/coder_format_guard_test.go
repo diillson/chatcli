@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-func TestLooksLikeLooseCode_AgentCallWithHashLinesExempt(t *testing.T) {
+func TestLooksLikeCodeInsteadOfAction_AgentCallWithHashLinesExempt(t *testing.T) {
 	// Real-world shape: squad dispatch whose task embeds Python file contents,
 	// including comment lines starting with "# " at column zero. The old
 	// inline guard matched ^[$#]\s+ against the whole response and rejected
@@ -23,35 +23,128 @@ ARQUIVO app/core/init.py - conteudo:
 ARQUIVO app/services/init.py - conteudo:
 
 # services" />`
-	if looksLikeLooseCode(resp) {
+	if looksLikeCodeInsteadOfAction(resp) {
 		t.Fatal("agent_call payload with hash-comment lines must not be flagged as loose code")
 	}
 }
 
-func TestLooksLikeLooseCode_AgentCallWithFenceExempt(t *testing.T) {
+func TestLooksLikeCodeInsteadOfAction_AgentCallWithFenceExempt(t *testing.T) {
 	resp := "<agent_call agent=\"coder\" task=\"Documente com:\n```go\nfunc main() {}\n```\" />"
-	if looksLikeLooseCode(resp) {
+	if looksLikeCodeInsteadOfAction(resp) {
 		t.Fatal("agent_call payload with a markdown fence must not be flagged as loose code")
 	}
 }
 
-func TestLooksLikeLooseCode_PlainFenceFlagged(t *testing.T) {
-	resp := "Here is the file:\n```go\npackage main\n```"
-	if !looksLikeLooseCode(resp) {
-		t.Fatal("bare markdown fence without tool or agent calls must be flagged")
+// The reported case: the user asks for a command to run themselves. The
+// reply is a fenced block and nothing else, and it must stand.
+func TestLooksLikeCodeInsteadOfAction_HandedOverCommandStands(t *testing.T) {
+	for name, resp := range map[string]string{
+		"bare shell block":    "```bash\nbtop\n```",
+		"one line of context": "Open the monitor with:\n```bash\nbtop\n```\nPress q to leave.",
+		"snippet to read":     "Here is the shape:\n```go\npackage main\n```",
+		"one-line plan":       "<plan>Hand the user the command.</plan>\n```bash\nbtop\n```",
+		"finished task list":  "<plan>\n1. [✓] Read the config\n2. [x] Patch it\n</plan>\nDone. To check:\n```bash\ngo test ./...\n```",
+		"markdown heading":    "# Result\nAll files created.",
+		"prompt-style line":   "Run this:\n$ go build ./...\nthen check the output",
+	} {
+		if looksLikeCodeInsteadOfAction(resp) {
+			t.Errorf("%s: a reply for the user to run or read must not be flagged", name)
+		}
 	}
 }
 
-func TestLooksLikeLooseCode_ShellPromptFlagged(t *testing.T) {
-	resp := "Run this:\n$ go build ./...\nthen check the output"
-	if !looksLikeLooseCode(resp) {
-		t.Fatal("shell-prompt line without tool or agent calls must be flagged")
+func TestLooksLikeCodeInsteadOfAction_ExecuteBlockFlagged(t *testing.T) {
+	resp := "I will list the files.\n```execute:shell\nls -la\n```"
+	if !looksLikeCodeInsteadOfAction(resp) {
+		t.Fatal("an execute block is an action in the wrong format and must be flagged")
 	}
 }
 
-func TestLooksLikeLooseCode_PlainProseClean(t *testing.T) {
-	if looksLikeLooseCode("All files created successfully. The API is ready.") {
+func TestLooksLikeCodeInsteadOfAction_AnnouncedWorkNotRunFlagged(t *testing.T) {
+	resp := "<plan>\n1. Create main.go\n2. Run the tests\n</plan>\n```go\npackage main\n```"
+	if !looksLikeCodeInsteadOfAction(resp) {
+		t.Fatal("pending steps next to a code block, with nothing run, must be flagged")
+	}
+	legacy := "<reasoning>\n1. [✓] Read the file\n2. Write the fix\n3. Run the tests\n</reasoning>\n```go\npackage main\n```"
+	if !looksLikeCodeInsteadOfAction(legacy) {
+		t.Fatal("the <reasoning> spelling of the plan must be read too")
+	}
+}
+
+func TestLooksLikeCodeInsteadOfAction_PlainProseClean(t *testing.T) {
+	if looksLikeCodeInsteadOfAction("All files created successfully. The API is ready.") {
 		t.Fatal("plain prose must not be flagged")
+	}
+	if looksLikeCodeInsteadOfAction("<plan>\n1. Create main.go\n2. Run the tests\n</plan>\nWhich module name should I use?") {
+		t.Fatal("a question with no code must not be flagged")
+	}
+}
+
+// The correction must offer the way out for a command the user wants to run
+// themselves; the old text only said "use a tool call", which made the agent
+// execute it.
+func TestCodeInsteadOfActionFeedback_NamesBothWaysOut(t *testing.T) {
+	if !strings.HasPrefix(codeInsteadOfActionFeedback, "FORMAT ERROR:") {
+		t.Fatal("the history trimmer deduplicates corrections by the FORMAT ERROR prefix")
+	}
+	for _, want := range []string{"<tool_call", "do NOT run it", "fenced block"} {
+		if !strings.Contains(codeInsteadOfActionFeedback, want) {
+			t.Errorf("correction is missing %q", want)
+		}
+	}
+}
+
+// A run that keeps putting code where an action was due is corrected a
+// bounded number of times, then the reply stands; a turn that acts or a clean
+// reply starts the count again.
+func TestLooseCodeGuard_BoundedAndReset(t *testing.T) {
+	bad := "```execute:shell\nls\n```"
+	var g looseCodeGuard
+	for i := 1; i <= maxLooseCodeCorrections; i++ {
+		if !g.shouldCorrect(bad) {
+			t.Fatalf("correction %d must be sent", i)
+		}
+		if g.corrections != i {
+			t.Fatalf("count = %d, want %d", g.corrections, i)
+		}
+	}
+	if g.shouldCorrect(bad) {
+		t.Fatal("past the bound the reply must stand")
+	}
+	if !g.shouldCorrect(bad) {
+		t.Fatal("a reply that stood starts the count again")
+	}
+	g.reset()
+	if g.corrections != 0 {
+		t.Fatal("reset must clear the count")
+	}
+	if g.shouldCorrect("```bash\nbtop\n```") {
+		t.Fatal("a command handed to the user must never be corrected")
+	}
+}
+
+// In /coder a fenced shell block is text for the user; in /agent it is the
+// action syntax and still becomes a command block.
+func TestActionCommandBlocks_CoderLeavesShellBlocksAsText(t *testing.T) {
+	resp := "```bash\nbtop\n```"
+	coder := &AgentMode{cli: &ChatCLI{}, isCoderMode: true}
+	if blocks := coder.actionCommandBlocks(resp); len(blocks) != 0 {
+		t.Fatalf("coder mode must not turn a shell block into a command, got %d", len(blocks))
+	}
+	agentMode := &AgentMode{cli: &ChatCLI{}}
+	if blocks := agentMode.actionCommandBlocks(resp); len(blocks) != 1 {
+		t.Fatalf("agent mode must keep reading shell blocks as commands, got %d", len(blocks))
+	}
+}
+
+// The prompts must teach the hand-over, or the guard is the only thing that
+// knows about it.
+func TestCoderPrompts_TeachHandingOver(t *testing.T) {
+	for name, prompt := range map[string]string{"full": CoderSystemPrompt, "persona": CoderFormatInstructions} {
+		low := strings.ToLower(prompt)
+		if !strings.Contains(low, "run or read themselves") || !strings.Contains(low, "do not run it") {
+			t.Errorf("%s coder prompt does not describe handing a command over to the user", name)
+		}
 	}
 }
 

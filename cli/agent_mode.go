@@ -2429,10 +2429,10 @@ func (a *AgentMode) processAIResponseAndAct(ctx context.Context, maxTurns int) e
 
 		var anchor string
 		if a.isCoderMode {
-			anchor = "REMINDER (/CODER MODE): You MUST respond with a short <plan> (the actions you will take, 2-6 lines) then emit one or more <tool_call name=\"@coder\" args=\"...\" />. " +
+			anchor = "REMINDER (/CODER MODE): To act you MUST respond with a short <plan> (the actions you will take, 2-6 lines) then emit one or more <tool_call name=\"@coder\" args=\"...\" />. " +
 				"CRITICAL: Emit ALL independent tool_calls in a SINGLE response. Do NOT split independent reads/searches/writes into separate turns. " +
 				"If you need to read 3 files, emit 3 tool_calls NOW, not one per turn. Use <agent_call> for 3+ independent tasks when available. " +
-				"Do NOT use code blocks (```). For write/patch: single-line args are MANDATORY; content is a JSON string (\\n for newlines), base64 only for binary or escape-heavy content."
+				"NEVER put a code block (```) in place of a tool_call; a fenced block is only for a command or snippet the user asked to run or read themselves (then: no plan, no tool_call, and do not run it). For write/patch: single-line args are MANDATORY; content is a JSON string (\\n for newlines), base64 only for binary or escape-heavy content."
 		} else {
 			anchor = "REMINDER (/AGENT MODE): You can use tools via <tool_call name=\"@tool\" args=\"...\" /> when appropriate. " +
 				"CRITICAL: Emit ALL independent operations in a SINGLE response. Do NOT waste turns on things that could run in parallel. " +
@@ -2521,6 +2521,8 @@ func (a *AgentMode) processAIResponseAndAct(ctx context.Context, maxTurns int) e
 	// Consecutive coder-mode responses that leaked tool-call markup and got a
 	// correction (see looksLikeLeakedToolMarkup); reset by any turn that acts.
 	leakedMarkupCorrections := 0
+	// Coder-mode responses that put code where an action was due; same reset.
+	var looseCode looseCodeGuard
 
 	for turn := 0; turn < maxTurns; turn++ {
 		// Verificar cancelamento pelo usuário (Ctrl+C)
@@ -3362,6 +3364,7 @@ func (a *AgentMode) processAIResponseAndAct(ctx context.Context, maxTurns int) e
 		if a.isCoderMode {
 			if len(toolCalls) > 0 {
 				leakedMarkupCorrections = 0
+				looseCode.reset()
 				// Require the <plan> block before acting
 				if !hasReasoningTag(thoughtText) {
 					a.decide(pulse.AreaLoop, "turn", pulse.VerdictBlocked, loopReasonMissingPlan, nil)
@@ -3422,18 +3425,20 @@ func (a *AgentMode) processAIResponseAndAct(ctx context.Context, maxTurns int) e
 				continue
 			}
 
-			// Prohibit loose code blocks in coder mode
-			if len(toolCalls) == 0 {
-				if looksLikeLooseCode(aiResponse) {
-					a.decide(pulse.AreaLoop, "turn", pulse.VerdictBlocked, loopReasonLooseCode, nil)
-					a.cli.history = append(a.cli.history, models.Message{
-						Role: "user",
-						Content: "FORMAT ERROR: Code blocks and shell commands are NOT allowed in /coder mode. " +
-							"You MUST use <plan> followed by <tool_call> tags. " +
-							"For shell commands: <tool_call name=\"@coder\" args='{\"cmd\":\"exec\",\"args\":{\"cmd\":\"your command\"}}' />",
-					})
-					continue
-				}
+			// Code where an action was due: the reply announced work and ran
+			// none of it. A fenced block alone is a legitimate answer — the
+			// user asked for a command or a snippet to run or read themselves —
+			// so only the shapes that show the model meant to act are sent
+			// back, and only a bounded number of times: past that the reply
+			// stands instead of the run arguing with the user.
+			if len(toolCalls) == 0 && looseCode.shouldCorrect(aiResponse) {
+				a.decide(pulse.AreaLoop, "turn", pulse.VerdictBlocked, loopReasonLooseCode,
+					map[string]string{"correction": strconv.Itoa(looseCode.corrections)})
+				a.cli.history = append(a.cli.history, models.Message{
+					Role:    "user",
+					Content: codeInsteadOfActionFeedback,
+				})
+				continue
 			}
 		}
 
@@ -4495,27 +4500,8 @@ func (a *AgentMode) processAIResponseAndAct(ctx context.Context, maxTurns int) e
 		// =========================================================
 		// PRIORIDADE 2: EXECUTE BLOCKS (Legado / Modo Agente Padrão)
 		// =========================================================
-		commandBlocks := a.extractCommandBlocks(aiResponse)
+		commandBlocks := a.actionCommandBlocks(aiResponse)
 		if len(commandBlocks) > 0 {
-			if a.isCoderMode && a.isOneShot {
-				a.cli.history = append(a.cli.history, models.Message{
-					Role: "user",
-					Content: "Você respondeu com comandos em bloco (shell). No modo /coder você DEVE usar <tool_call> " +
-						"para executar ferramentas/plugins (especialmente @coder). " +
-						"Reenvie a próxima ação SOMENTE como <tool_call name=\"@coder\" ... /> (sem blocos ```).",
-				})
-				continue
-			}
-
-			if a.isCoderMode {
-				a.cli.history = append(a.cli.history, models.Message{
-					Role: "user",
-					Content: "No modo /coder, não use blocos ```execute``` nem comandos shell. " +
-						"Use <plan> e então emita <tool_call name=\"@coder\" ... />.",
-				})
-				continue
-			}
-
 			// Unattended runs (ACP, MCP agent_task) have no human at the menu:
 			// handleCommandBlocks would block forever reading a dead stdin —
 			// worse, that stdin is the JSON-RPC channel. Execute the blocks
