@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.249.1](https://github.com/diillson/chatcli/compare/v1.249.0...v1.249.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* **coder:** hand a command to the user as a code block instead of refusing it ([#2145](https://github.com/diillson/chatcli/issues/2145)) ([e808fe8](https://github.com/diillson/chatcli/commit/e808fe8d0b7a56db5ca7177d07737b9ed52761aa))
+* **coder:** open the per-turn reminder with the choice between handing over and acting ([#2148](https://github.com/diillson/chatcli/issues/2148)) ([e2cad34](https://github.com/diillson/chatcli/commit/e2cad34779e68a0ed9ad6305d6443f9bacedae34))
+* **coder:** send back any unfinished plan left next to code with nothing run ([#2147](https://github.com/diillson/chatcli/issues/2147)) ([68b9b3a](https://github.com/diillson/chatcli/commit/68b9b3a1eb7ee01dcfb2ce7d5f6e11c50b392ce3))
+
 ## [1.249.0](https://github.com/diillson/chatcli/compare/v1.248.1...v1.249.0) (2026-12-30)
 
 
