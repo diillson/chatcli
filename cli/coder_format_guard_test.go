@@ -140,6 +140,21 @@ func TestActionCommandBlocks_CoderLeavesShellBlocksAsText(t *testing.T) {
 	}
 }
 
+// The per-turn reminder opens with the choice between handing over and
+// doing the work, and keeps the rules for acting.
+func TestCoderTurnReminder_LeadsWithTheChoice(t *testing.T) {
+	handOver := strings.Index(coderTurnReminder, "run or read THEMSELVES")
+	act := strings.Index(coderTurnReminder, "you MUST respond with a short <plan>")
+	if handOver < 0 || act < 0 || handOver > act {
+		t.Fatalf("hand-over must come before the rules for acting (hand-over=%d, act=%d)", handOver, act)
+	}
+	for _, want := range []string{"do NOT run it or write it to a file", "NEVER put a code block", "SINGLE response", "single-line args"} {
+		if !strings.Contains(coderTurnReminder, want) {
+			t.Errorf("reminder is missing %q", want)
+		}
+	}
+}
+
 // The prompts must teach the hand-over, or the guard is the only thing that
 // knows about it.
 func TestCoderPrompts_TeachHandingOver(t *testing.T) {
