@@ -197,29 +197,50 @@ func (b *rpcBackend) runSessionCommand(ctx context.Context, session string, args
 		name = args[1]
 	}
 
-	switch sub {
-	case "save":
-		return b.sessionCmdSave(session, name)
-	case "load", "attach":
-		return b.sessionCmdLoadAttach(ctx, session, name, sub == "attach")
-	case "detach":
-		return b.sessionCmdDetach(session)
-	case "status":
-		return b.sessionCmdStatus(session)
-	case "list":
-		return b.sessionCmdList()
-	case "search":
-		return b.sessionCmdSearch(strings.TrimSpace(strings.Join(args[1:], " ")))
-	case "delete":
-		return b.sessionCmdDelete(name)
-	case "new":
-		return b.sessionCmdNew(ctx, session)
-	case "fork":
-		return b.sessionCmdFork(session, name)
-	default:
-		return i18n.T("session.unknown_command", sub), nil
+	if run, ok := b.sessionSubcommands(ctx, session, name, args)[sub]; ok {
+		return run()
+	}
+	return i18n.T("session.unknown_command", sub), nil
+}
+
+// sessionSubcommands is the table of /session subcommands this surface
+// serves, bound to one invocation. It is also what completion offers
+// (rpcSessionSubcommandNames): a subcommand that is not here is answered
+// "unknown", so it is never suggested.
+func (b *rpcBackend) sessionSubcommands(ctx context.Context, session, name string, args []string) map[string]func() (string, error) {
+	loadAttach := func(attach bool) func() (string, error) {
+		return func() (string, error) { return b.sessionCmdLoadAttach(ctx, session, name, attach) }
+	}
+	return map[string]func() (string, error){
+		"save":   func() (string, error) { return b.sessionCmdSave(session, name) },
+		"load":   loadAttach(false),
+		"attach": loadAttach(true),
+		"detach": func() (string, error) { return b.sessionCmdDetach(session) },
+		"status": func() (string, error) { return b.sessionCmdStatus(session) },
+		"list":   func() (string, error) { return b.sessionCmdList() },
+		"search": func() (string, error) {
+			query := ""
+			if len(args) > 1 {
+				query = strings.TrimSpace(strings.Join(args[1:], " "))
+			}
+			return b.sessionCmdSearch(query)
+		},
+		"delete": func() (string, error) { return b.sessionCmdDelete(name) },
+		"new":    func() (string, error) { return b.sessionCmdNew(ctx, session) },
+		"fork":   func() (string, error) { return b.sessionCmdFork(session, name) },
 	}
 }
+
+// rpcSessionSubcommandNames is the set of /session subcommands served over
+// the RPC surfaces, read once from the dispatcher's own table.
+var rpcSessionSubcommandNames = func() map[string]bool {
+	table := (&rpcBackend{}).sessionSubcommands(context.Background(), "", "", nil)
+	names := make(map[string]bool, len(table))
+	for name := range table {
+		names[name] = true
+	}
+	return names
+}()
 
 // sessionCommandUsage renders the /session help block (same lines the REPL
 // handler prints).
