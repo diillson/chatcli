@@ -2427,20 +2427,7 @@ func (a *AgentMode) processAIResponseAndAct(ctx context.Context, maxTurns int) e
 		h := make([]models.Message, 0, len(a.cli.history)+1)
 		h = append(h, a.cli.history...)
 
-		var anchor string
-		if a.isCoderMode {
-			anchor = "REMINDER (/CODER MODE): To act you MUST respond with a short <plan> (the actions you will take, 2-6 lines) then emit one or more <tool_call name=\"@coder\" args=\"...\" />. " +
-				"CRITICAL: Emit ALL independent tool_calls in a SINGLE response. Do NOT split independent reads/searches/writes into separate turns. " +
-				"If you need to read 3 files, emit 3 tool_calls NOW, not one per turn. Use <agent_call> for 3+ independent tasks when available. " +
-				"NEVER put a code block (```) in place of a tool_call; a fenced block is only for a command or snippet the user asked to run or read themselves (then: no plan, no tool_call, and do not run it). For write/patch: single-line args are MANDATORY; content is a JSON string (\\n for newlines), base64 only for binary or escape-heavy content."
-		} else {
-			anchor = "REMINDER (/AGENT MODE): You can use tools via <tool_call name=\"@tool\" args=\"...\" /> when appropriate. " +
-				"CRITICAL: Emit ALL independent operations in a SINGLE response. Do NOT waste turns on things that could run in parallel. " +
-				"For shell commands, use ```execute:<type>``` blocks (shell/git/docker/kubectl...). " +
-				"Avoid destructive commands without clear warnings and alternatives."
-		}
-
-		h = append(h, models.Message{Role: "system", Content: anchor})
+		h = append(h, models.Message{Role: "system", Content: turnReminder(a.isCoderMode)})
 		return h
 	}
 

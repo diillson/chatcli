@@ -92,6 +92,32 @@ func looksLikeCodeInsteadOfAction(aiResponse string) bool {
 	return planAnnouncesWork(extractPlanBlock(aiResponse))
 }
 
+// coderTurnReminder is the anchor appended to every /coder turn. It opens
+// with the choice between handing something over and doing the work, because
+// the anchor is the last thing the model reads: with that choice buried
+// mid-sentence, a smaller model ran the command, or wrote the example to a
+// file, when the user had only asked to be given it.
+const coderTurnReminder = "REMINDER (/CODER MODE): First decide what the user asked for. " +
+	"(A) A command or a snippet to run or read THEMSELVES (\"give me the command\", \"which command do I use\", \"show me an example\"): answer with it in a fenced code block tagged with its language, with no <plan> and no <tool_call>, and do NOT run it or write it to a file. " +
+	"(B) Anything else is work for you to do: you MUST respond with a short <plan> (the actions you will take, 2-6 lines) then emit one or more <tool_call name=\"@coder\" args=\"...\" />, and NEVER put a code block (```) in place of a tool_call. " +
+	"CRITICAL: Emit ALL independent tool_calls in a SINGLE response. Do NOT split independent reads/searches/writes into separate turns. " +
+	"If you need to read 3 files, emit 3 tool_calls NOW, not one per turn. Use <agent_call> for 3+ independent tasks when available. " +
+	"For write/patch: single-line args are MANDATORY; content is a JSON string (\\n for newlines), base64 only for binary or escape-heavy content."
+
+// agentTurnReminder is the anchor appended to every /agent turn.
+const agentTurnReminder = "REMINDER (/AGENT MODE): You can use tools via <tool_call name=\"@tool\" args=\"...\" /> when appropriate. " +
+	"CRITICAL: Emit ALL independent operations in a SINGLE response. Do NOT waste turns on things that could run in parallel. " +
+	"For shell commands, use ```execute:<type>``` blocks (shell/git/docker/kubectl...). " +
+	"Avoid destructive commands without clear warnings and alternatives."
+
+// turnReminder returns the anchor for a turn of the given mode.
+func turnReminder(coderMode bool) string {
+	if coderMode {
+		return coderTurnReminder
+	}
+	return agentTurnReminder
+}
+
 // looseCodeGuard counts, within one run, the consecutive responses sent back
 // for putting code where an action was due.
 type looseCodeGuard struct {
