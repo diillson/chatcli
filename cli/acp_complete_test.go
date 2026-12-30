@@ -196,11 +196,14 @@ func TestACPCompleteRPC_AtCommands(t *testing.T) {
 			t.Errorf("@ lacks %q; got %+v", want, items)
 		}
 	}
+	if _, ok := got["@command"]; ok {
+		t.Error("@command only works as the first word: it must not be offered mid-line")
+	}
 
-	// @command does not run over ACP, so it is offered nowhere.
-	for _, line := range []string{"@", "@com", "/coder @c", "explain @"} {
-		if _, items := c.ACPCompleteRPC(line); acpTexts(items)["@command"] != "" {
-			t.Errorf("%q must not offer @command, got %+v", line, items)
+	// At the start of the prompt (also after a mode switch) @command works.
+	for _, line := range []string{"@", "@com", "/coder @c"} {
+		if _, items := c.ACPCompleteRPC(line); acpTexts(items)["@command"] == "" {
+			t.Errorf("%q must offer @command, got %+v", line, items)
 		}
 	}
 
@@ -228,7 +231,7 @@ func TestACPCompleteRPC_DoesNotOfferPluginTools(t *testing.T) {
 	}
 	for _, it := range items {
 		switch it.Text {
-		case "@file", "@git", "@env", "@history":
+		case "@file", "@git", "@env", "@history", "@command":
 		default:
 			t.Errorf("%q is offered but does nothing over ACP", it.Text)
 		}
@@ -296,6 +299,44 @@ func TestACPCompleteRPC_FileArguments(t *testing.T) {
 	_, items = c.ACPCompleteRPC("@." + sep + "ma")
 	if _, ok := acpTexts(items)["@."+sep+"main.go"]; !ok {
 		t.Fatalf("@./ma must keep the ./ prefix, got %+v", items)
+	}
+}
+
+func TestACPCompleteRPC_DirectCommand(t *testing.T) {
+	acpCompletionDir(t)
+	c := webControlsCLI(t)
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "zzprobe-tool"), []byte("#!/bin/sh\n"), 0o700); err != nil { // #nosec G306 -- an executable fixture
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+
+	_, items := c.ACPCompleteRPC("@command zzpro")
+	if _, ok := acpTexts(items)["zzprobe-tool"]; !ok {
+		t.Fatalf("@command completes programs on PATH, got %+v", items)
+	}
+	_, items = c.ACPCompleteRPC("@command cat ma")
+	if got := acpTexts(items); len(got) != 2 {
+		t.Fatalf("@command arguments complete as paths, got %+v", items)
+	}
+
+	// --ai is offered; -i needs a terminal and is refused over ACP.
+	_, items = c.ACPCompleteRPC("@command -")
+	got := acpTexts(items)
+	if got["--ai"] == "" || len(got) != 1 {
+		t.Fatalf("@command - must offer only --ai, got %+v", items)
+	}
+	// After the command its flags are its own.
+	if _, items := c.ACPCompleteRPC("@command ls -"); len(items) != 0 {
+		t.Fatalf("the command's own flags are not completed, got %+v", items)
+	}
+	// After the context operator comes the question.
+	if _, items := c.ACPCompleteRPC("@command --ai ls > ma"); len(items) != 0 {
+		t.Fatalf("the question is free text, got %+v", items)
+	}
+	// Mid-line it is not a command at all.
+	if _, items := c.ACPCompleteRPC("please @command zzpro"); len(items) != 0 {
+		t.Fatalf("@command mid-line does nothing, got %+v", items)
 	}
 }
 

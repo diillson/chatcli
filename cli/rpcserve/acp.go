@@ -524,6 +524,7 @@ func (a *ACP) prompt(ctx context.Context, params json.RawMessage) (interface{}, 
 	// Anything else falls through to the model — a prompt that merely
 	// starts with "/" (a filesystem path, a typo'd word) is user input, and
 	// user input is never hijacked.
+	fromTemplate := false
 	if strings.HasPrefix(text, "/") {
 		token, rest := splitSlashCommand(text)
 		// Slash-command templates expand FIRST (they can never collide with
@@ -535,6 +536,7 @@ func (a *ACP) prompt(ctx context.Context, params json.RawMessage) (interface{}, 
 			if expanded, isTemplate := expander.ExpandSlashCommand(runCtx, p.SessionID, text); isTemplate {
 				text = expanded
 				token = "" // neutralize the built-in interception below
+				fromTemplate = true
 			}
 		}
 		if modeID, isMode := acpSlashModes[token]; isMode {
@@ -563,6 +565,19 @@ func (a *ACP) prompt(ctx context.Context, params json.RawMessage) (interface{}, 
 			return map[string]interface{}{"stopReason": "end_turn"}, nil
 		}
 		// Unknown token: plain user text — reaches the model untouched.
+	}
+
+	// "@command <cmd>": the line the user typed (also as the task of a mode
+	// switch) runs in the shell behind the permission gate. A template's
+	// expansion is a prompt for the model and never a shell line.
+	if !fromTemplate {
+		followUp, done, result := a.directCommand(runCtx, p.SessionID, text)
+		if done {
+			return result, nil
+		}
+		if followUp != "" {
+			text = followUp
+		}
 	}
 
 	var reply string

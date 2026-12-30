@@ -32,7 +32,8 @@ import (
 const acpCompletionMax = webCompletionMax
 
 // acpAtCommandKeys are the "@" context commands an ACP prompt expands, with
-// the key of their description.
+// the key of their description. "@command" is separate: it only works as
+// the first word of the prompt.
 var acpAtCommandKeys = []struct{ name, key string }{
 	{"@file", "help.command.file"},
 	{"@git", "help.command.git"},
@@ -76,7 +77,7 @@ func acpTrailingWord(line string) string {
 
 func (cli *ChatCLI) acpComplete(line, word string) []CompletionRPC {
 	if !strings.HasPrefix(line, "/") {
-		return cli.acpCompleteAt(line, word)
+		return cli.acpCompleteAt(line, word, true)
 	}
 	end := strings.IndexAny(line, " \t\r\n")
 	if end < 0 {
@@ -85,8 +86,10 @@ func (cli *ChatCLI) acpComplete(line, word string) []CompletionRPC {
 	root, rest := line[:end], line[end+1:]
 	if acpSlashModeTokens[root] || cli.acpIsSlashTemplate(root) {
 		// A mode switch or a template: the rest is prompt text, where the
-		// "@" context commands work as anywhere else.
-		return cli.acpCompleteAt(rest, word)
+		// "@" context commands work as anywhere else. "@command" is the
+		// first word of the task after a mode switch, never of a template's
+		// arguments.
+		return cli.acpCompleteAt(rest, word, acpSlashModeTokens[root])
 	}
 	canonical := palette.Canonical(root)
 	if !acpCommandAllow[canonical] {
@@ -126,22 +129,28 @@ func (cli *ChatCLI) acpCompleteRoot(partial string) []CompletionRPC {
 }
 
 // acpCompleteAt completes the "@" context commands of prompt text.
-func (cli *ChatCLI) acpCompleteAt(text, word string) []CompletionRPC {
+// commandAllowed says whether text starts where "@command" may: at the
+// beginning of the prompt.
+func (cli *ChatCLI) acpCompleteAt(text, word string, commandAllowed bool) []CompletionRPC {
 	fields := strings.Fields(text)
 	before := fields
 	if word != "" && len(before) > 0 {
 		before = before[:len(before)-1] // the last field is the word being typed
 	}
 
+	direct := commandAllowed && len(before) > 0 && strings.EqualFold(before[0], "@command")
+	if direct {
+		return cli.acpCompleteDirectCommand(before[1:], word)
+	}
 	if strings.HasPrefix(word, "@") {
-		return cli.acpCompleteAtName(word)
+		return cli.acpCompleteAtName(word, commandAllowed && len(before) == 0)
 	}
 	return cli.acpCompleteFileArgs(before, word)
 }
 
 // acpCompleteAtName completes an "@" word: a context command, or a path
 // mention ("@src/main.go"), which the prompt reads as "@file src/main.go".
-func (cli *ChatCLI) acpCompleteAtName(word string) []CompletionRPC {
+func (cli *ChatCLI) acpCompleteAtName(word string, commandAllowed bool) []CompletionRPC {
 	if cut := strings.LastIndexAny(word, `/\`); cut >= 0 {
 		// Keep the directory as typed ("@./", "@~/"): the mention is only
 		// read as a path in the spelling the user chose.
@@ -162,6 +171,9 @@ func (cli *ChatCLI) acpCompleteAtName(word string) []CompletionRPC {
 		if acpHasPrefixFold(c.name, word) {
 			out = append(out, CompletionRPC{Text: c.name, Description: i18n.T(c.key)})
 		}
+	}
+	if commandAllowed && acpHasPrefixFold("@command", word) {
+		out = append(out, CompletionRPC{Text: "@command", Description: i18n.T("help.command.command")})
 	}
 	return out
 }
@@ -222,6 +234,54 @@ func (cli *ChatCLI) acpCompleteFileArgs(before []string, word string) []Completi
 		return out
 	}
 	return acpPathItems(cli.completeFilePath(word))
+}
+
+// acpCompleteDirectCommand completes an "@command" line: args are the
+// words after "@command" that are already complete.
+func (cli *ChatCLI) acpCompleteDirectCommand(args []string, word string) []CompletionRPC {
+	leading := true // still among the flags that precede the command
+	for _, a := range args {
+		if a == ">" {
+			return nil // what follows is the question for the model
+		}
+		if leading && !acpDirectCommandFlag(a) {
+			leading = false
+		}
+	}
+	if leading {
+		if strings.HasPrefix(word, "-") {
+			// -i hands the terminal to the command; over ACP there is none,
+			// and the prompt handler refuses it.
+			if acpHasPrefixFold("--ai", word) {
+				return []CompletionRPC{{Text: "--ai", Description: i18n.T("complete.generic.flag_ai")}}
+			}
+			return nil
+		}
+		// The command itself: programs on PATH, then paths.
+		var out []CompletionRPC
+		if word != "" && !strings.ContainsAny(word, `/\`) {
+			names := cli.completeSystemCommands(word)
+			sort.Strings(names)
+			for _, n := range names {
+				out = append(out, CompletionRPC{Text: n})
+			}
+		}
+		return append(out, acpPathItems(cli.completeFilePath(word))...)
+	}
+	if strings.HasPrefix(word, "-") {
+		return nil // the command's own flags are not ours to know
+	}
+	return acpPathItems(cli.completeFilePath(word))
+}
+
+// acpDirectCommandFlag reports whether a is one of the flags "@command"
+// reads before the command (parseDirectCommand).
+func acpDirectCommandFlag(a string) bool {
+	switch a {
+	case "-i", "--interactive", "--ai", "-ai":
+		return true
+	}
+	return false
 }
 
 // acpPathItems turns completed paths into items. Paths are relative to the

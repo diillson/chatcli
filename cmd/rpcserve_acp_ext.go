@@ -15,10 +15,11 @@ import (
 	"github.com/diillson/chatcli/cli/palette"
 	"github.com/diillson/chatcli/cli/rpcserve"
 	"github.com/diillson/chatcli/config"
+	"github.com/diillson/chatcli/models"
 )
 
 // The backend side of ChatCLI's ACP extensions (cli/rpcserve/acp_ext.go):
-// completion of the prompt line and the environment file
+// completion of the prompt line, "@command" lines and the environment file
 // reported at initialize. Providers and models are served by ProvidersJSON.
 
 // ACPComplete implements rpcserve.ACPCompletionBackend with the REPL's own
@@ -63,6 +64,37 @@ func filterSessionCompletions(line string, items []cli.CompletionRPC) []cli.Comp
 		return nil
 	}
 	return items
+}
+
+// DirectCommand implements rpcserve.ACPDirectCommandBackend: an "@command"
+// line runs behind the permission gate, and the command with its output
+// joins the session's conversation as it does in the REPL.
+func (b *rpcBackend) DirectCommand(ctx context.Context, session, text string, opts rpcserve.RunOpts) (rpcserve.DirectCommandResult, bool) {
+	if !cli.IsDirectCommandLine(text) {
+		return rpcserve.DirectCommandResult{}, false
+	}
+	if b.cli == nil {
+		return rpcserve.DirectCommandResult{Message: errCLIUnavailable.Error()}, true
+	}
+	res, _ := b.cli.RunDirectCommandRPC(ctx, text, opts.Events)
+	if len(res.History) > 0 {
+		b.appendSessionHistory(session, res.History)
+	}
+	return rpcserve.DirectCommandResult{Message: res.Message, FollowUp: res.FollowUp, Canceled: res.Canceled}, true
+}
+
+// appendSessionHistory adds messages to a live session's conversation and
+// persists it like a turn does (autosave mirror and write-through).
+func (b *rpcBackend) appendSessionHistory(session string, msgs []models.Message) {
+	// Adopt what another surface wrote to the bound saved session first.
+	b.refreshBound(session)
+	b.mu.Lock()
+	hist := append(append([]models.Message(nil), b.sessions[session]...), msgs...)
+	hist = capHistory(hist, historyCap(b.cli != nil))
+	b.sessions[session] = hist
+	b.mu.Unlock()
+	b.autosaveSession(session, hist)
+	b.writeThrough(session, hist)
 }
 
 // acpDotenvInfo describes the environment file the process loaded for the
