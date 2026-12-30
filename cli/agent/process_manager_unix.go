@@ -43,3 +43,16 @@ func SetProcessGroup(cmd *exec.Cmd) {
 	}
 	cmd.SysProcAttr.Setpgid = true
 }
+
+// KillProcessTree force-kills the command's whole process group. The
+// command must have been started after SetProcessGroup. Safe to call when
+// the process never started or already exited.
+func KillProcessTree(cmd *exec.Cmd) {
+	if cmd == nil || cmd.Process == nil {
+		return
+	}
+	if err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL); err != nil {
+		// No group of its own (or it is gone already): the process itself.
+		_ = cmd.Process.Kill()
+	}
+}

@@ -250,6 +250,23 @@ func commandQuestionIndex(s string) int {
 
 func isBlank(c byte) bool { return c == ' ' || c == '\t' }
 
+// directCommandScript is the line the user's shell runs for an "@command":
+// its rc file is loaded first, so aliases and functions resolve as they do
+// in the user's own terminal.
+func directCommandScript(shellConfigPath, command string) string {
+	return fmt.Sprintf("source %s && %s", utils.ShellQuote(shellConfigPath), command)
+}
+
+// directCommandHistoryMessage is how an "@command" run is kept in the
+// conversation, so later questions see the command and what it printed.
+// Both arguments must already be sanitized.
+func directCommandHistoryMessage(safeCmd, safeOutput string) models.Message {
+	return models.Message{
+		Role:    "system",
+		Content: "Comando: " + safeCmd + "\nSaída:\n" + safeOutput,
+	}
+}
+
 func (cli *ChatCLI) executeDirectCommand(command string) {
 	fmt.Println(i18n.T("command.executing"), command)
 
@@ -280,7 +297,7 @@ func (cli *ChatCLI) executeDirectCommand(command string) {
 	}
 
 	// Construir o comando para carregar o arquivo de configuração e executar o comando do usuário
-	shellCommand := fmt.Sprintf("source %s && %s", utils.ShellQuote(shellConfigPath), command)
+	shellCommand := directCommandScript(shellConfigPath, command)
 
 	cmd := exec.Command(shellPath, "-c", shellCommand) //#nosec G204 -- agent/CLI tool execution; commands validated by command_validator + policy_manager upstream
 
@@ -315,10 +332,7 @@ func (cli *ChatCLI) executeDirectCommand(command string) {
 		}
 
 		// Armazenar a saída no histórico
-		cli.history = append(cli.history, models.Message{
-			Role:    "system",
-			Content: fmt.Sprintf("Comando: %s\nSaída:\n%s", safeCmd, safeOutput),
-		})
+		cli.history = append(cli.history, directCommandHistoryMessage(safeCmd, safeOutput))
 		cli.lastCommandOutput = safeOutput
 
 		// se a flag --ai foi passada enviar o output para a IA

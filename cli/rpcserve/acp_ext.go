@@ -15,6 +15,8 @@
  *
  *   _chatcli/complete  completes the end of the prompt line being typed
  *   _chatcli/models    lists the configured providers and their models
+ *   "@command <cmd>"   in a prompt runs a shell command, behind the same
+ *                      permission gate as a coder exec
  *   dotenv             the environment file the process loaded
  */
 package rpcserve
@@ -22,6 +24,7 @@ package rpcserve
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"strings"
 	"time"
@@ -64,6 +67,27 @@ type ACPModelsBackend interface {
 	ProvidersJSON() (string, error)
 }
 
+// DirectCommandResult is the outcome of an "@command" prompt line.
+type DirectCommandResult struct {
+	// Message is shown to the user: the command with its output, or why it
+	// did not run.
+	Message string
+	// FollowUp, when set, is sent to the model in the session's mode: the
+	// line asked for an answer about the output.
+	FollowUp string
+	// Canceled reports that the turn was cancelled before the command
+	// finished.
+	Canceled bool
+}
+
+// ACPDirectCommandBackend is an OPTIONAL capability: backends that run
+// "@command <cmd>" prompt lines. handled is false when text is not such a
+// line. opts.Events carries the tool-call lifecycle and the permission
+// dialog; the backend must not run a line that needs approval without it.
+type ACPDirectCommandBackend interface {
+	DirectCommand(ctx context.Context, session, text string, opts RunOpts) (res DirectCommandResult, handled bool)
+}
+
 // DotenvInfo names the environment file the process loaded.
 type DotenvInfo struct {
 	// Path is absolute; empty when no file was found.
@@ -87,9 +111,11 @@ func (a *ACP) SetDotenv(info DotenvInfo) {
 func (a *ACP) extensionsMeta() map[string]interface{} {
 	_, canComplete := a.backend.(ACPCompletionBackend)
 	_, canModels := a.backend.(ACPModelsBackend)
+	_, canCommand := a.backend.(ACPDirectCommandBackend)
 	meta := map[string]interface{}{
 		"complete": canComplete,
 		"models":   canModels,
+		"command":  canCommand,
 	}
 	a.mu.Lock()
 	dotenv := a.dotenv
@@ -221,4 +247,30 @@ func (a *ACP) models(params json.RawMessage) (interface{}, *RPCError) {
 		return nil, errf(CodeInternalError, "providers document is not a JSON object: %v", err)
 	}
 	return obj, nil
+}
+
+// directCommand runs an "@command" prompt line through the backend. done
+// reports that the turn ends here with result; otherwise followUp, when
+// set, replaces the prompt text for the session's mode. A backend without
+// the capability, or a line that is not "@command", changes nothing.
+func (a *ACP) directCommand(ctx context.Context, sessionID, text string) (followUp string, done bool, result interface{}) {
+	dc, ok := a.backend.(ACPDirectCommandBackend)
+	if !ok {
+		return "", false, nil
+	}
+	sink := newACPSink(a, sessionID, ctx)
+	res, handled := dc.DirectCommand(ctx, sessionID, text, RunOpts{Events: sink})
+	if !handled {
+		return "", false, nil
+	}
+	if res.Canceled || errors.Is(ctx.Err(), context.Canceled) {
+		// Never leave the client with an eternally in-progress call.
+		sink.closeOpen("cancelled")
+		return "", true, map[string]interface{}{"stopReason": "cancelled"}
+	}
+	a.emitMessageChunk(sessionID, res.Message)
+	if res.FollowUp == "" {
+		return "", true, map[string]interface{}{"stopReason": "end_turn"}
+	}
+	return res.FollowUp, false, nil
 }

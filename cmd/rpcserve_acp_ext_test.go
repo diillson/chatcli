@@ -194,6 +194,126 @@ func (h *acpHarness) call(method string, params interface{}, out interface{}) {
 	}
 }
 
+func (h *acpHarness) prompt(text string) string {
+	h.t.Helper()
+	var res struct {
+		StopReason string `json:"stopReason"`
+	}
+	h.call("session/prompt", map[string]interface{}{
+		"sessionId": h.sid,
+		"prompt":    []map[string]string{{"type": "text", "text": text}},
+	}, &res)
+	return res.StopReason
+}
+
+func (h *acpHarness) notesWith(sub string) int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	n := 0
+	for _, note := range h.notes {
+		if strings.Contains(note, sub) {
+			n++
+		}
+	}
+	return n
+}
+
+func (h *acpHarness) history() string {
+	h.backend.mu.Lock()
+	defer h.backend.mu.Unlock()
+	var b strings.Builder
+	for _, m := range h.backend.sessions[h.sid] {
+		b.WriteString(m.Role + ": " + m.Content + "\n")
+	}
+	return b.String()
+}
+
+// "@command" over ACP, end to end: the client is asked, the command runs,
+// its output reaches the client and the conversation, and the next question
+// sees it.
+func TestACP_DirectCommandEndToEnd(t *testing.T) {
+	h := newACPHarness(t)
+
+	if stop := h.prompt("@command echo probe-output-123"); stop != "end_turn" {
+		t.Fatalf("stopReason = %q", stop)
+	}
+	if len(h.asked) != 1 || !strings.HasPrefix(h.asked[0], "session/request_permission:") ||
+		!strings.Contains(h.asked[0], "@command echo probe-output-123") {
+		t.Fatalf("the client must be asked once before the command runs: %v", h.asked)
+	}
+	if h.notesWith("probe-output-123") == 0 || h.notesWith(`"sessionUpdate":"agent_message_chunk"`) != 1 {
+		t.Fatalf("the output must reach the client as message content: %v", h.notes)
+	}
+	if got := h.history(); !strings.Contains(got, "system: Comando: echo probe-output-123\nSaída:\nprobe-output-123") {
+		t.Fatalf("the run must be recorded as the REPL records it, got %q", got)
+	}
+	if len(h.model.callsWith("probe-output-123")) != 0 {
+		t.Fatal("a plain @command must not call the model")
+	}
+
+	// A follow-up question sees the command and its output.
+	if stop := h.prompt("what did that print?"); stop != "end_turn" {
+		t.Fatalf("stopReason = %q", stop)
+	}
+	calls := h.model.callsWith("what did that print?")
+	if len(calls) == 0 {
+		t.Fatal("the question must reach the model")
+	}
+	if !strings.Contains(joinContents(calls[0]), "probe-output-123") {
+		t.Fatalf("the model must see the earlier output: %q", joinContents(calls[0]))
+	}
+}
+
+// A question after the context operator is answered in the same turn.
+func TestACP_DirectCommandWithQuestionEndToEnd(t *testing.T) {
+	h := newACPHarness(t)
+	if stop := h.prompt("@command echo second-probe-456 > summarize it"); stop != "end_turn" {
+		t.Fatalf("stopReason = %q", stop)
+	}
+	calls := h.model.callsWith("summarize it")
+	if len(calls) == 0 {
+		t.Fatal("the question must reach the model in the same turn")
+	}
+	if !strings.Contains(joinContents(calls[0]), "second-probe-456") {
+		t.Fatalf("the model must see the output it is asked about: %q", joinContents(calls[0]))
+	}
+	if h.notesWith("second-probe-456") == 0 {
+		t.Fatal("the output must reach the client too")
+	}
+}
+
+// A rejected dialog runs nothing and records nothing.
+func TestACP_DirectCommandRejectedEndToEnd(t *testing.T) {
+	h := newACPHarness(t)
+	h.answer = `{"outcome":{"outcome":"selected","optionId":"reject-once"}}`
+	if stop := h.prompt("@command echo never-printed-789"); stop != "end_turn" {
+		t.Fatalf("stopReason = %q", stop)
+	}
+	if len(h.asked) != 1 {
+		t.Fatalf("asked %d times", len(h.asked))
+	}
+	if h.notesWith(i18n.T("agent.policy.ask_denied", "@command echo never-printed-789")) != 1 {
+		t.Fatalf("the refusal must be shown: %v", h.notes)
+	}
+	if h.notesWith("$ echo never-printed-789") != 0 || strings.Contains(h.history(), "never-printed-789") {
+		t.Fatal("a rejected command must not run or be recorded")
+	}
+	if h.notesWith(`"status":"failed"`) != 1 {
+		t.Fatalf("the tool call the dialog was anchored to must be closed: %v", h.notes)
+	}
+}
+
+// The interactive flag is refused before anything is asked or run.
+func TestACP_DirectCommandInteractiveRefusedEndToEnd(t *testing.T) {
+	h := newACPHarness(t)
+	if stop := h.prompt("@command -i top"); stop != "end_turn" {
+		t.Fatalf("stopReason = %q", stop)
+	}
+	if len(h.asked) != 0 || h.notesWith(i18n.T("acp.direct.interactive_unsupported")) != 1 {
+		t.Fatalf("asked %v notes %v", h.asked, h.notes)
+	}
+}
+
 // Completion and models over the real backend.
 func TestACP_CompleteAndModelsEndToEnd(t *testing.T) {
 	h := newACPHarness(t)
