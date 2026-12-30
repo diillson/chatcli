@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.249.0](https://github.com/diillson/chatcli/compare/v1.248.1...v1.249.0) (2026-12-30)
+
+
+### Features
+
+* **acp:** complete subcommands, list models and run [@command](https://github.com/command) over ACP ([#2142](https://github.com/diillson/chatcli/issues/2142)) ([c0cae55](https://github.com/diillson/chatcli/commit/c0cae557f1c4140250e42c7dac52b25d47e3a3a7))
+
 ## [1.248.1](https://github.com/diillson/chatcli/compare/v1.248.0...v1.248.1) (2026-12-28)
 
 
