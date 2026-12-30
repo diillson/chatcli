@@ -42,7 +42,6 @@ func TestLooksLikeCodeInsteadOfAction_HandedOverCommandStands(t *testing.T) {
 		"bare shell block":    "```bash\nbtop\n```",
 		"one line of context": "Open the monitor with:\n```bash\nbtop\n```\nPress q to leave.",
 		"snippet to read":     "Here is the shape:\n```go\npackage main\n```",
-		"one-line plan":       "<plan>Hand the user the command.</plan>\n```bash\nbtop\n```",
 		"finished task list":  "<plan>\n1. [✓] Read the config\n2. [x] Patch it\n</plan>\nDone. To check:\n```bash\ngo test ./...\n```",
 		"markdown heading":    "# Result\nAll files created.",
 		"prompt-style line":   "Run this:\n$ go build ./...\nthen check the output",
@@ -64,6 +63,10 @@ func TestLooksLikeCodeInsteadOfAction_AnnouncedWorkNotRunFlagged(t *testing.T) {
 	resp := "<plan>\n1. Create main.go\n2. Run the tests\n</plan>\n```go\npackage main\n```"
 	if !looksLikeCodeInsteadOfAction(resp) {
 		t.Fatal("pending steps next to a code block, with nothing run, must be flagged")
+	}
+	oneLine := "<plan>Create hello.py that prints hi.</plan>\n```python\nprint('hi')\n```"
+	if !looksLikeCodeInsteadOfAction(oneLine) {
+		t.Fatal("a one-line plan next to a code block, with nothing run, must be flagged")
 	}
 	legacy := "<reasoning>\n1. [✓] Read the file\n2. Write the fix\n3. Run the tests\n</reasoning>\n```go\npackage main\n```"
 	if !looksLikeCodeInsteadOfAction(legacy) {
