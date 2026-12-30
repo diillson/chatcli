@@ -767,7 +767,8 @@ func (cli *ChatCLI) ProvidersRPC() (string, error) {
 		wg.Add(1)
 		go func(i int, name string) {
 			defer wg.Done()
-			info := providerInfo{Name: name, Active: name == cli.Provider}
+			// Never null on the wire: a provider with no known model lists none.
+			info := providerInfo{Name: name, Active: name == cli.Provider, Models: []string{}}
 			models, err := cli.manager.ListModelsForProvider(ctx, name)
 			if err == nil && len(models) > 0 {
 				sawAPI := false

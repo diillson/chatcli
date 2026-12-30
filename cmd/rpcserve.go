@@ -58,6 +58,9 @@ func RunACP(args []string, mgr manager.LLMManager, logger *zap.Logger) error {
 }
 
 func runRPC(kind string, mgr manager.LLMManager, logger *zap.Logger) error {
+	// The working directory the process started in: a relative environment
+	// file path was resolved against it.
+	bootDir, _ := os.Getwd()
 	provider := firstNonEmpty(os.Getenv("LLM_PROVIDER"), config.Global.GetString("LLM_PROVIDER"))
 	model := firstNonEmpty(os.Getenv("LLM_MODEL"), config.Global.GetString("LLM_MODEL"))
 
@@ -125,6 +128,7 @@ func runRPC(kind string, mgr manager.LLMManager, logger *zap.Logger) error {
 	switch kind {
 	case "acp":
 		a := rpcserve.NewACP(backend, ver)
+		a.SetDotenv(acpDotenvInfo(config.ActiveDotenv(), bootDir))
 		srv := rpcserve.NewServer(os.Stdin, os.Stdout, a.Handle)
 		defer quarantineStdout(logger)()
 		a.SetNotifier(srv.Notify)

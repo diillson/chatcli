@@ -44,3 +44,15 @@ func SetProcessGroup(cmd *exec.Cmd) {
 	// On Windows, CREATE_NEW_PROCESS_GROUP is handled differently.
 	// taskkill /T handles the tree kill.
 }
+
+// KillProcessTree force-kills the command and every process it started.
+// Safe to call when the process never started or already exited.
+func KillProcessTree(cmd *exec.Cmd) {
+	if cmd == nil || cmd.Process == nil {
+		return
+	}
+	kill := exec.Command("taskkill", "/PID", strconv.Itoa(cmd.Process.Pid), "/T", "/F") //#nosec G204 -- fixed binary, numeric pid
+	if err := kill.Run(); err != nil {
+		_ = cmd.Process.Kill()
+	}
+}

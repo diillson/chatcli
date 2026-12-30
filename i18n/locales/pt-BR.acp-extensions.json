@@ -1,0 +1,8 @@
+{
+  "acp.direct.interactive_unsupported": "@command -i entrega o terminal ao comando, e esta conexão não tem terminal. Rode sem -i.",
+  "acp.direct.denied_by_policy": "Bloqueado por uma regra da política de segurança: %s",
+  "acp.direct.dangerous_blocked": "Comando perigoso recusado (este servidor bloqueia comandos perigosos): %s",
+  "acp.direct.dangerous_reason": "Comando perigoso em @command: %s",
+  "acp.direct.output_truncated": "… (saída truncada: %d bytes a mais não foram guardados)",
+  "acp.direct.ai_default_question": "Analise a saída do comando que acabei de rodar."
+}

@@ -1,0 +1,8 @@
+{
+  "acp.direct.interactive_unsupported": "@command -i hands the terminal to the command, and this connection has no terminal. Run it without -i.",
+  "acp.direct.denied_by_policy": "Blocked by a security policy rule: %s",
+  "acp.direct.dangerous_blocked": "Dangerous command declined (this server blocks dangerous commands): %s",
+  "acp.direct.dangerous_reason": "Dangerous command in @command: %s",
+  "acp.direct.output_truncated": "… (output truncated: %d more bytes were not kept)",
+  "acp.direct.ai_default_question": "Analyze the output of the command I just ran."
+}

@@ -198,7 +198,7 @@ Durable jobs with cron, wait-until conditions and dependencies; a daemon keeps t
 | Interactive terminal | `chatcli` | chat, `/coder`, `/agent`, `/moa`, every slash command |
 | One-shot and pipes | `chatcli -p "…"` | scripts, CI, `git diff \| chatcli -p …` |
 | Browser UI | `/web` or `chatcli web` | the same session as the terminal, plus a team room that shows the agents working and talking to each other, live, where you create your own agents and manage the board, and a **Views** tab with the live dashboard, the agent decisions, the task graphs and the memory and conversation graphs, each saying how to turn it on |
-| Editors (ACP) | `chatcli acp` | Zed and other ACP clients |
+| Editors (ACP) | `chatcli acp` | Zed and other ACP clients; beyond the protocol, it completes subcommands, flags and `@` commands, lists providers and models, and runs `@command` behind the client's permission dialog |
 | Hyper terminal | [`chatcli-plugin`](https://github.com/diillson/chatcli-plugin) | command blocks, commands from a description, one-click fixes for failed commands and the agent in a side panel ([docs](https://chatcli.edilsonfreitas.com/terminal/overview)) |
 | Any MCP client | `chatcli mcp-server` | every tool, the agent loops, skills as prompts |
 | Chat apps | `/gateway start` | Telegram, Slack, Discord, WhatsApp, webhooks |
